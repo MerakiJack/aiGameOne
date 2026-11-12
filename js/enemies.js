@@ -1,0 +1,433 @@
+'use strict';
+// Hostile soldier AI
+
+const EnemyMats = (() => {
+  let m = null;
+  return () => {
+    if (m) return m;
+    const S = (c, r = 0.9) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: 0 });
+    m = {
+      uniforms: [S(0x6a6150), S(0x56604a), S(0x7a6a52)],
+      pants: [S(0x4f4838), S(0x434a3a), S(0x5d5040)],
+      vest: S(0x3a3b30),
+      skin: S(0x8a6a50),
+      mask: S(0x1d1d1d),
+      helmet: S(0x4e5242, 0.7),
+      boot: S(0x1c1a17),
+      gun: new THREE.MeshStandardMaterial({ color: 0x2a2b2d, roughness: 0.5, metalness: 0.2 }),
+      band: S(0x8c1d14),
+    };
+    return m;
+  };
+})();
+
+class Enemy {
+  constructor(game, x, z, wave) {
+    this.g = game;
+    this.pos = new V3(x, 0, z);
+    this.vel = new V3();
+    this.yaw = rand(0, TAU);
+    this.hp = 100;
+    this.dead = false;
+    this.gone = false;
+    this.state = 'hunt';
+    this.path = null; this.pathI = 0; this.repathT = 0;
+    this.losT = rand(0, 0.2); this.canSee = false;
+    this.lastSeen = new V3(); this.seenT = 99;
+    this.reaction = 0; this.burstLeft = 0; this.shotT = 0; this.burstCd = rand(0.4, 1.0);
+    this.strafeDir = 1; this.strafeT = 0; this.mode = 'strafe';
+    this.speed = rand(2.4, 3.0); this.runSpeed = rand(4.2, 4.9);
+    this.accuracy = Math.min(0.62, 0.3 + wave * 0.03);
+    this.damage = 9 + Math.min(wave, 10) * 0.7;
+    this.revealT = 0; this.nadeCd = rand(8, 14);
+    this.crouch = 0; this.crouchWant = false;
+    this.walkPhase = rand(0, TAU);
+    this.deathT = 0; this.alertT = 0;
+    this.stuckT = 0; this.lastPos = this.pos.clone(); this.stuckCheck = 1;
+    this.flinch = 0;
+    this.huntOffset = new V3(rand(-6, 6), 0, rand(-6, 6));
+    this.buildModel();
+  }
+
+  buildModel() {
+    const M = EnemyMats();
+    const v = randi(0, 2);
+    const root = new THREE.Group();
+    const body = new THREE.Group(); root.add(body);
+    const bx = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+    const add = (parent, geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m; };
+    // legs
+    const legs = [];
+    for (const sx of [-1, 1]) {
+      const hip = new THREE.Group(); hip.position.set(sx * 0.11, 0.9, 0); body.add(hip);
+      add(hip, bx(0.17, 0.5, 0.2), M.pants[v], 0, -0.25, 0);
+      const knee = new THREE.Group(); knee.position.set(0, -0.48, 0); hip.add(knee);
+      add(knee, bx(0.15, 0.42, 0.17), M.pants[v], 0, -0.2, 0);
+      add(knee, bx(0.16, 0.1, 0.27), M.boot, 0, -0.37, -0.04);
+      legs.push({ hip, knee });
+    }
+    // torso
+    const torso = new THREE.Group(); torso.position.set(0, 0.9, 0); body.add(torso);
+    add(torso, bx(0.44, 0.58, 0.25), M.uniforms[v], 0, 0.3, 0);
+    add(torso, bx(0.48, 0.38, 0.31), M.vest, 0, 0.32, 0);
+    add(torso, bx(0.46, 0.08, 0.27), M.pants[v], 0, 0.02, 0);
+    // head
+    const head = new THREE.Group(); head.position.set(0, 0.62, 0); torso.add(head);
+    add(head, bx(0.1, 0.08, 0.1), M.skin, 0, 0.03, 0);
+    add(head, bx(0.21, 0.23, 0.23), M.mask, 0, 0.17, 0);
+    add(head, bx(0.17, 0.05, 0.02), M.skin, 0, 0.19, -0.115);
+    const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 8, 0, TAU, 0, Math.PI / 2), M.helmet);
+    helmet.position.set(0, 0.25, 0); helmet.scale.set(1.05, 0.9, 1.1); helmet.castShadow = true;
+    head.add(helmet);
+    // arms holding rifle (aim pose)
+    const armR = new THREE.Group(); armR.position.set(0.27, 0.52, 0); torso.add(armR);
+    add(armR, bx(0.12, 0.12, 0.34), M.uniforms[v], 0, -0.08, -0.12).rotation.x = 0.5;
+    add(armR, bx(0.11, 0.11, 0.3), M.uniforms[v], -0.08, -0.16, -0.36);
+    const armL = new THREE.Group(); armL.position.set(-0.27, 0.52, 0); torso.add(armL);
+    const ua = add(armL, bx(0.12, 0.12, 0.34), M.uniforms[v], 0.02, -0.08, -0.14); ua.rotation.set(0.4, -0.3, 0);
+    add(armL, bx(0.11, 0.11, 0.34), M.uniforms[v], 0.18, -0.12, -0.42).rotation.y = -0.5;
+    add(armL, bx(0.13, 0.05, 0.13), M.band, 0.02, -0.02, -0.12);
+    // rifle
+    const gun = new THREE.Group(); gun.position.set(0.14, 0.38, -0.3); torso.add(gun);
+    add(gun, bx(0.06, 0.1, 0.5), M.gun, 0, 0, -0.1);
+    add(gun, bx(0.04, 0.04, 0.28), M.gun, 0, 0.01, -0.48);
+    add(gun, bx(0.04, 0.14, 0.07), M.gun, 0, -0.1, -0.12);
+    add(gun, bx(0.05, 0.08, 0.2), M.gun, 0, -0.02, 0.22);
+    const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.01, -0.64); gun.add(muzzle);
+
+    this.mesh = root; this.body = body; this.legs = legs; this.torso = torso; this.head = head;
+    this.helmet = helmet; this.muzzle = muzzle; this.gun = gun;
+    root.position.copy(this.pos);
+    this.g.scene.add(root);
+  }
+
+  headY() { return lerp(1.68, 1.18, this.crouch); }
+
+  // hitbox test: returns {t, head} or null
+  rayHit(o, d, maxT) {
+    if (this.dead) return null;
+    const hy = this.headY();
+    const n = Enemy._n;
+    let best = null;
+    const hmin = Enemy._a.set(this.pos.x - 0.15, hy - 0.16, this.pos.z - 0.15);
+    const hmax = Enemy._b.set(this.pos.x + 0.15, hy + 0.15, this.pos.z + 0.15);
+    let t = rayBox(o, d, hmin, hmax, maxT, n);
+    if (t >= 0) best = { t, head: true };
+    const bmin = Enemy._a.set(this.pos.x - 0.3, 0, this.pos.z - 0.3);
+    const bmax = Enemy._b.set(this.pos.x + 0.3, hy - 0.16, this.pos.z + 0.3);
+    t = rayBox(o, d, bmin, bmax, maxT, n);
+    if (t >= 0 && (!best || t < best.t)) best = { t, head: false };
+    return best;
+  }
+
+  chest(out) { return out.set(this.pos.x, this.headY() - 0.5, this.pos.z); }
+
+  takeDamage(amount, head, dir, cause) {
+    if (this.dead) return false;
+    this.hp -= amount;
+    this.flinch = 0.18;
+    this.reaction = Math.max(this.reaction, 0.12);
+    // being shot reveals the shooter's position
+    this.state = 'combat';
+    this.lastSeen.copy(this.g.player.pos);
+    this.seenT = Math.min(this.seenT, 0.5);
+    this.alertT = 5;
+    if (this.hp <= 0) { this.die(dir, head, cause); return true; }
+    return false;
+  }
+
+  die(dir, head, cause) {
+    this.dead = true; this.deathT = 0;
+    this.fallAxis = Math.random() < 0.5 ? 'x' : 'z';
+    // fall away from the hit direction (in local space)
+    const lx = dir.x * Math.cos(this.yaw) - dir.z * Math.sin(this.yaw);
+    const lz = dir.x * Math.sin(this.yaw) + dir.z * Math.cos(this.yaw);
+    if (Math.abs(lz) > Math.abs(lx)) { this.fallX = Math.sign(lz) * Math.PI / 2; this.fallZ = rand(-0.2, 0.2); }
+    else { this.fallX = rand(-0.2, 0.2); this.fallZ = -Math.sign(lx) * Math.PI / 2; }
+    this.fallSpeed = cause === 'explosive' ? 2.4 : rand(1.4, 2);
+    this.pushVel = dir.clone().setY(0).multiplyScalar(cause === 'explosive' ? 6 : 1.2);
+    if (head || cause === 'explosive') {
+      // helmet pops off
+      const hw = new V3(); this.helmet.getWorldPosition(hw);
+      this.head.remove(this.helmet);
+      this.helmet.position.copy(hw);
+      this.helmet.scale.set(1.05, 0.9, 1.1);
+      this.g.scene.add(this.helmet);
+      this.helmetVel = new V3(dir.x * 3 + rand(-1, 1), rand(3, 5), dir.z * 3 + rand(-1, 1));
+      this.helmetSpin = new V3(rand(-10, 10), rand(-10, 10), rand(-10, 10));
+    }
+  }
+
+  dispose() {
+    this.g.scene.remove(this.mesh);
+    if (this.helmetVel) this.g.scene.remove(this.helmet);
+    this.gone = true;
+  }
+
+  updateDeath(dt) {
+    this.deathT += dt;
+    const k = Math.min(1, this.deathT * this.fallSpeed);
+    const e = k * k;
+    this.body.rotation.x = this.fallX * e;
+    this.body.rotation.z = this.fallZ * e;
+    this.body.position.y = 0.12 * e;
+    // limbs go limp
+    for (const l of this.legs) { l.hip.rotation.x = damp(l.hip.rotation.x, 0.15, 6, dt); l.knee.rotation.x = damp(l.knee.rotation.x, 0.3, 6, dt); }
+    if (this.pushVel) {
+      this.pos.addScaledVector(this.pushVel, dt);
+      this.pushVel.multiplyScalar(Math.exp(-6 * dt));
+      this.g.resolveCircle(this.pos, 0.3);
+      this.mesh.position.copy(this.pos);
+    }
+    if (this.helmetVel) {
+      const h = this.helmet;
+      this.helmetVel.y -= 15 * dt;
+      h.position.addScaledVector(this.helmetVel, dt);
+      h.rotation.x += this.helmetSpin.x * dt; h.rotation.y += this.helmetSpin.y * dt; h.rotation.z += this.helmetSpin.z * dt;
+      if (h.position.y < 0.08) { h.position.y = 0.08; this.helmetVel.multiplyScalar(0.4); this.helmetVel.y = Math.abs(this.helmetVel.y) * 0.5; this.helmetSpin.multiplyScalar(0.5); }
+    }
+    if (this.deathT > 9) {
+      this.mesh.position.y = -(this.deathT - 9) * 0.4;
+      if (this.deathT > 10.5) this.dispose();
+    }
+  }
+
+  update(dt) {
+    if (this.dead) { this.updateDeath(dt); return; }
+    const g = this.g, P = g.player;
+    this.revealT -= dt; this.alertT -= dt; this.flinch -= dt; this.nadeCd -= dt;
+
+    const eye = Enemy._eye.set(this.pos.x, this.pos.y + this.headY() - 0.08, this.pos.z);
+    const pEye = P.eyePos;
+    const dx = pEye.x - eye.x, dz = pEye.z - eye.z;
+    const hd = Math.hypot(dx, dz) || 0.001;
+    const dist = Math.hypot(dx, pEye.y - eye.y, dz);
+
+    this.losT -= dt;
+    if (this.losT <= 0) {
+      this.losT = rand(0.12, 0.25);
+      const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
+      const dot = (dx * fx + dz * fz) / hd;
+      const aware = this.state === 'combat' || dist < 9 || dot > 0.25 || this.alertT > 0;
+      this.canSee = !P.dead && aware && dist < 85 && g.lineClear(eye, pEye);
+    }
+    if (this.canSee) {
+      if (this.seenT > 1.5) this.reaction = rand(0.35, 0.7) * (dist > 30 ? 1.3 : 1) * g.reactionMult;
+      this.seenT = 0;
+      this.lastSeen.copy(P.pos);
+      if (this.state !== 'combat') { this.state = 'combat'; g.onEnemySpotted(this); }
+    } else this.seenT += dt;
+
+    let mvx = 0, mvz = 0, speed = 0;
+    let faceYaw = null;
+
+    if (this.state === 'combat' && this.seenT < 4) {
+      if (this.canSee) {
+        faceYaw = Math.atan2(-dx, -dz);
+        this.strafeT -= dt;
+        if (this.strafeT <= 0) {
+          this.strafeT = rand(0.9, 2.4);
+          this.strafeDir = Math.random() < 0.5 ? -1 : 1;
+          const r = Math.random();
+          this.mode = dist > 32 ? 'advance' : dist < 7 ? 'retreat' : r < 0.35 ? 'hold' : r < 0.5 ? 'advance' : 'strafe';
+          this.crouchWant = this.mode === 'hold' && Math.random() < 0.6;
+        }
+        const ux = dx / hd, uz = dz / hd;
+        speed = this.crouchWant ? 0 : this.speed;
+        if (this.mode === 'advance') {
+          // advance along a real path so cover doesn't block us
+          this.repathT -= dt;
+          if (this.repathT <= 0 || !this.path) { this.repathT = 1; this.setPath(P.pos); }
+          const r = this.followPath();
+          if (r) { mvx = r.x; mvz = r.z; } else speed = 0;
+        } else {
+          if (this.mode === 'retreat') { mvx = -ux; mvz = -uz; }
+          else if (this.mode === 'strafe') { mvx = -uz * this.strafeDir; mvz = ux * this.strafeDir; }
+          // don't walk into walls while strafing
+          if (speed > 0 && !g.level.nav.walkableAt(this.pos.x + mvx * 0.8, this.pos.z + mvz * 0.8)) {
+            if (this.mode === 'strafe') { this.strafeDir *= -1; mvx = -mvx; mvz = -mvz; }
+            if (!g.level.nav.walkableAt(this.pos.x + mvx * 0.8, this.pos.z + mvz * 0.8)) speed = 0;
+          }
+          this.path = null;
+        }
+        this.shootLogic(dt, dist, eye);
+      } else {
+        // move to last known position; maybe toss a grenade
+        this.crouchWant = false;
+        if (this.nadeCd <= 0 && this.seenT > 1.2 && g.enemyGrenadeCount() < 2) {
+          const d2 = this.pos.distanceTo(this.lastSeen);
+          if (d2 > 7 && d2 < 26) { this.throwGrenade(this.lastSeen); this.nadeCd = rand(12, 20); }
+        }
+        this.repathT -= dt;
+        if (this.repathT <= 0 || !this.path) { this.repathT = 1; this.setPath(this.lastSeen); }
+        const r = this.followPath();
+        if (r) { mvx = r.x; mvz = r.z; speed = this.speed * 1.2; }
+      }
+    } else {
+      // hunt the player down
+      if (this.state === 'combat') this.state = 'hunt';
+      this.crouchWant = false;
+      this.repathT -= dt;
+      if (this.repathT <= 0 || !this.path) {
+        this.repathT = rand(1.5, 2.5);
+        const target = P.pos.clone().add(this.huntOffset);
+        this.setPath(target);
+      }
+      const r = this.followPath();
+      if (r) { mvx = r.x; mvz = r.z; speed = this.runSpeed * (hd > 20 ? 1 : 0.7); }
+    }
+
+    if (this.flinch > 0) speed *= 0.3;
+    this.crouch = damp(this.crouch, this.crouchWant ? 1 : 0, 8, dt);
+    if (this.crouch > 0.5) speed *= 0.4;
+
+    // move
+    const tvx = mvx * speed, tvz = mvz * speed;
+    this.vel.x = damp(this.vel.x, tvx, 8, dt);
+    this.vel.z = damp(this.vel.z, tvz, 8, dt);
+    // separation from other enemies
+    for (const o of g.enemies) {
+      if (o === this || o.dead) continue;
+      const sx = this.pos.x - o.pos.x, sz = this.pos.z - o.pos.z, d2 = sx * sx + sz * sz;
+      if (d2 < 0.81 && d2 > 1e-6) { const d = Math.sqrt(d2); this.pos.x += sx / d * (0.9 - d) * 0.5; this.pos.z += sz / d * (0.9 - d) * 0.5; }
+    }
+    this.pos.x += this.vel.x * dt; this.pos.z += this.vel.z * dt;
+    g.resolveCircle(this.pos, 0.3);
+    // keep off the player
+    {
+      const sx = this.pos.x - P.pos.x, sz = this.pos.z - P.pos.z, d2 = sx * sx + sz * sz;
+      if (d2 < 0.49 && d2 > 1e-6) { const d = Math.sqrt(d2); this.pos.x += sx / d * (0.7 - d); this.pos.z += sz / d * (0.7 - d); }
+    }
+
+    // stuck detection
+    this.stuckCheck -= dt;
+    if (this.stuckCheck <= 0) {
+      this.stuckCheck = 1;
+      if (speed > 0.5 && this.pos.distanceTo(this.lastPos) < 0.3) { this.path = null; this.repathT = 0; this.strafeT = 0; this.huntOffset.set(rand(-8, 8), 0, rand(-8, 8)); }
+      this.lastPos.copy(this.pos);
+    }
+
+    // facing
+    const hs = Math.hypot(this.vel.x, this.vel.z);
+    if (faceYaw === null && hs > 0.3) faceYaw = Math.atan2(-this.vel.x, -this.vel.z);
+    if (faceYaw !== null) this.yaw = dampAngle(this.yaw, faceYaw, this.canSee ? 9 : 6, dt);
+
+    this.animate(dt, hs);
+  }
+
+  setPath(target) {
+    // at most one A* search per frame across all enemies to avoid hitches
+    if (this.g.pathBudget <= 0) { this.repathT = 0; return; }
+    this.g.pathBudget--;
+    this.path = this.g.level.nav.findPath(this.pos, target);
+    this.pathI = 0;
+  }
+
+  followPath() {
+    if (!this.path || this.pathI >= this.path.length) return null;
+    const p = this.path[this.pathI];
+    const dx = p.x - this.pos.x, dz = p.z - this.pos.z, d = Math.hypot(dx, dz);
+    if (d < 0.5) { this.pathI++; return this.followPath(); }
+    return { x: dx / d, z: dz / d };
+  }
+
+  shootLogic(dt, dist, eye) {
+    if (this.reaction > 0) { this.reaction -= dt; return; }
+    const P = this.g.player;
+    const want = Math.atan2(-(P.pos.x - this.pos.x), -(P.pos.z - this.pos.z));
+    if (Math.abs(angleDiff(this.yaw, want)) > 0.3) return;
+    this.shotT -= dt;
+    if (this.burstLeft <= 0) {
+      this.burstCd -= dt;
+      if (this.burstCd <= 0) { this.burstLeft = randi(3, 6); this.burstCd = rand(0.5, 1.3); this.burstShot = 0; }
+      return;
+    }
+    if (this.shotT <= 0) {
+      this.shotT = rand(0.1, 0.13);
+      this.burstLeft--;
+      this.fire(dist);
+    }
+  }
+
+  fire(dist) {
+    const g = this.g, P = g.player;
+    const mz = Enemy._m; this.muzzle.getWorldPosition(mz);
+    let p = this.accuracy * clamp(1.3 - dist / 40, 0.2, 1.15);
+    const hs = Math.hypot(P.vel.x, P.vel.z);
+    if (hs > 1) p *= 0.75;
+    if (P.sprinting) p *= 0.75;
+    if (P.crouchT > 0.5) p *= 0.85;
+    if (P.slideT > 0) p *= 0.5;
+    if (!P.onGround) p *= 0.7;
+    if (this.burstShot++ === 0) p *= 0.6; // first shot of a burst is a "ranging" shot
+    p *= g.accuracyMult;
+    const target = P.eyePos.clone();
+    let hit = Math.random() < p;
+    if (hit) {
+      target.y -= rand(0.2, 0.6);
+      P.damage(this.damage * rand(0.85, 1.15), this.pos);
+    } else {
+      // near miss: aim offset around the player
+      const right = new V3(Math.cos(P.yaw), 0, -Math.sin(P.yaw));
+      target.addScaledVector(right, rand(0.5, 1.6) * (Math.random() < 0.5 ? -1 : 1));
+      target.y += rand(-1.3, 0.5);
+      // extend beyond player and find what it hits
+      const dir = target.clone().sub(mz).normalize();
+      const res = g.raycastWorld(mz, dir, 120);
+      if (res) {
+        const pt = mz.clone().addScaledVector(dir, res.t);
+        g.effects.impact(pt, res.normal);
+        if (pt.distanceTo(P.pos) < 5) Sound.impact(0.3);
+        target.copy(pt);
+      } else target.copy(mz).addScaledVector(dir, 120);
+      if (dist > 4 && Math.random() < 0.5) Sound.whiz(rand(-0.6, 0.6));
+    }
+    // keep tracers from passing through the camera
+    const toP = P.eyePos.distanceTo(mz);
+    const tl = mz.distanceTo(target);
+    if (tl > toP - 7) target.sub(mz).setLength(Math.max(1, toP - 7)).add(mz);
+    if (Math.random() < 0.4) g.effects.tracer(mz, target, 260, 2.5);
+    g.effects.muzzleFlash(mz, rand(0.5, 0.75));
+    const s = Sound.spatial(P.pos, P.yaw, this.pos, 130);
+    Sound.gun('rifle', 0.25 + s.vol * 0.6, s.pan, s.dist > 25);
+    this.revealT = 1.5;
+    this.recoil = 0.06;
+  }
+
+  throwGrenade(target) {
+    const g = this.g;
+    const from = new V3(this.pos.x, this.pos.y + 1.6, this.pos.z);
+    const to = target.clone().add(new V3(rand(-2, 2), 0, rand(-2, 2)));
+    const T = clamp(from.distanceTo(to) / 13, 0.7, 1.8);
+    const grav = 18;
+    const vel = new V3((to.x - from.x) / T, (to.y + 0.1 - from.y + 0.5 * grav * T * T) / T, (to.z - from.z) / T);
+    g.spawnGrenade(from, vel, false, rand(2.4, 3.0));
+    this.reaction = 0.6;
+  }
+
+  animate(dt, hs) {
+    const walk = clamp(hs / 3.5, 0, 1.4);
+    this.walkPhase += dt * (4 + hs * 2.2) * (walk > 0.05 ? 1 : 0);
+    const sw = Math.sin(this.walkPhase) * 0.6 * walk;
+    const c = this.crouch;
+    this.legs[0].hip.rotation.x = sw - c * 1.2;
+    this.legs[1].hip.rotation.x = -sw - c * 0.4;
+    this.legs[0].knee.rotation.x = Math.max(0, -Math.cos(this.walkPhase)) * 0.8 * walk + c * 1.8;
+    this.legs[1].knee.rotation.x = Math.max(0, Math.cos(this.walkPhase)) * 0.8 * walk + c * 1.1;
+    this.torso.position.y = 0.9 - c * 0.42 + Math.abs(Math.cos(this.walkPhase)) * 0.04 * walk;
+    this.legs[0].hip.position.y = this.legs[1].hip.position.y = 0.9 - c * 0.42;
+    this.legs[0].hip.position.z = -c * 0.1; this.legs[1].hip.position.z = c * 0.15;
+    // aim pitch toward player when in combat
+    let pitch = 0;
+    if (this.canSee) {
+      const P = this.g.player;
+      const d = Math.hypot(P.pos.x - this.pos.x, P.pos.z - this.pos.z);
+      pitch = Math.atan2(P.eyePos.y - (this.pos.y + this.headY()), d);
+    }
+    this.recoil = Math.max(0, (this.recoil || 0) - dt * 0.6);
+    this.torso.rotation.x = pitch * 0.6 + (this.flinch > 0 ? 0.2 : 0) + this.recoil - walk * 0.08;
+    this.mesh.position.copy(this.pos);
+    this.mesh.rotation.y = this.yaw;
+  }
+}
+Enemy._n = new V3(); Enemy._a = new V3(); Enemy._b = new V3(); Enemy._eye = new V3(); Enemy._m = new V3();

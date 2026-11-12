@@ -1,0 +1,105 @@
+'use strict';
+// Shared math + texture helpers
+
+const V3 = THREE.Vector3;
+const TAU = Math.PI * 2;
+
+function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+function lerp(a, b, t) { return a + (b - a) * t; }
+function rand(a, b) { return a + Math.random() * (b - a); }
+function randi(a, b) { return Math.floor(a + Math.random() * (b - a + 1)); }
+function damp(a, b, lambda, dt) { return lerp(a, b, 1 - Math.exp(-lambda * dt)); }
+function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+function smooth(t) { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }
+function angleDiff(a, b) {
+  let d = (b - a) % TAU;
+  if (d > Math.PI) d -= TAU;
+  if (d < -Math.PI) d += TAU;
+  return d;
+}
+function dampAngle(a, b, lambda, dt) { return a + angleDiff(a, b) * (1 - Math.exp(-lambda * dt)); }
+
+// Ray vs axis-aligned box (slab method). Returns entry distance or -1.
+// Writes the face normal of the entry face to outN.
+function rayBox(o, d, min, max, maxT, outN) {
+  let tmin = 0, tmax = maxT, axis = -1, sign = 0;
+  for (let a = 0; a < 3; a++) {
+    const oa = a === 0 ? o.x : a === 1 ? o.y : o.z;
+    const da = a === 0 ? d.x : a === 1 ? d.y : d.z;
+    const mn = a === 0 ? min.x : a === 1 ? min.y : min.z;
+    const mx = a === 0 ? max.x : a === 1 ? max.y : max.z;
+    if (Math.abs(da) < 1e-9) {
+      if (oa < mn || oa > mx) return -1;
+      continue;
+    }
+    const inv = 1 / da;
+    let t1 = (mn - oa) * inv, t2 = (mx - oa) * inv, s = -1;
+    if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; s = 1; }
+    if (t1 > tmin) { tmin = t1; axis = a; sign = s; }
+    if (t2 < tmax) tmax = t2;
+    if (tmin > tmax) return -1;
+  }
+  if (outN) {
+    outN.set(0, 0, 0);
+    if (axis >= 0) outN.setComponent(axis, sign);
+    else outN.copy(d).negate();
+  }
+  return tmin;
+}
+
+// Box geometry whose UVs are scaled to world size so textures keep a constant density.
+function boxGeo(w, h, d, texScale = 2) {
+  const g = new THREE.BoxGeometry(w, h, d);
+  const uv = g.attributes.uv;
+  const dims = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
+  for (let f = 0; f < 6; f++) {
+    for (let i = 0; i < 4; i++) {
+      const idx = f * 4 + i;
+      uv.setXY(idx, uv.getX(idx) * dims[f][0] / texScale, uv.getY(idx) * dims[f][1] / texScale);
+    }
+  }
+  return g;
+}
+
+function canvasTexture(size, draw, srgb = true) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d');
+  draw(g, size);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
+}
+
+// Fill with base colour then sprinkle noise blotches
+function noiseFill(g, size, base, spots) {
+  g.fillStyle = base;
+  g.fillRect(0, 0, size, size);
+  for (const s of spots) {
+    for (let i = 0; i < s.n; i++) {
+      g.globalAlpha = s.a !== undefined ? s.a * Math.random() : Math.random() * 0.15;
+      g.fillStyle = pick(s.colors);
+      const r = rand(s.min, s.max);
+      const x = Math.random() * size, y = Math.random() * size;
+      g.beginPath();
+      g.arc(x, y, r, 0, TAU);
+      g.fill();
+      // wrap for tiling
+      if (x < r) { g.beginPath(); g.arc(x + size, y, r, 0, TAU); g.fill(); }
+      if (y < r) { g.beginPath(); g.arc(x, y + size, r, 0, TAU); g.fill(); }
+    }
+  }
+  g.globalAlpha = 1;
+}
+
+function radialTexture(inner, outer, size = 64) {
+  return canvasTexture(size, (g, s) => {
+    const gr = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
+    gr.addColorStop(0, inner);
+    gr.addColorStop(1, outer);
+    g.fillStyle = gr;
+    g.fillRect(0, 0, s, s);
+  });
+}
