@@ -6,8 +6,11 @@
   --font: 'Rajdhani', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; overflow: hidden; background: #111; color: var(--fg); font-family: var(--font); user-select: none; }
-#game canvas { display: block; width: 100vw; height: 100vh; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #111; color: var(--fg); font-family: var(--font);
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; }
+html.touch, html.touch body { position: fixed; inset: 0; overscroll-behavior: none; touch-action: none; }
+#game { position: fixed; inset: 0; }
+#game canvas { display: block; width: 100%; height: 100%; }
 
 /* ---------------- HUD ---------------- */
 #hud { position: fixed; inset: 0; pointer-events: none; display: none; }
@@ -134,4 +137,92 @@ button:hover { background: #f0cb55; transform: translateY(-1px); }
   #minimap { width: 130px; height: 130px; }
   #streak { left: 160px; }
   #mag { font-size: 40px; }
+}
+
+/* ---------------- Touch controls ---------------- */
+:root { --sl: env(safe-area-inset-left, 0px); --sr: env(safe-area-inset-right, 0px); --st: env(safe-area-inset-top, 0px); --sb: env(safe-area-inset-bottom, 0px); }
+.touchOnly, #touch, #installTip, #rotate { display: none; }
+html.touch .overlay { touch-action: pan-y; -webkit-overflow-scrolling: touch; }
+html.touch .keysOnly { display: none; }
+html.touch .controls.touchOnly { display: grid; }
+html.touch:not(.standalone) #installTip { display: block; margin-top: 10px; font-size: 14px; letter-spacing: 1px; color: var(--dim); }
+#installTip b { color: var(--accent); }
+
+html.touch #touch { display: block; position: absolute; inset: 0; pointer-events: auto; touch-action: none; }
+#stickBase { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; transition: opacity .12s; }
+#stickBase.on { opacity: 1; }
+#stickBase::before { content: ''; position: absolute; left: -56px; top: -56px; width: 112px; height: 112px; border-radius: 50%;
+  border: 2px solid rgba(255,255,255,0.35); background: rgba(0,0,0,0.18); }
+#stickBase.sprint::before { border-color: var(--accent); }
+#stickKnob { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+#stickKnob::before { content: ''; position: absolute; left: -26px; top: -26px; width: 52px; height: 52px; border-radius: 50%;
+  background: rgba(255,255,255,0.45); box-shadow: 0 0 8px rgba(0,0,0,0.4); }
+
+.tbtn { position: absolute; width: 56px; height: 56px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  background: rgba(10,10,8,0.38); border: 2px solid rgba(255,255,255,0.32); color: rgba(255,255,255,0.88);
+  font-size: 11px; font-weight: 700; letter-spacing: 1px; text-shadow: 0 1px 2px #000; touch-action: none; }
+.tbtn.flash, .tbtn.down { background: rgba(217,180,64,0.45); border-color: var(--accent); }
+.tbtn.active { background: rgba(217,180,64,0.32); border-color: var(--accent); color: #fff; }
+.tbtn.empty { opacity: 0.35; }
+.tbtn.ctx { display: none; border-color: var(--accent); color: var(--accent); animation: blink .7s infinite alternate; }
+.tbtn.ctx.show { display: flex; }
+
+#tFire { width: 92px; height: 92px; right: calc(var(--sr) + 96px); bottom: calc(var(--sb) + 52px); font-size: 15px; border-color: rgba(255,120,100,0.6); background: rgba(120,20,10,0.3); }
+#tFire2 { width: 64px; height: 64px; left: calc(var(--sl) + 24px); top: 42%; font-size: 12px; border-color: rgba(255,120,100,0.55); background: rgba(120,20,10,0.25); }
+#tAds { width: 64px; height: 64px; right: calc(var(--sr) + 204px); bottom: calc(var(--sb) + 30px); }
+#tJump { width: 62px; height: 62px; right: calc(var(--sr) + 18px); bottom: calc(var(--sb) + 30px); }
+#tCrouch { right: calc(var(--sr) + 20px); bottom: calc(var(--sb) + 108px); }
+#tReload { right: calc(var(--sr) + 114px); bottom: calc(var(--sb) + 158px); }
+#tSwap { right: calc(var(--sr) + 196px); bottom: calc(var(--sb) + 118px); }
+#tNade { right: calc(var(--sr) + 32px); bottom: calc(var(--sb) + 180px); }
+#tMelee { width: 50px; height: 50px; right: calc(var(--sr) + 200px); bottom: calc(var(--sb) + 196px); font-size: 10px; }
+#tStrike { width: 64px; height: 64px; left: calc(var(--sl) + 24px); top: calc(42% + 78px); }
+#tUse { width: 64px; height: 64px; left: 50%; margin-left: -32px; top: 58%; }
+#tPause { width: 44px; height: 44px; right: calc(var(--sr) + 14px); top: calc(var(--st) + 12px); font-size: 14px; letter-spacing: 0; }
+
+/* HUD rearranged around the thumbs */
+html.touch #scoreBox { top: calc(var(--st) + 10px); right: calc(var(--sr) + 70px); }
+html.touch #score { font-size: 24px; }
+html.touch #topbar { top: calc(var(--st) + 8px); }
+html.touch #waveLabel { font-size: 22px; }
+html.touch #enemyCount { font-size: 13px; }
+html.touch #minimap { left: calc(var(--sl) + 12px); top: calc(var(--st) + 10px); bottom: auto; width: 96px; height: 96px; }
+html.touch #killfeed { left: calc(var(--sl) + 120px); top: calc(var(--st) + 10px); }
+html.touch .feedItem { font-size: 12px; padding: 2px 7px; }
+html.touch #streak { left: calc(var(--sl) + 12px); top: calc(var(--st) + 114px); bottom: auto; }
+html.touch .sk { font-size: 11px; padding: 2px 7px; }
+html.touch #weaponInfo { right: auto; left: 50%; bottom: calc(var(--sb) + 6px); transform: translateX(-50%); text-align: center; white-space: nowrap; }
+html.touch #weaponName { font-size: 12px; }
+html.touch #mag { font-size: 30px; }
+html.touch #ammo .sep, html.touch #reserve { font-size: 18px; }
+html.touch #nades { height: 14px; margin-top: 2px; }
+html.touch #bannerBig { font-size: 32px; }
+html.touch #bannerSmall { font-size: 14px; }
+html.touch #banner { top: 18%; }
+html.touch #prompt { font-size: 14px; top: 72%; }
+html.touch #lowAmmo { font-size: 14px; }
+html.touch .dmg::before { top: -120px; }
+
+/* portrait: ask to rotate */
+@media (orientation: portrait) {
+  html.touch #rotate { display: flex; position: fixed; inset: 0; z-index: 100; align-items: center; justify-content: center; text-align: center;
+    background: #111; font-size: 22px; font-weight: 700; letter-spacing: 4px; padding: 24px; }
+  #rotate small { display: block; margin-top: 8px; font-size: 14px; letter-spacing: 2px; color: var(--dim); font-weight: 600; }
+  .rotIcon { width: 46px; height: 76px; margin: 0 auto 22px; border: 3px solid var(--accent); border-radius: 8px; animation: rot 1.8s ease-in-out infinite; }
+  @keyframes rot { 0%, 25% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }
+}
+
+/* short landscape screens (phones) */
+@media (max-height: 520px) {
+  .overlay { align-items: flex-start; padding: calc(var(--st) + 10px) calc(var(--sr) + 16px) calc(var(--sb) + 10px) calc(var(--sl) + 16px); }
+  .panel { padding: 16px 22px; margin: auto; }
+  h1 { font-size: 40px; letter-spacing: 4px; }
+  h2 { font-size: 34px; }
+  .sub { margin-bottom: 6px; font-size: 13px; }
+  .brief { font-size: 14px; margin: 6px 0; }
+  .controls { margin: 8px 0; font-size: 13px; gap: 3px 14px; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+  .settings { margin-bottom: 10px; }
+  button { font-size: 20px; padding: 10px 36px; }
+  #goStats { margin: 8px 0 12px; }
+  #goStats div { font-size: 14px; padding: 3px 0; }
 }

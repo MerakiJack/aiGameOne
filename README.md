@@ -17,6 +17,29 @@ python3 -m http.server 8000
 
 Click **DEPLOY**, and the mouse is captured for aiming. Press `Esc` to release it and pause.
 
+### iPhone / iPad
+
+The game has touch controls and can be installed as a full-screen web app. It must be served over HTTPS (for example GitHub Pages):
+
+1. Open the game's URL in Safari.
+2. Tap **Share**, then **Add to Home Screen**.
+3. Launch it from the new icon: it runs full screen with no browser bars, in landscape, and works offline after the first load.
+
+Touch controls:
+
+| Control | Action |
+| --- | --- |
+| Left side of the screen | Floating stick: drag to move; push it up past the ring to sprint |
+| Right side of the screen | Drag to look |
+| **FIRE** (two buttons) | Hold to fire; drag while holding to aim |
+| **AIM** | Toggle aim down sights |
+| **JUMP** / **CROUCH** | Jump / crouch (slide while sprinting) |
+| **RELOAD**, **SWAP**, **NADE**, **KNIFE** | Reload, next weapon, grenade, melee |
+| **STRIKE** / **USE** | Appear when an airstrike is ready or you're at the ammo crate |
+| **II** | Pause |
+
+If there's no sound, check that the phone's silent switch is off.
+
 ## Controls
 
 | Key | Action |
@@ -70,7 +93,9 @@ js/level.js       map construction, colliders, navigation grid + A*
 js/effects.js     particles, decals, tracers, explosions
 js/weapons.js     weapon stats, first-person viewmodels, firing/reload logic
 js/enemies.js     enemy soldier model and AI
+js/touch.js       touch controls (stick, look, buttons) for phones and tablets
 js/game.js        input, player controller, HUD, waves, streaks, main loop
+manifest.webmanifest, sw.js, icons/   home-screen web app + offline cache
 vendor/           three.js r160 (MIT)
 ```
 
