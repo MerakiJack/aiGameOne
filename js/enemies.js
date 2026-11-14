@@ -209,7 +209,7 @@ class Enemy {
       const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
       const dot = (dx * fx + dz * fz) / hd;
       const aware = this.state === 'combat' || dist < 9 || dot > 0.25 || this.alertT > 0;
-      this.canSee = !P.dead && aware && dist < 85 && g.lineClear(eye, pEye);
+      this.canSee = !P.dead && aware && dist < (this.patrol ? 55 : 85) && g.lineClear(eye, pEye);
     }
     if (this.canSee) {
       if (this.seenT > 1.5) this.reaction = rand(0.35, 0.7) * (dist > 30 ? 1.3 : 1) * g.reactionMult;
@@ -264,17 +264,27 @@ class Enemy {
         if (r) { mvx = r.x; mvz = r.z; speed = this.speed * 1.2; }
       }
     } else {
-      // hunt the player down
-      if (this.state === 'combat') this.state = 'hunt';
+      // hunt the player down (patrolling raiders only do this while alerted)
+      if (this.state === 'combat') { this.state = 'hunt'; if (this.patrol) this.alertT = Math.max(this.alertT, 10); }
       this.crouchWant = false;
       this.repathT -= dt;
-      if (this.repathT <= 0 || !this.path) {
+      if (this.patrol && this.alertT <= 0) {
+        if (this.repathT <= 0 || !this.path || this.pathI >= this.path.length) {
+          this.repathT = rand(6, 10);
+          const t = g.level.nav.randomWalkableNear(this.pos.x, this.pos.z, 22);
+          this.setPath(t);
+        }
+        const r = this.followPath();
+        if (r) { mvx = r.x; mvz = r.z; speed = this.speed * 0.75; }
+      } else if (this.repathT <= 0 || !this.path) {
         this.repathT = rand(1.5, 2.5);
         const target = P.pos.clone().add(this.huntOffset);
         this.setPath(target);
       }
-      const r = this.followPath();
-      if (r) { mvx = r.x; mvz = r.z; speed = this.runSpeed * (hd > 20 ? 1 : 0.7); }
+      if (!this.patrol || this.alertT > 0) {
+        const r = this.followPath();
+        if (r) { mvx = r.x; mvz = r.z; speed = this.runSpeed * (hd > 20 ? 1 : 0.7); }
+      }
     }
 
     if (this.flinch > 0) speed *= 0.3;

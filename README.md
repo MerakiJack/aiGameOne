@@ -1,12 +1,15 @@
-# Iron Vanguard — Operation Dustline
+# Iron Vanguard — Al-Qasr
 
-A single-player, modern-military first-person shooter that runs in the browser. You're the last operator holding a desert supply compound against waves of hostile soldiers that keep getting bigger and deadlier.
+A single-player, modern-military first-person shooter that runs in the browser, with two modes:
 
-Built with [three.js](https://threejs.org) (vendored in `vendor/`). There are no other dependencies, no build step and no asset files: every texture and sound is generated in code.
+- **Extraction:** raid an abandoned desert town, scavenge supplies, take jobs from the survivors who live there, and get out alive. The survivors remember how you treat them and gossip with each other. Their dialogue can be written live by Claude.
+- **Survival:** the original wave-defence mode. Hold the compound against waves of hostile soldiers that keep getting bigger and deadlier.
+
+Built with [three.js](https://threejs.org) (vendored in `vendor/`). There's no build step and no asset files: every texture and sound is generated in code. The only server code is one optional serverless function for AI dialogue.
 
 ## Play
 
-Open `index.html` in a desktop browser (Chrome, Edge or Firefox). It works straight from the file system.
+Open `index.html` in a desktop browser (Chrome, Edge or Firefox). It works straight from the file system, with scripted dialogue. AI dialogue needs the server function (see below).
 
 If your browser blocks local files, serve the folder instead:
 
@@ -15,11 +18,11 @@ python3 -m http.server 8000
 # then open http://localhost:8000
 ```
 
-Click **DEPLOY**, and the mouse is captured for aiming. Press `Esc` to release it and pause.
+Pick **EXTRACTION** or **SURVIVAL**. Once you deploy, the mouse is captured for aiming. Press `Esc` to release it and pause.
 
 ### iPhone / iPad
 
-The game has touch controls and can be installed as a full-screen web app. It must be served over HTTPS (for example GitHub Pages):
+The game has touch controls and can be installed as a full-screen web app. It must be served over HTTPS (for example on Vercel, see below):
 
 1. Open the game's URL in Safari.
 2. Tap **Share**, then **Add to Home Screen**.
@@ -35,7 +38,8 @@ Touch controls:
 | **AIM** | Toggle aim down sights |
 | **JUMP** / **CROUCH** | Jump / crouch (slide while sprinting) |
 | **RELOAD**, **SWAP**, **NADE**, **KNIFE** | Reload, next weapon, grenade, melee |
-| **STRIKE** / **USE** | Appear when an airstrike is ready or you're at the ammo crate |
+| **USE** | Talk to a survivor, search a crate, or resupply |
+| **HEAL** / **STRIKE** | Appear when you have a medkit and are hurt, or an airstrike is ready |
 | **II** | Pause |
 
 If there's no sound, check that the phone's silent switch is off.
@@ -56,8 +60,54 @@ If there's no sound, check that the phone's silent switch is off.
 | `G` | Throw frag grenade |
 | `V` | Melee |
 | `F` | Call in an airstrike at your crosshair (when earned) |
-| `E` | Resupply at the ammo crate near spawn |
+| `E` | Talk, search a crate, or resupply (Survival) |
+| `H` | Use a medkit (Extraction) |
 | `Esc` / `P` | Pause |
+
+## Extraction mode
+
+Each raid starts at the south gate. Scavenge crates, deal with the survivors, and reach one of the two green flares to extract. Whatever you carry when you extract goes into your stash. If you die, your pack stays where you fell, and someone else may pick it up before your next raid.
+
+**The survivors**
+
+| | Who | Where |
+| --- | --- | --- |
+| **Marlow** | Trader. Keeps a ledger of every favour and debt. Has a hidden supply cache he'll only reveal to someone he really trusts. | South-west shop |
+| **Ines** | Medic keeping the settler families alive. Generous to anyone who helps the sick. | South-east building |
+| **Vex** | Boss of the Rust Dogs, a scavenger crew. Stops you at the warehouse: talk, pay, or fight. Picks up dead operators' gear. | North warehouse |
+
+Raiders patrol the streets and are hostile to everyone.
+
+**How they remember you**
+
+- Everything you do to a survivor becomes a memory: finishing or abandoning a job, gifts, trades, theft they saw, opening fire on them.
+- Between raids, memories spread along their relationships (Marlow and Ines are close; Marlow trades with Vex; Ines barely talks to Vex). Secondhand gossip counts for half.
+- Each survivor has a trust score from -100 to 100 that unlocks or blocks jobs, trades and favours.
+- The safehouse screen between raids shows each survivor's trust, recent memories and the private notes they've made about you.
+
+**Who decides what**
+
+The game owns every rule: items, prices, jobs, combat and what's possible right now. For each line of dialogue, the game builds the list of actions that are legal at that moment (for example, Marlow can only offer to reveal his cache once trust is 40 or more, and Vex can only sell your pack back if he has it). The AI writes what the character says and picks one action from that list. It can't invent items, change prices or bypass a rule:
+
+1. The request's JSON schema only allows action ids from the list.
+2. The browser checks the reply again before anything happens.
+3. Changes to trust are capped per line and per conversation.
+
+Without a server (opened as a file, or no API key set), the same actions are chosen by a simple scripted brain, so the game is always playable.
+
+## AI dialogue setup (Vercel)
+
+`api/npc.js` is a Vercel serverless function that calls Claude with the [Anthropic TypeScript SDK](https://github.com/anthropics/anthropic-sdk-typescript). Character personalities live in `api/_personas.js` on the server, so players can't edit them from the browser.
+
+1. Import the repo into Vercel: **Framework Preset: Other**, no build command, root directory `./`.
+2. In **Settings → Environment Variables**, add `ANTHROPIC_API_KEY`.
+3. Optional variables:
+   - `GAME_ACCESS_CODE`: players must enter this code in the safehouse before AI dialogue works. Set it so strangers who find your URL can't spend your API credits.
+   - `NPC_MODEL`: defaults to `claude-opus-5-5`.
+   - `NPC_EFFORT`: `low` (default), `medium` or `high`.
+4. Redeploy. The safehouse screen shows **AI DIALOGUE ONLINE** when it's working.
+
+Each line of dialogue is one API request. Requests use server-side refusal fallbacks (`fallbacks: "default"`), so if the model declines a line, the API retries it on a fallback model.
 
 ## Features
 
@@ -92,11 +142,17 @@ js/audio.js       synthesized sound effects (Web Audio)
 js/level.js       map construction, colliders, navigation grid + A*
 js/effects.js     particles, decals, tracers, explosions
 js/weapons.js     weapon stats, first-person viewmodels, firing/reload logic
-js/enemies.js     enemy soldier model and AI
+js/enemies.js     soldier model and AI (raiders patrol in Extraction)
+js/world.js       Extraction rules and saved world: items, jobs, trades, memories, gossip, allowed AI actions
+js/survivors.js   talkable survivors, loot crates, extraction zones
+js/raid.js        one raid (spawning, looting, theft, checkpoint, extract/death) and the safehouse screen
+js/dialogue.js    conversation UI, AI client, offline scripted brain
+api/npc.js        Vercel function: asks Claude for a line + one allowed action
+api/_personas.js  survivor personalities (server-only)
 js/touch.js       touch controls (stick, look, buttons) for phones and tablets
 js/game.js        input, player controller, HUD, waves, streaks, main loop
 manifest.webmanifest, sw.js, icons/   home-screen web app + offline cache
 vendor/           three.js r160 (MIT)
 ```
 
-Weapon stats live in the `WEAPONS` table at the top of `js/weapons.js`. Wave scaling is set in `startWave()` in `js/game.js`.
+Extraction rules (items, jobs, trades, survivors, gossip links) live at the top of `js/world.js`. Weapon stats live in the `WEAPONS` table at the top of `js/weapons.js`. Wave scaling is set in `startWave()` in `js/game.js`.

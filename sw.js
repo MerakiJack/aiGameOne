@@ -1,11 +1,12 @@
 'use strict';
 // Offline support: serve from the network when possible (so updates show up
 // right away) and fall back to the cached copy when offline.
-const CACHE = 'iron-vanguard-v1';
+const CACHE = 'iron-vanguard-v2';
 const FILES = [
   './', 'index.html', 'style.css', 'manifest.webmanifest',
   'vendor/three.min.js',
-  'js/util.js', 'js/audio.js', 'js/level.js', 'js/effects.js', 'js/weapons.js', 'js/enemies.js', 'js/touch.js', 'js/game.js',
+  'js/util.js', 'js/audio.js', 'js/level.js', 'js/effects.js', 'js/weapons.js', 'js/enemies.js',
+  'js/world.js', 'js/survivors.js', 'js/raid.js', 'js/dialogue.js', 'js/touch.js', 'js/game.js',
   'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
 
@@ -21,7 +22,7 @@ self.addEventListener('activate', e => {
 
 self.addEventListener('fetch', e => {
   const req = e.request;
-  if (req.method !== 'GET') return;
+  if (req.method !== 'GET' || new URL(req.url).pathname.includes('/api/')) return;
   e.respondWith(
     fetch(req).then(res => {
       if (res.ok && (new URL(req.url).origin === location.origin || req.url.startsWith('https://fonts.'))) {

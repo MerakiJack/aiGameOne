@@ -129,6 +129,7 @@ class TouchControls {
       case 'melee': tap('KeyV'); break;
       case 'strike': tap('KeyF'); break;
       case 'use': tap('KeyE'); break;
+      case 'heal': tap('KeyH'); break;
       case 'pause': this.g.pause(); break;
     }
   }
@@ -153,8 +154,9 @@ class TouchControls {
     inp.mouse[2] = this.ads;
     // context buttons
     const rs = g.level.resupply;
-    const nearCrate = Math.hypot(P.pos.x - rs.x, P.pos.z - rs.z) < 2.6 && g.resupplyCd <= 0;
-    this.btns.use.classList.toggle('show', nearCrate);
+    const canUse = g.mode === 'raid' ? !!g.interactTarget : Math.hypot(P.pos.x - rs.x, P.pos.z - rs.z) < 2.6 && g.resupplyCd <= 0;
+    this.btns.use.classList.toggle('show', canUse);
+    this.btns.heal.classList.toggle('show', g.mode === 'raid' && !!g.raid.bag.medkit && P.health < 95);
     this.btns.strike.classList.toggle('show', g.airstrikes > 0);
     this.btns.nade.classList.toggle('empty', g.arsenal.grenades <= 0);
   }

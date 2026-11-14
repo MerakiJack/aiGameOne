@@ -74,7 +74,7 @@ class Player {
       }
     }
     // enemies are solid
-    for (const e of this.g.enemies) {
+    for (const e of this.g.actors()) {
       if (e.dead) continue;
       const dx = p.x - e.pos.x, dz = p.z - e.pos.z, d2 = dx * dx + dz * dz;
       if (d2 < 0.42 && d2 > 1e-6) { const d = Math.sqrt(d2); p.x += dx / d * (0.65 - d); p.z += dz / d * (0.65 - d); }
@@ -302,10 +302,10 @@ class HUD {
     const $ = (id) => document.getElementById(id);
     this.el = {
       hud: $('hud'), crosshair: $('crosshair'), hit: $('hitmarker'), vignette: $('vignette'), blood: $('blood'),
-      dmg: $('dmgIndicators'), wave: $('waveLabel'), enemies: $('enemyCount'), score: $('score'),
+      dmg: $('dmgIndicators'), wave: $('waveLabel'), enemies: $('enemyCount'), score: $('score'), scoreLbl: $('scoreLbl'),
       points: $('points'), feed: $('killfeed'), banner: $('banner'), bannerBig: $('bannerBig'), bannerSmall: $('bannerSmall'),
       mm: $('minimap'), wname: $('weaponName'), mag: $('mag'), reserve: $('reserve'), nades: $('nades'),
-      streak: $('streak'), prompt: $('prompt'), nadeInd: $('nadeIndicators'), lowAmmo: $('lowAmmo'), reloadBar: $('reloadBar'),
+      streak: $('streak'), prompt: $('prompt'), subtitle: $('subtitle'), nadeInd: $('nadeIndicators'), lowAmmo: $('lowAmmo'), reloadBar: $('reloadBar'),
     };
     this.mmCtx = this.el.mm.getContext('2d');
     this.ammoDirty = true;
@@ -321,9 +321,16 @@ class HUD {
   reset() {
     this.el.feed.innerHTML = ''; this.el.points.innerHTML = ''; this.el.dmg.innerHTML = '';
     this.dmgList = []; this.ammoDirty = true; this.bannerT = 0; this.el.banner.classList.remove('show');
+    this.subT = 0; this.el.subtitle.classList.remove('show');
   }
 
   weaponChanged() { this.ammoDirty = true; }
+
+  subtitle(who, text, dur = 3.5) {
+    this.el.subtitle.innerHTML = `<b>${esc(who)}</b> ${esc(text)}`;
+    this.el.subtitle.classList.add('show');
+    this.subT = dur;
+  }
 
   hitmarker(kill, head) {
     this.hmT = kill ? 0.3 : 0.15;
@@ -402,17 +409,34 @@ class HUD {
     else if (w.mag === 0 && w.reserve === 0) lowTxt = 'NO AMMO';
     else if (w.mag <= Math.ceil(w.def.mag * 0.25)) lowTxt = w.reserve > 0 ? (IS_TOUCH ? 'TAP RELOAD' : 'PRESS R TO RELOAD') : 'LOW AMMO';
     if (lowTxt !== this.lastLow) { el.lowAmmo.textContent = lowTxt; el.lowAmmo.className = lowTxt ? 'show' + (lowTxt === 'RELOADING' ? ' rl' : '') : ''; this.lastLow = lowTxt; }
-    // score / wave
-    if (g.score !== this.lastScore) { el.score.textContent = g.score.toLocaleString(); this.lastScore = g.score; }
-    const wl = g.wave ? 'WAVE ' + g.wave : 'GET READY';
+    // score / wave (or raid status)
+    const raid = g.mode === 'raid' ? g.raid : null;
+    const sc = raid ? `${bagCount(raid.bag)}/${BAG_SIZE}` : g.score.toLocaleString();
+    if (sc !== this.lastScore) { el.score.textContent = sc; this.lastScore = sc; el.scoreLbl.textContent = raid ? 'BAG' : 'SCORE'; }
+    const wl = raid ? `DAY ${World.s.day}` : g.wave ? 'WAVE ' + g.wave : 'GET READY';
     if (wl !== this.lastWave) { el.wave.textContent = wl; this.lastWave = wl; }
-    const remaining = g.waveState === 'active' ? g.toSpawn + g.enemies.filter(e => !e.dead).length : 0;
-    const et = g.waveState === 'active' ? `HOSTILES ${remaining}` : `NEXT WAVE ${Math.ceil(g.intermission)}`;
+    let et;
+    if (raid) {
+      et = raid.extractT > 0 ? `EXTRACTING ${Math.max(0, EXTRACT_TIME - raid.extractT).toFixed(1)}s` : 'REACH A GREEN FLARE TO EXTRACT';
+    } else {
+      const remaining = g.waveState === 'active' ? g.toSpawn + g.enemies.filter(e => !e.dead).length : 0;
+      et = g.waveState === 'active' ? `HOSTILES ${remaining}` : `NEXT WAVE ${Math.ceil(g.intermission)}`;
+    }
     if (et !== this.lastEnemies) { el.enemies.textContent = et; this.lastEnemies = et; }
     // streak panel
     const parts = [];
     if (g.uavT > 0) parts.push(`<div class="sk on">UAV ONLINE <b>${Math.ceil(g.uavT)}</b></div>`);
     if (g.airstrikes > 0) parts.push(`<div class="sk ready">AIRSTRIKE x${g.airstrikes} <b>${IS_TOUCH ? '' : '[F]'}</b></div>`);
+    if (raid) {
+      for (const jid of World.activeJobs()) {
+        const J = JOBS[jid], st = World.s.jobs[jid];
+        let prog;
+        if (J.need) prog = Object.entries(J.need).map(([k, q]) => `${Math.min(q, raid.bag[k] || 0)}/${q} ${ITEMS[k].name}`).join(', ');
+        else prog = st.killsDone ? 'done, report to Vex' : `${raid.jobKills}/${J.kills} kills`;
+        parts.push(`<div class="sk job">${J.title.toUpperCase()} <span>${prog}</span></div>`);
+      }
+      if (raid.bag.medkit && P.health < 70) parts.push(`<div class="sk">MEDKIT x${raid.bag.medkit} <span>${IS_TOUCH ? 'tap HEAL' : '[H]'}</span></div>`);
+    }
     const nextAt = g.streak < 3 ? 3 : g.streak < 6 ? 6 : Math.ceil((g.streak + 1) / 3) * 3;
     parts.push(`<div class="sk">STREAK ${g.streak} <span>→ ${nextAt % 6 === 0 ? 'AIRSTRIKE' : 'UAV'} @${nextAt}</span></div>`);
     const sh = parts.join('');
@@ -420,7 +444,10 @@ class HUD {
     // prompt
     let pr = '';
     const rs = g.level.resupply;
-    if (Math.hypot(P.pos.x - rs.x, P.pos.z - rs.z) < 2.6) pr = g.resupplyCd > 0 ? `RESUPPLY RECHARGING ${Math.ceil(g.resupplyCd)}s` : (IS_TOUCH ? 'TAP <b>USE</b> TO RESUPPLY' : 'PRESS <b>E</b> TO RESUPPLY');
+    if (raid) {
+      const t = g.interactTarget;
+      if (t) pr = `${IS_TOUCH ? 'TAP <b>USE</b>' : 'PRESS <b>E</b>'}: ${esc(t.text)}${t.theft ? ' <span class="warnTxt">(THEFT)</span>' : ''}`;
+    } else if (Math.hypot(P.pos.x - rs.x, P.pos.z - rs.z) < 2.6) pr = g.resupplyCd > 0 ? `RESUPPLY RECHARGING ${Math.ceil(g.resupplyCd)}s` : (IS_TOUCH ? 'TAP <b>USE</b> TO RESUPPLY' : 'PRESS <b>E</b> TO RESUPPLY');
     if (pr !== this.lastPrompt) { el.prompt.innerHTML = pr; el.prompt.style.opacity = pr ? 1 : 0; this.lastPrompt = pr; }
     // damage indicators
     for (let i = this.dmgList.length - 1; i >= 0; i--) {
@@ -445,6 +472,7 @@ class HUD {
     for (; ni < this.nadeEls.length; ni++) this.nadeEls[ni].style.display = 'none';
     // banner
     if (this.bannerT > 0) { this.bannerT -= dt; if (this.bannerT <= 0) el.banner.classList.remove('show'); }
+    if (this.subT > 0) { this.subT -= dt; if (this.subT <= 0) el.subtitle.classList.remove('show'); }
     this.drawMinimap();
   }
 
@@ -460,10 +488,34 @@ class HUD {
     c.scale(scale / S, scale / S);
     c.translate(-(P.pos.x + 50) * S, -(P.pos.z + 50) * S);
     c.drawImage(g.level.mapCanvas, 0, 0);
-    // resupply marker
     const rs = g.level.resupply;
-    c.fillStyle = '#7fd36a';
-    c.fillRect((rs.x + 50) * S - 4, (rs.z + 50) * S - 4, 8, 8);
+    if (g.mode === 'raid') {
+      const raid = g.raid, at = (p) => [(p.x + 50) * S, (p.z + 50) * S];
+      for (const z of raid.zones) {
+        const [x, y] = at(z.pos);
+        c.fillStyle = 'rgba(93,255,122,0.35)'; c.beginPath(); c.arc(x, y, z.r * S, 0, TAU); c.fill();
+        c.strokeStyle = '#5dff7a'; c.lineWidth = 3; c.stroke();
+      }
+      for (const cr of raid.crates) {
+        if (cr.opened) continue;
+        const [x, y] = at(cr.pos);
+        const near = Math.hypot(cr.pos.x - P.pos.x, cr.pos.z - P.pos.z) < 16;
+        if (cr.isCache || cr.lostGear) { c.fillStyle = '#ffd34a'; c.beginPath(); c.arc(x, y, 7, 0, TAU); c.fill(); c.strokeStyle = '#000'; c.lineWidth = 2; c.stroke(); }
+        else if (cr.marked) { c.strokeStyle = '#ffd34a'; c.lineWidth = 3; c.strokeRect(x - 6, y - 6, 12, 12); }
+        else if (near && !cr.owner) { c.fillStyle = 'rgba(255,211,74,0.7)'; c.fillRect(x - 3, y - 3, 6, 6); }
+      }
+      for (const sv of g.survivors) {
+        if (sv.dead) continue;
+        const st = sv.status();
+        c.fillStyle = st === 'hostile' ? '#ff3b2f' : st === 'wary' ? '#ffb347' : '#4fb4ff';
+        const [x, y] = at(sv.pos);
+        c.beginPath(); c.arc(x, y, sv.isGuard ? 4 : 6, 0, TAU); c.fill();
+      }
+    } else {
+      // resupply marker
+      c.fillStyle = '#7fd36a';
+      c.fillRect((rs.x + 50) * S - 4, (rs.z + 50) * S - 4, 8, 8);
+    }
     // enemies
     const uav = g.uavT > 0;
     for (const e of g.enemies) {
@@ -566,6 +618,13 @@ class GameApp {
     this.hud = new HUD(this);
     this.arsenal = new Arsenal(this);
     this.touch = IS_TOUCH ? new TouchControls(this) : null;
+    this.mode = 'survival';
+    this.survivors = [];
+    World.load();
+    this.raid = new Raid(this);
+    this.dialogue = new Dialogue(this);
+    this.interactTarget = null;
+    AI.check();
     this.enemies = []; this.grenades = []; this.pickups = []; this.timers = [];
     this.resetRun();
 
@@ -582,8 +641,16 @@ class GameApp {
   // ---------- setup ----------
   bindUI() {
     const $ = (id) => document.getElementById(id);
-    $('deployBtn').addEventListener('click', () => this.start());
-    $('retryBtn').addEventListener('click', () => this.start());
+    $('deployBtn').addEventListener('click', () => { Sound.init(); this.toHub(); });
+    $('survivalBtn').addEventListener('click', () => this.start('survival'));
+    $('retryBtn').addEventListener('click', () => this.mode === 'raid' ? this.raid.afterDeath() : this.start('survival'));
+    $('hubDeploy').addEventListener('click', () => this.start('raid'));
+    $('hubMenu').addEventListener('click', () => this.toMenu());
+    $('hubReset').addEventListener('click', () => {
+      if (confirm('Start a new world? Your stash, jobs and every survivor\'s memory of you will be erased.')) { World.reset(); this.toHub(); }
+    });
+    $('abandonBtn').addEventListener('click', () => { if (this.mode === 'raid' && confirm('Abandon the raid? You lose everything you are carrying.')) { this.hideOverlays(); this.state = 'playing'; this.player.damage(999, this.player.pos); } });
+    $('aiCodeSave').addEventListener('click', () => { AI.setCode($('aiCode').value.trim()); AI.check(); });
     $('resumeBtn').addEventListener('click', () => this.resume());
     const sens = $('sens'), vol = $('vol');
     sens.value = this.settings.sens; vol.value = this.settings.vol;
@@ -593,16 +660,20 @@ class GameApp {
       Sound.setVolume(this.settings.vol * 0.8);
       try { localStorage.setItem('iv_settings', JSON.stringify(this.settings)); } catch (e) { /* ignore */ }
     };
+    this.renderer.domElement.addEventListener('click', () => { if (this.state === 'playing' && !document.pointerLockElement) this.requestLock(); });
     if (IS_TOUCH) $('sensLabel').firstChild.textContent = 'LOOK SENSITIVITY ';
     sens.addEventListener('input', upd); vol.addEventListener('input', upd); upd();
     $('bestScore').textContent = this.best ? `BEST SCORE ${this.best.toLocaleString()}` : '';
     addEventListener('keydown', e => {
       if (e.code === 'KeyP' && (this.state === 'playing' || this.state === 'paused')) this.state === 'playing' ? this.pause() : this.resume();
-      if (e.code === 'Enter' && this.state === 'dead' && this.player.deathT > 1.5) this.start();
+      if (e.code === 'Enter' && this.state === 'dead' && this.player.deathT > 1.5) this.mode === 'raid' ? this.raid.afterDeath() : this.start('survival');
     });
   }
 
+  actors() { return this.survivors.length ? this.enemies.concat(this.survivors) : this.enemies; }
+
   resetRun() {
+    this.raid.clear();
     for (const e of this.enemies) e.dispose();
     for (const gr of this.grenades) this.scene.remove(gr.mesh);
     for (const p of this.pickups) p.kill();
@@ -618,20 +689,52 @@ class GameApp {
     this.accuracyMult = 1; this.reactionMult = 1;
   }
 
-  start() {
+  start(mode = 'survival') {
     Sound.init();
     Sound.setVolume(this.settings.vol * 0.8);
+    this.mode = mode;
     this.resetRun();
     if (this.touch) this.touch.reset();
     this.hideOverlays();
     this.state = 'playing';
     this.requestLock();
-    this.hud.banner('OPERATION DUSTLINE', 'Hold the compound. Survive the waves.', 3.5);
+    document.documentElement.classList.toggle('raidMode', mode === 'raid');
+    if (mode === 'raid') {
+      this.arsenal.grenades = 2;
+      for (const w of this.arsenal.weapons) w.reserve = Math.round(w.def.reserve * 0.55);
+      this.raid.start();
+      const lg = World.s.lostGear;
+      this.hud.banner(`DAY ${World.s.day}`, lg && !lg.takenBy ? 'Your lost pack is marked on the map. Scavenge, then reach a green flare.' : 'Scavenge, meet the survivors, then reach a green flare to extract.', 4);
+    } else {
+      this.hud.banner('OPERATION DUSTLINE', 'Hold the compound. Survive the waves.', 3.5);
+    }
     this.el('hud').classList.add('on');
   }
 
+  toHub() {
+    this.state = 'hub';
+    this.mode = 'raid';
+    this.raid.clear();
+    for (const e of this.enemies) e.dispose();
+    this.enemies = [];
+    this.hideOverlays();
+    this.el('hud').classList.remove('on');
+    if (document.pointerLockElement) document.exitPointerLock();
+    this.renderer.domElement.style.filter = ''; this.hud.lastFilter = '';
+    renderHub(this);
+    this.el('hub').classList.add('show');
+    this.el('hub').scrollTop = 0;
+  }
+
+  toMenu() {
+    this.state = 'menu';
+    this.hideOverlays();
+    this.el('hud').classList.remove('on');
+    this.el('menu').classList.add('show');
+  }
+
   el(id) { return document.getElementById(id); }
-  hideOverlays() { for (const id of ['menu', 'pause', 'gameover']) this.el(id).classList.remove('show'); }
+  hideOverlays() { for (const id of ['menu', 'pause', 'gameover', 'hub']) this.el(id).classList.remove('show'); }
 
   requestLock() {
     if (IS_TOUCH) return;
@@ -652,6 +755,12 @@ class GameApp {
     if (this.state !== 'playing') return;
     this.state = 'paused';
     this.el('pause').classList.add('show');
+    const pi = this.el('pauseInfo');
+    if (this.mode === 'raid' && this.raid.active) {
+      const jobs = World.activeJobs().map(id => `<li>${JOBS[id].title} <span>for ${NPCS[JOBS[id].giver].name}</span></li>`).join('');
+      pi.innerHTML = `<h3>BAG ${bagCount(this.raid.bag)}/${BAG_SIZE}</h3><p>${esc(bagText(this.raid.bag))}</p>${jobs ? `<h3>JOBS</h3><ul>${jobs}</ul>` : ''}`;
+    } else pi.innerHTML = '';
+    this.el('abandonBtn').style.display = this.mode === 'raid' && this.raid.active ? '' : 'none';
     if (this.touch) this.touch.reset();
     if (document.pointerLockElement) document.exitPointerLock();
   }
@@ -718,7 +827,7 @@ class GameApp {
     const w = this.raycastWorld(o, dir, def.range);
     const maxT = w ? w.t : def.range;
     let best = null, bestE = null;
-    for (const e of this.enemies) {
+    for (const e of this.actors()) {
       const h = e.rayHit(o, dir, maxT);
       if (h && (!best || h.t < best.t)) { best = h; bestE = e; }
     }
@@ -731,7 +840,7 @@ class GameApp {
       const killed = bestE.takeDamage(dmg, best.head, dir, 'bullet');
       this.hud.hitmarker(killed, best.head);
       Sound.hitmarker(killed);
-      if (killed) this.onKill(bestE, best.head, def.name);
+      if (killed && !(bestE instanceof Survivor)) this.onKill(bestE, best.head, def.name);
       return { point: pt, enemy: bestE };
     }
     if (w) {
@@ -746,7 +855,7 @@ class GameApp {
     const P = this.player;
     const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw);
     let target = null, bd = 2.4;
-    for (const e of this.enemies) {
+    for (const e of this.actors()) {
       if (e.dead) continue;
       const dx = e.pos.x - P.pos.x, dz = e.pos.z - P.pos.z, d = Math.hypot(dx, dz);
       if (d < bd && (dx * fx + dz * fz) / d > 0.55) { bd = d; target = e; }
@@ -757,7 +866,7 @@ class GameApp {
       this.effects.blood(target.chest(new V3()), dir, false);
       const killed = target.takeDamage(200, false, dir, 'melee');
       this.hud.hitmarker(killed, false);
-      if (killed) this.onKill(target, false, 'MELEE');
+      if (killed && !(target instanceof Survivor)) this.onKill(target, false, 'MELEE');
       P.shake = Math.max(P.shake, 0.25);
     }
   }
@@ -787,8 +896,9 @@ class GameApp {
     const src = pos.clone(); src.y = Math.max(src.y, 0.3);
     const tmp = new V3();
     let kills = 0;
-    for (const e of this.enemies) {
+    for (const e of this.actors()) {
       if (e.dead) continue;
+      if (e instanceof Survivor && !byPlayer) continue;
       e.chest(tmp);
       const d = tmp.distanceTo(src);
       if (d < radius && this.lineClear(src, tmp)) {
@@ -796,10 +906,11 @@ class GameApp {
         const dir = tmp.clone().sub(src).setY(0.3).normalize();
         if (byPlayer) this.hud.hitmarker(false, false);
         if (e.takeDamage(dmg, false, dir, 'explosive')) {
+          if (e instanceof Survivor) continue;
           if (byPlayer) { this.onKill(e, false, kind === 'airstrike' ? 'AIRSTRIKE' : 'FRAG'); kills++; }
           else this.onEnemyLost(e);
         }
-      } else if (d < radius * 3) { e.alertT = 4; e.state = 'combat'; e.lastSeen.copy(P.pos); }
+      } else if (d < radius * 3 && !(e instanceof Survivor)) { e.alertT = e.patrol ? 12 : 4; e.state = 'combat'; e.lastSeen.copy(P.pos); }
     }
     if (kills > 1) this.hud.popup(`MULTI KILL x${kills}`, 'bonus');
     if (!P.dead) {
@@ -812,7 +923,7 @@ class GameApp {
   alertEnemies(pos, r) {
     for (const e of this.enemies) {
       if (e.dead) continue;
-      if (e.pos.distanceTo(pos) < r) { e.alertT = 3; if (e.state !== 'combat') { e.lastSeen.copy(pos); } }
+      if (e.pos.distanceTo(pos) < r) { e.alertT = e.patrol ? 12 : 3; if (e.state !== 'combat') { e.lastSeen.copy(pos); } }
     }
   }
 
@@ -830,6 +941,7 @@ class GameApp {
     this.streak++;
     this.hud.feed(`<span class="you">YOU</span> <span class="wpn">[${weapon}]</span> <span class="foe">HOSTILE</span>${head ? ' <span class="hs">◉</span>' : ''}`);
     if (Math.random() < 0.55) this.pickups.push(new Pickup(this, e.pos));
+    if (this.mode === 'raid') this.raid.onRaiderKilled(e);
     if (this.streak % 6 === 0) {
       this.airstrikes++;
       this.hud.banner('AIRSTRIKE READY', IS_TOUCH ? 'Tap STRIKE to mark a target' : 'Press F to mark a target', 2.5);
@@ -917,6 +1029,19 @@ class GameApp {
   onPlayerDeath() {
     this.state = 'dead';
     this.arsenal.root.visible = false;
+    if (this.mode === 'raid') {
+      this.raid.onDeath();
+      setTimeout(() => {
+        this.el('goSub').textContent = 'YOUR PACK IS LOST';
+        this.el('goStats').innerHTML = `<p class="goText">${esc(this.raid.deathReport)}</p><p class="goText dim">Someone will probably find your gear before you do.</p>`;
+        this.el('retryBtn').textContent = 'SAFEHOUSE';
+        this.el('gameover').classList.add('show');
+        if (document.pointerLockElement) document.exitPointerLock();
+      }, 1600);
+      return;
+    }
+    this.el('goSub').textContent = 'MISSION FAILED';
+    this.el('retryBtn').textContent = 'REDEPLOY';
     if (this.score > this.best) { this.best = this.score; try { localStorage.setItem('iv_best', this.best); } catch (e) { /* ignore */ } }
     setTimeout(() => {
       const s = this.stats;
@@ -945,7 +1070,10 @@ class GameApp {
       this.arsenal.root.visible = true;
       this.arsenal.update(dt, inp, P);
       if (inp.pressed.has('KeyF')) this.callAirstrike();
-      if (inp.pressed.has('KeyE')) {
+      if (this.mode === 'raid') {
+        if (inp.pressed.has('KeyE')) this.raid.interact(this.interactTarget);
+        if (inp.pressed.has('KeyH')) this.raid.useMedkit();
+      } else if (inp.pressed.has('KeyE')) {
         const rs = this.level.resupply;
         if (Math.hypot(P.pos.x - rs.x, P.pos.z - rs.z) < 2.6 && this.resupplyCd <= 0) {
           for (const w of this.arsenal.weapons) { w.reserve = w.def.maxReserve; }
@@ -962,6 +1090,7 @@ class GameApp {
     this.pathBudget = 1;
     for (const e of this.enemies) e.update(dt);
     this.enemies = this.enemies.filter(e => !e.gone);
+    for (const sv of this.survivors) sv.update(dt);
     for (const g of this.grenades) g.update(dt);
     this.grenades = this.grenades.filter(g => !g.done);
     for (const p of this.pickups) p.update(dt);
@@ -972,7 +1101,7 @@ class GameApp {
       t.t -= dt;
       if (t.t <= 0) { this.timers.splice(i, 1); t.fn(); }
     }
-    if (this.state === 'playing') this.updateWaves(dt);
+    if (this.state === 'playing') { if (this.mode === 'raid') { if (this.raid.active) this.raid.update(dt); } else this.updateWaves(dt); }
     // FOV
     const A = this.arsenal;
     const targetFov = lerp(78, A.w.def.adsFov, smooth(A.adsT)) + (P.sprinting ? 6 : 0) + (P.slideT > 0 ? 8 : 0);
@@ -994,15 +1123,16 @@ class GameApp {
     this.last = t;
     if (this.state === 'playing') this.update(dt);
     else if (this.state === 'dead') { this.update(dt); }
-    else if (this.state === 'menu') this.menuCamera(dt);
-    this.effects.update(this.state === 'paused' ? 0 : dt, this.camera, this.renderer.domElement.height);
-    if (this.state !== 'menu') this.hud.update(this.state === 'paused' ? 0 : dt);
+    else if (this.state === 'menu' || this.state === 'hub') this.menuCamera(dt);
+    const frozen = this.state === 'paused' || this.state === 'talking';
+    this.effects.update(frozen ? 0 : dt, this.camera, this.renderer.domElement.height);
+    if (this.state !== 'menu' && this.state !== 'hub') this.hud.update(frozen ? 0 : dt);
     this.sky.position.copy(this.camera.position);
     // render
     const r = this.renderer;
     r.clear();
     r.render(this.scene, this.camera);
-    if (this.state === 'playing' || this.state === 'paused') {
+    if (this.state === 'playing' || this.state === 'paused' || this.state === 'talking') {
       r.clearDepth();
       r.render(this.arsenal.scene, this.arsenal.cam);
     }
