@@ -191,6 +191,31 @@ const Graphics = {
     });
   },
 
+  // ---------------------------------------------------------------- grime
+  // Walls, crates, sandbags and the like darken and warm toward the ground. Done per pixel from
+  // world height, so it needs no extra geometry. Horizontal tops (floors, roofs) are left alone.
+  grime(scene) {
+    const done = new Set();
+    scene.traverse(o => {
+      const m = o.material;
+      if (!o.isMesh || !m || !m.userData || !m.userData.grime || done.has(m)) return;
+      done.add(m);
+      m.onBeforeCompile = (sh) => {
+        sh.vertexShader = sh.vertexShader
+          .replace('#include <common>', '#include <common>\nvarying float vGrimeY;\nvarying float vGrimeUp;')
+          .replace('#include <begin_vertex>', `#include <begin_vertex>
+            vGrimeY = (modelMatrix * vec4(transformed, 1.0)).y;
+            vGrimeUp = abs(normalize((modelMatrix * vec4(objectNormal, 0.0)).xyz).y);`);
+        sh.fragmentShader = sh.fragmentShader
+          .replace('#include <common>', '#include <common>\nvarying float vGrimeY;\nvarying float vGrimeUp;')
+          .replace('#include <map_fragment>', `#include <map_fragment>
+            diffuseColor.rgb *= mix(vec3(0.6, 0.55, 0.48), vec3(1.0), max(smoothstep(0.0, 1.6, vGrimeY), vGrimeUp));`);
+      };
+      m.customProgramCacheKey = () => 'grime';
+      m.needsUpdate = true;
+    });
+  },
+
   // ---------------------------------------------------------------- dust motes
   // A few slow, sunlit specks drifting around the player (reuses the particle system).
   motes(game, dt) {
@@ -222,6 +247,7 @@ const Graphics = {
     game.scene.traverse(o => { if (o.isMesh && o.material && o.material.isMeshStandardMaterial) o.material.envMapIntensity = 0.5; });
     this.contactShadows(game);
     this.antiTile(game.scene);
+    this.grime(game.scene);
     this.scatter(game, this.lite);
 
     const sun = game.sun;

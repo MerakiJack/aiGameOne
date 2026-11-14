@@ -152,7 +152,7 @@ function buildProps(scene, colliders, addCollider, M) {
       const ang = (f / nF) * TAU + rand(-0.2, 0.2);
       fronds.push({ geo: frondGeo(rand(2.6, 3.6)), m: mat4(crown.x, crown.y, crown.z, rand(-0.35, 0.15), ang, rand(-0.15, 0.15)) });
     }
-    for (let c = 0; c < 3; c++) nuts.push({ geo: new THREE.SphereGeometry(0.11, 6, 4), m: mat4(crown.x + rand(-0.2, 0.2), crown.y - 0.2, crown.z + rand(-0.2, 0.2)) });
+    for (let c = 0; c < 3; c++) nuts.push({ geo: new THREE.SphereGeometry(0.11, 5, 3), m: mat4(crown.x + rand(-0.2, 0.2), crown.y - 0.2, crown.z + rand(-0.2, 0.2)) });
     if (Math.abs(px) < 50 && Math.abs(pz) < 50) addCollider(px - 0.25, 0, pz - 0.25, px + 0.25, 2.5, pz + 0.25);
   }
 
@@ -202,8 +202,8 @@ function buildProps(scene, colliders, addCollider, M) {
       if (!clear(x, z, 0.4)) continue;
       const tipped = i === n - 1 && Math.random() < 0.4;
       const mi = randi(0, barrelMats.length - 1);
-      const geo = new THREE.CylinderGeometry(0.29, 0.29, 0.88, 14);
-      const ribs = new THREE.TorusGeometry(0.29, 0.018, 4, 14); ribs.rotateX(Math.PI / 2);
+      const geo = new THREE.CylinderGeometry(0.29, 0.29, 0.88, 10);
+      const ribs = new THREE.TorusGeometry(0.29, 0.018, 3, 10); ribs.rotateX(Math.PI / 2);
       const ry = rand(0, TAU);
       const m = tipped ? mat4(x, 0.29, z, Math.PI / 2, ry, 0) : mat4(x, 0.44, z, 0, ry, 0);
       barrelParts[mi].push({ geo, m });
@@ -227,8 +227,8 @@ function buildProps(scene, colliders, addCollider, M) {
   }
 
   // ---------------------------------------------------------------- rubble piles
-  const rubbleA = M.plasterB.clone(); rubbleA.vertexColors = false; rubbleA.color.set(0xd8c7a6);
-  const rubbleB = M.concrete.clone(); rubbleB.vertexColors = false;
+  const rubbleA = M.plasterB.clone(); rubbleA.color.set(0xd8c7a6); rubbleA.userData = {};
+  const rubbleB = M.concrete.clone(); rubbleB.userData = {};
   const rubA = [], rubB = [];
   for (const [x, z] of [[-21, -14.6], [22.4, 15], [-8.6, 26], [36, -43.6], [-45, -39], [45, 17], [-30, 9], [8, -33]]) {
     if (!clear(x, z, 0.2)) continue;

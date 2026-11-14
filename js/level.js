@@ -95,9 +95,6 @@ function weatherStreaks(g, s, rgbaPrefix) {
   }
 }
 
-// Ground grime: darker, warmer near the base of anything standing on the ground.
-const GRIME = { base: [0.6, 0.55, 0.48], height: 1.6 };
-
 function buildLevel(scene) {
   const firstChild = scene.children.length;
   const colliders = [];
@@ -127,17 +124,8 @@ function buildLevel(scene) {
   };
 
   function addBox(x, y, z, w, h, d, mat, opts = {}) {
-    const geo = boxGeo(w, h, d, opts.tex || 2, h > 0.8 ? Math.min(12, Math.ceil(h / 0.5)) : 1);
-    // grime: vertex colours darken surfaces near the ground (baked once, no per-frame cost)
-    const pos = geo.attributes.position, col = new Float32Array(pos.count * 3);
-    const tint = rand(0.94, 1.0);
-    for (let i = 0; i < pos.count; i++) {
-      const wy = y + pos.getY(i) + h / 2;
-      const f = smooth(wy / GRIME.height);
-      for (let c = 0; c < 3; c++) col[i * 3 + c] = lerp(GRIME.base[c], 1, f) * tint;
-    }
-    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    mat.vertexColors = true;
+    const geo = boxGeo(w, h, d, opts.tex || 2);
+    mat.userData.grime = true; // darkened near the ground in the shader (Graphics.grime)
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.set(x, y + h / 2, z);
     mesh.castShadow = opts.cast !== false;
