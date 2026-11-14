@@ -97,9 +97,10 @@ class Player {
     const g = this.g, ars = g.arsenal;
     if (this.dead) { this.updateDead(dt); return; }
     // ---- look ----
-    const sens = g.settings.sens * 0.0022 * lerp(1, 0.55, smooth(ars.adsT));
+    const sens = g.settings.sens * 0.0022 * lerp(1, 0.55, smooth(ars.adsT)) * AimAssist.before(g, dt);
     this.yaw -= inp.mdx * sens;
     this.pitch -= inp.mdy * sens;
+    AimAssist.after(g, dt, inp);
     if (ars.sinceShot > 0.12 && this.recoilRecover > 0) {
       const r = Math.min(this.recoilRecover, this.recoilRecover * (1 - Math.exp(-9 * dt)) + 0.02 * dt);
       this.pitch -= r; this.recoilRecover -= r;
@@ -685,6 +686,12 @@ class GameApp {
     this.renderer.domElement.addEventListener('click', () => { if (this.state === 'playing' && !document.pointerLockElement) this.requestLock(); });
     if (IS_TOUCH) $('sensLabel').firstChild.textContent = 'LOOK SENSITIVITY ';
     sens.addEventListener('input', upd); vol.addEventListener('input', upd); upd();
+    const aa = $('aimAssist');
+    aa.checked = AimAssist.enabled(this);
+    aa.addEventListener('change', () => {
+      this.settings.aimAssist = aa.checked;
+      try { localStorage.setItem('iv_settings', JSON.stringify(this.settings)); } catch (e) { /* ignore */ }
+    });
     $('bestScore').textContent = this.best ? `BEST SCORE ${this.best.toLocaleString()}` : '';
     addEventListener('keydown', e => {
       if (e.code === 'KeyP' && (this.state === 'playing' || this.state === 'paused')) this.state === 'playing' ? this.pause() : this.resume();
