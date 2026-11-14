@@ -254,7 +254,8 @@ class Effects {
       rand(1.5, 2.5), 0.4, 1.4, 0.85, 0.15, 0.12, 0.7, -0.2, 0.6);
   }
 
-  addSmokeColumn(p) { this.smokeColumns.push({ p, t: 0 }); }
+  addSmokeColumn(p, color) { const c = { p, t: 0, color }; this.smokeColumns.push(c); return c; }
+  removeSmokeColumn(c) { this.smokeColumns = this.smokeColumns.filter(x => x !== c); }
 
   update(dt, camera, viewH) {
     const scale = viewH / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
@@ -262,6 +263,12 @@ class Effects {
       c.t -= dt;
       if (c.t <= 0) {
         c.t = 0.12;
+        if (c.color) {
+          // coloured flare smoke: thinner, brighter, rises straight up
+          const k = rand(0.8, 1.1), col = c.color;
+          this.dust.emit(c.p.x + rand(-0.3, 0.3), 0.3, c.p.z + rand(-0.3, 0.3), rand(-0.3, 0.3), rand(2.5, 4), rand(-0.3, 0.3), rand(5, 7), rand(1, 1.6), 1.6, col[0] * k, col[1] * k, col[2] * k, 0.55, -0.05, 0.05);
+          continue;
+        }
         const g = rand(0.12, 0.22);
         this.dust.emit(c.p.x + rand(-2, 2), c.p.y, c.p.z + rand(-2, 2), rand(0.5, 1.5), rand(3, 5), rand(-0.3, 0.3), rand(8, 12), rand(4, 6), 2.2, g, g, g * 0.95, 0.5, -0.05, 0.05);
       }

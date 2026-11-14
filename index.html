@@ -28,12 +28,13 @@
   <div id="dmgIndicators"></div>
   <div id="nadeIndicators"></div>
   <div id="topbar"><div id="waveLabel">WAVE 1</div><div id="enemyCount"></div></div>
-  <div id="scoreBox"><span>SCORE</span><div id="score">0</div></div>
+  <div id="scoreBox"><span id="scoreLbl">SCORE</span><div id="score">0</div></div>
   <div id="killfeed"></div>
   <div id="points"></div>
   <div id="banner"><div id="bannerBig"></div><div id="bannerSmall"></div></div>
   <div id="lowAmmo"></div>
   <div id="prompt"></div>
+  <div id="subtitle"></div>
   <canvas id="minimap" width="200" height="200"></canvas>
   <div id="streak"></div>
   <div id="weaponInfo">
@@ -55,6 +56,7 @@
     <div class="tbtn" data-act="melee" id="tMelee">KNIFE</div>
     <div class="tbtn ctx" data-act="strike" id="tStrike">STRIKE</div>
     <div class="tbtn ctx" data-act="use" id="tUse">USE</div>
+    <div class="tbtn ctx" data-act="heal" id="tHeal">HEAL</div>
   </div>
 </div>
 
@@ -62,11 +64,11 @@
 
 <div id="menu" class="overlay show">
   <div class="panel">
-    <div class="eyebrow">SINGLE PLAYER · SURVIVAL</div>
+    <div class="eyebrow">SINGLE PLAYER · EXTRACTION</div>
     <h1>IRON <span>VANGUARD</span></h1>
     <div class="sub">OPERATION DUSTLINE</div>
-    <p class="brief">Intel reports hostile forces converging on the Al-Qasr supply compound. You are the last operator on site.
-      Hold the compound for as long as you can. Each wave is larger and deadlier than the last.</p>
+    <p class="brief">Raid the abandoned town of Al-Qasr, scavenge supplies, take jobs from the survivors who still live there, and get out alive.
+      The survivors remember how you treat them, and they talk to each other.</p>
     <div class="controls touchOnly">
       <div><kbd>Left thumb</kbd> Drag to move</div>
       <div><kbd>Push stick up</kbd> Sprint</div>
@@ -75,7 +77,8 @@
       <div><kbd>AIM</kbd> Toggle aim down sights</div>
       <div><kbd>CROUCH</kbd> Slide while sprinting</div>
       <div><kbd>SWAP</kbd> Next weapon</div>
-      <div><kbd>STRIKE</kbd> / <kbd>USE</kbd> Appear when available</div>
+      <div><kbd>USE</kbd> Talk to survivors, search crates</div>
+      <div><kbd>HEAL</kbd> / <kbd>STRIKE</kbd> Appear when available</div>
     </div>
     <div class="controls keysOnly">
       <div><kbd>W A S D</kbd> Move</div>
@@ -90,14 +93,18 @@
       <div><kbd>G</kbd> Frag grenade</div>
       <div><kbd>V</kbd> Melee</div>
       <div><kbd>F</kbd> Call airstrike (6 kill streak)</div>
-      <div><kbd>E</kbd> Resupply at ammo crate</div>
+      <div><kbd>E</kbd> Talk / search / resupply</div>
+      <div><kbd>H</kbd> Use medkit (Extraction)</div>
       <div><kbd>Esc</kbd> / <kbd>P</kbd> Pause</div>
     </div>
     <div class="settings">
       <label id="sensLabel">MOUSE SENSITIVITY <input id="sens" type="range" min="0.2" max="3" step="0.05"><b id="sensVal"></b></label>
       <label>VOLUME <input id="vol" type="range" min="0" max="1" step="0.05"><b id="volVal"></b></label>
     </div>
-    <button id="deployBtn">DEPLOY</button>
+    <div class="modeBtns">
+      <button id="deployBtn">EXTRACTION</button>
+      <button id="survivalBtn" class="ghost">SURVIVAL</button>
+    </div>
     <div id="bestScore"></div>
     <div id="installTip">For full screen: tap <b>Share</b> then <b>Add to Home Screen</b>, and launch from the icon.</div>
     <div id="menuErr"></div>
@@ -107,17 +114,53 @@
 <div id="pause" class="overlay">
   <div class="panel small">
     <h2>PAUSED</h2>
+    <div id="pauseInfo"></div>
     <button id="resumeBtn">RESUME</button>
+    <button id="abandonBtn" class="ghost small">ABANDON RAID</button>
   </div>
 </div>
 
 <div id="gameover" class="overlay">
   <div class="panel small">
     <h2 class="red">K.I.A.</h2>
-    <div class="sub">MISSION FAILED</div>
+    <div class="sub" id="goSub">MISSION FAILED</div>
     <div id="goStats"></div>
     <button id="retryBtn">REDEPLOY</button>
     <div class="hint keysOnly">or press Enter</div>
+  </div>
+</div>
+
+<div id="hub" class="overlay">
+  <div class="panel hubPanel">
+    <div id="hubBody"></div>
+    <div class="hubFoot">
+      <button id="hubDeploy">DEPLOY</button>
+      <button id="hubMenu" class="ghost">MENU</button>
+      <div class="aiBox">
+        <button id="dlgMode" class="ghost small">DIALOGUE: CLASSIC</button>
+        <div id="aiCodeBox"><input id="aiCode" placeholder="Access code" autocomplete="off"><button id="aiCodeSave" class="ghost small">OK</button></div>
+        <button id="hubReset" class="ghost small">NEW WORLD</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="talk" class="overlay">
+  <div class="talkPanel">
+    <div class="talkHead">
+      <div><div id="talkName"></div><div id="talkSub"></div></div>
+      <div id="talkTrust"></div>
+      <div id="talkMode"></div>
+      <button id="talkLeave" class="ghost small">LEAVE</button>
+    </div>
+    <div id="talkLog"></div>
+    <div id="talkCard"></div>
+    <div id="talkChips"></div>
+    <div class="talkInputRow">
+      <button id="talkGive" class="ghost small">GIVE</button>
+      <input id="talkInput" maxlength="300" placeholder="Say something…" autocomplete="off" enterkeyhint="send">
+      <button id="talkSend" class="small">SAY</button>
+    </div>
   </div>
 </div>
 
@@ -128,6 +171,11 @@
 <script src="js/effects.js"></script>
 <script src="js/weapons.js"></script>
 <script src="js/enemies.js"></script>
+<script src="js/world.js"></script>
+<script src="js/survivors.js"></script>
+<script src="js/raid.js"></script>
+<script src="js/classic.js"></script>
+<script src="js/dialogue.js"></script>
 <script src="js/touch.js"></script>
 <script src="js/game.js"></script>
 <script>

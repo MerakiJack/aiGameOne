@@ -1,0 +1,15 @@
+{
+  "name": "iron-vanguard",
+  "private": true,
+  "type": "module",
+  "description": "Browser extraction shooter with AI-driven survivor dialogue",
+  "scripts": {
+    "dev": "vercel dev"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.8.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
