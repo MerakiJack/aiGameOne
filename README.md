@@ -147,6 +147,16 @@ Each line of dialogue is one API request. Requests use server-side refusal fallb
   - Ammo and grenade counters, plus low-ammo and reload prompts.
 - **Pickups:** dead enemies may drop ammo. The crate at spawn refills all ammo and grenades, then needs 45 seconds to recharge.
 
+## Aim assist
+
+A light aim assist helps you stay on target. It's on by default on phones and tablets and off for mouse; switch it under **AIM ASSIST** in the main menu.
+
+- Look sensitivity eases off slightly while the crosshair is over an enemy.
+- While you move, turn, fire or aim down sights, the view drifts gently toward the enemy nearest the crosshair.
+- Aiming down sights gives a brief, slightly stronger nudge.
+
+It only works on hostile enemies you can see: never through walls, and never toward survivors who aren't fighting you.
+
 ## Graphics
 
 Everything is still generated in code. At startup the game also builds:
