@@ -79,6 +79,15 @@ function makeTextures() {
   return { sand, plaster, concrete, wood, container, sandbag, asphalt };
 }
 
+// Ground height: flat inside the compound walls, rolling (never below 0) beyond them.
+function terrainHeight(x, z) {
+  const edge = Math.max(Math.abs(x), Math.abs(z));
+  if (edge < 56) return 0;
+  const k = smooth((edge - 56) / 40);
+  const n = Math.sin(x * 0.045) * Math.cos(z * 0.038) + 0.6 * Math.sin(x * 0.11 - z * 0.07) + 0.35 * Math.cos(-z * 0.13 - x * 0.05);
+  return k * (n * 1.6 + 3.2) * 0.5;
+}
+
 // faint vertical rain streaks running down from the top of a texture tile.
 // They're stains, not relief, so normal maps are generated from a copy taken before they're drawn.
 function weatherStreaks(g, s, rgbaPrefix) {
@@ -121,10 +130,28 @@ function buildLevel(scene) {
     glass: std({ color: 0x1d2328, roughness: 0.2, metalness: 0.6 }),
     metal: std({ color: 0x555a5c, roughness: 0.5, metalness: 0.25 }),
     ammo: std({ color: 0x4b5a32, roughness: 0.7 }),
+    trim: std({ map: T.plaster, color: 0xc4b291 }),
+    shutters: [0x4f7e8f, 0x6d8a4a, 0x8a4a3a, 0x3f5f7f].map(c => std({ map: T.wood, color: c, roughness: 0.85 })),
+    tank: std({ color: 0x3a6e9a, roughness: 0.55 }),
+    whiteMetal: std({ color: 0xd8d6cf, roughness: 0.5, metalness: 0.2 }),
+    darkMetal: std({ color: 0x2e3133, roughness: 0.6, metalness: 0.3 }),
+    lamp: new THREE.MeshStandardMaterial({ color: 0xfff2c8, emissive: 0x6a5a30, roughness: 0.3 }),
+    tail: new THREE.MeshStandardMaterial({ color: 0x8a1a12, emissive: 0x2a0503, roughness: 0.4 }),
   };
+  // striped cloth for awnings (wind animates it later)
+  const clothMats = [['#b8452f', '#e8dcc0'], ['#2f6a8a', '#e8dcc0'], ['#4f7a3a', '#efe2c4'], ['#c9a03a', '#5a4632']].map(cols => {
+    const tex = canvasTexture(64, (g, s) => {
+      for (let i = 0; i < 8; i++) { g.fillStyle = cols[i % 2]; g.fillRect(i * s / 8, 0, s / 8, s); }
+      g.fillStyle = 'rgba(0,0,0,0.12)'; for (let i = 0; i < 40; i++) g.fillRect(Math.random() * s, Math.random() * s, 2, 2);
+    });
+    const m = std({ map: tex, side: THREE.DoubleSide, roughness: 1 });
+    m.userData.cloth = true;
+    return m;
+  });
 
   function addBox(x, y, z, w, h, d, mat, opts = {}) {
-    const geo = boxGeo(w, h, d, opts.tex || 2);
+    // chamfered edges on anything big enough to show them; tiny or flat pieces stay sharp
+    const geo = !opts.sharp && Math.min(w, h, d) >= 0.12 ? bevelBoxGeo(w, h, d, opts.tex || 2) : boxGeo(w, h, d, opts.tex || 2);
     mat.userData.grime = true; // darkened near the ground in the shader (Graphics.grime)
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.set(x, y + h / 2, z);
@@ -141,8 +168,24 @@ function buildLevel(scene) {
   }
 
   // Straight wall with openings. axis 'x' => wall runs along x at z = c
-  function wall(axis, a0, a1, c, h, t, openings, mat) {
+  function wall(axis, a0, a1, c, h, t, openings, mat, out = 1, deco = {}) {
     const ops = (openings || []).slice().sort((p, q) => p.at - q.at);
+    // a box placed along this wall: `a` along it, `off` across it (towards `out` is outside)
+    const along = (a, y, off, la, hy, depth, m, opts) => axis === 'x'
+      ? addBox(a, y, c + off, la, hy, depth, m, opts) : addBox(c + off, y, a, depth, hy, la, m, opts);
+    for (const o of ops) {
+      const nd = { collide: false };
+      // frame: lintel, jambs, sill
+      if (o.top < h - 0.2) along(o.at, o.top, 0, o.w + 0.36, 0.18, t + 0.12, M.trim, nd);
+      for (const s2 of [-1, 1]) along(o.at + s2 * (o.w / 2 + 0.07), o.b, 0, 0.14, o.top - o.b, t + 0.1, M.trim, nd);
+      if (o.b > 0) {
+        along(o.at, o.b - 0.08, 0, o.w + 0.3, 0.08, t + 0.22, M.trim, nd);
+        // wooden shutters swung open against the outside wall
+        if (deco.shutters) for (const s2 of [-1, 1]) along(o.at + s2 * (o.w * 0.75 + 0.16), o.b + 0.04, out * (t / 2 + 0.04), o.w / 2, o.top - o.b - 0.08, 0.05, deco.shutters, nd);
+      } else if (deco.awnings && Math.random() < deco.awnings) {
+        awning(axis, o.at, c + out * (t / 2 + 0.02), o.top + 0.4, o.w + 0.8, out);
+      }
+    }
     let cur = a0;
     const seg = (s, e, yb, yt) => {
       if (e - s < 0.01 || yt - yb < 0.01) return;
@@ -163,13 +206,48 @@ function buildLevel(scene) {
   const DOOR = (at, w = 1.9) => ({ at, w, b: 0, top: 2.4 });
   const WIN = (at, w = 1.4) => ({ at, w, b: 1.1, top: 2.1 });
 
-  function building(cx, cz, w, d, h, spec, mat) {
+  // sloped striped cloth over a doorway, attached to the wall at height y
+  function awning(axis, at, wallC, y, width, out) {
+    const grp = new THREE.Group();
+    if (axis === 'x') { grp.position.set(at, y, wallC); grp.rotation.y = out > 0 ? 0 : Math.PI; }
+    else { grp.position.set(wallC, y, at); grp.rotation.y = out > 0 ? Math.PI / 2 : -Math.PI / 2; }
+    const geo = new THREE.PlaneGeometry(width, 1.25, 6, 4); geo.rotateX(-Math.PI / 2); geo.translate(0, 0, 0.62);
+    const m = new THREE.Mesh(geo, pick(clothMats)); m.rotation.x = 0.38; m.castShadow = true; m.receiveShadow = true;
+    grp.add(m);
+    // valance strip hanging off the front edge
+    const val = new THREE.Mesh(new THREE.PlaneGeometry(width, 0.22, 6, 1), m.material); val.position.set(0, -0.11, 1.25); m.add(val);
+    scene.add(grp);
+  }
+
+  function roofClutter(cx, cz, w, d, h, kind) {
+    const top = h + 0.3, x0 = cx - w / 2, z0 = cz - d / 2;
+    // water tank on legs
+    const tx = x0 + w - 1.6, tz = z0 + 1.6;
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) addBox(tx + sx * 0.42, top, tz + sz * 0.42, 0.09, 0.55, 0.09, M.darkMetal, { collide: false, sharp: true });
+    const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.58, 1.1, 14), M.tank);
+    tank.position.set(tx, top + 0.55 + 0.55, tz); tank.castShadow = true; tank.receiveShadow = true; scene.add(tank);
+    // AC unit with a fan grille
+    const ax = x0 + 1.7 + (kind % 2) * 2, az = z0 + d - 1.5;
+    addBox(ax, top, az, 0.95, 0.6, 0.65, M.whiteMetal, { collide: false });
+    const fan = new THREE.Mesh(new THREE.CircleGeometry(0.24, 14), M.darkMetal); fan.rotation.x = -Math.PI / 2; fan.position.set(ax, top + 0.605, az); scene.add(fan);
+    // satellite dish on a short pole
+    if (kind % 3 !== 2) {
+      const dx = x0 + w / 2 + (kind % 2 ? 2 : -2), dz = z0 + d / 2;
+      addBox(dx, top, dz, 0.07, 0.8, 0.07, M.darkMetal, { collide: false, sharp: true });
+      const dish = new THREE.Mesh(new THREE.SphereGeometry(0.5, 14, 6, 0, TAU, 0, 0.75), M.whiteMetal);
+      dish.material.side = THREE.DoubleSide; dish.position.set(dx, top + 0.95, dz); dish.rotation.x = 2.2; dish.rotation.z = kind * 0.7; dish.castShadow = true; scene.add(dish);
+    }
+  }
+
+  function building(cx, cz, w, d, h, spec, mat, deco = {}) {
     const t = 0.35, x0 = cx - w / 2, x1 = cx + w / 2, z0 = cz - d / 2, z1 = cz + d / 2;
     const rel = (arr, base) => (arr || []).map(o => Object.assign({}, o, { at: base + o.at }));
-    wall('x', x0 - t / 2, x1 + t / 2, z0, h, t, rel(spec.n, cx), mat);
-    wall('x', x0 - t / 2, x1 + t / 2, z1, h, t, rel(spec.s, cx), mat);
-    wall('z', z0 + t / 2, z1 - t / 2, x0, h, t, rel(spec.w, cz), mat);
-    wall('z', z0 + t / 2, z1 - t / 2, x1, h, t, rel(spec.e, cz), mat);
+    deco = Object.assign({ shutters: pick(M.shutters), awnings: 0.6 }, deco);
+    wall('x', x0 - t / 2, x1 + t / 2, z0, h, t, rel(spec.n, cx), mat, -1, deco);
+    wall('x', x0 - t / 2, x1 + t / 2, z1, h, t, rel(spec.s, cx), mat, 1, deco);
+    wall('z', z0 + t / 2, z1 - t / 2, x0, h, t, rel(spec.w, cz), mat, -1, deco);
+    wall('z', z0 + t / 2, z1 - t / 2, x1, h, t, rel(spec.e, cz), mat, 1, deco);
+    roofClutter(cx, cz, w, d, h, Math.round(Math.abs(cx * 3 + cz)));
     addBox(cx, h, cz, w + 0.7, 0.3, d + 0.7, M.roof);
     // parapet lip
     addBox(cx, h + 0.3, z0 - 0.2, w + 0.7, 0.35, 0.3, mat, { collide: false });
@@ -201,13 +279,37 @@ function buildLevel(scene) {
       addCollider(x - 0.35, 0, z - 1.5, x + 0.35, 1.1, z + 1.5);
     }
   }
+  // A car built from its side silhouette (hood, windshield, roof, trunk), extruded across its width.
+  const carGeos = (() => {
+    const L = 4.3, W = 1.86;
+    const body = new THREE.Shape();
+    body.moveTo(-L / 2, 0.32); body.lineTo(L / 2, 0.32); body.lineTo(L / 2, 0.78); body.lineTo(L / 2 - 0.95, 0.9);
+    body.lineTo(L / 2 - 1.55, 1.42); body.lineTo(-L / 2 + 0.95, 1.42); body.lineTo(-L / 2 + 0.42, 0.95); body.lineTo(-L / 2, 0.88); body.closePath();
+    const bodyGeo = new THREE.ExtrudeGeometry(body, { depth: W - 0.12, bevelEnabled: true, bevelThickness: 0.06, bevelSize: 0.05, bevelSegments: 2, curveSegments: 1 });
+    bodyGeo.translate(0, 0, -(W - 0.12) / 2);
+    const glass = new THREE.Shape();
+    glass.moveTo(L / 2 - 1.0, 0.93); glass.lineTo(L / 2 - 1.52, 1.36); glass.lineTo(-L / 2 + 0.98, 1.36); glass.lineTo(-L / 2 + 0.5, 0.97); glass.closePath();
+    const glassGeo = new THREE.ExtrudeGeometry(glass, { depth: W + 0.02, bevelEnabled: false });
+    glassGeo.translate(0, 0, -(W + 0.02) / 2);
+    return { bodyGeo, glassGeo, L, W };
+  })();
   function car(x, z, alongX, rusty) {
     const mat = rusty ? M.carRust : M.carBody;
-    const L = 4.3, W = 1.9;
+    const { L, W } = carGeos;
     const w = alongX ? L : W, d = alongX ? W : L;
-    addBox(x, 0.3, z, w, 0.75, d, mat, { collide: false });
+    const grp = new THREE.Group(); grp.position.set(x, 0, z); grp.rotation.y = alongX ? (rusty ? Math.PI : 0) : Math.PI / 2;
+    const add = (geo, m, px = 0, py = 0, pz = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(px, py, pz); o.castShadow = true; o.receiveShadow = true; grp.add(o); return o; };
+    add(carGeos.bodyGeo, mat);
+    add(carGeos.glassGeo, M.glass);
+    add(bevelBoxGeo(0.14, 0.2, W + 0.04, 1, 0.04), M.darkMetal, L / 2 + 0.02, 0.42, 0);   // bumpers
+    add(bevelBoxGeo(0.14, 0.2, W + 0.04, 1, 0.04), M.darkMetal, -L / 2 - 0.02, 0.42, 0);
+    for (const s of [-1, 1]) {
+      add(new THREE.BoxGeometry(0.04, 0.12, 0.3), M.lamp, L / 2 + 0.04, 0.68, s * 0.62);
+      add(new THREE.BoxGeometry(0.04, 0.12, 0.25), M.tail, -L / 2 - 0.04, 0.74, s * 0.66);
+    }
+    mergeStatic(grp);
+    scene.add(grp);
     const cw = alongX ? 2.2 : 1.7, cd = alongX ? 1.7 : 2.2;
-    addBox(x, 1.05, z, cw, 0.6, cd, M.glass, { collide: false });
     addCollider(x - w / 2, 0, z - d / 2, x + w / 2, 1.05, z + d / 2);
     addCollider(x - cw / 2, 1.05, z - cd / 2, x + cw / 2, 1.65, z + cd / 2);
     const wheelGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.25, 14);
@@ -222,7 +324,15 @@ function buildLevel(scene) {
 
   // ---------- Ground, roads ----------
   const groundTex = T.sand.clone(); groundTex.needsUpdate = true; groundTex.repeat.set(160, 160);
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(640, 640), std({ map: groundTex }));
+  // flat inside the compound, gently rolling beyond it
+  const groundGeo = new THREE.PlaneGeometry(640, 640, 80, 80);
+  {
+    const gp = groundGeo.attributes.position;
+    // plane is rotated later: its local y becomes world -z, its local z becomes height
+    for (let i = 0; i < gp.count; i++) gp.setZ(i, terrainHeight(gp.getX(i), -gp.getY(i)));
+    groundGeo.computeVertexNormals();
+  }
+  const ground = new THREE.Mesh(groundGeo, std({ map: groundTex }));
   ground.material.userData.antiTile = true;
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
@@ -257,9 +367,46 @@ function buildLevel(scene) {
   building(-30, 22, 12, 10, 3.6, { n: [DOOR(2), WIN(-3)], e: [DOOR(0)], s: [WIN(-2), WIN(3)] }, M.plasterC);
   building(30, 22, 14, 10, 3.6, { n: [DOOR(-2), WIN(3)], w: [DOOR(1)], s: [WIN(0)], e: [WIN(0)] }, M.plasterA);
   // warehouse
-  building(0, -40, 20, 9, 5, { s: [DOOR(-5, 3.2), DOOR(5, 3.2), WIN(0, 2)], e: [DOOR(0)], w: [DOOR(0)] }, M.plasterB);
+  building(0, -40, 20, 9, 5, { s: [DOOR(-5, 3.2), DOOR(5, 3.2), WIN(0, 2)], e: [DOOR(0)], w: [DOOR(0)] }, M.plasterB, { awnings: 0, shutters: null });
   // small guardhouse near player start
   building(-14, 38, 5, 5, 3, { e: [DOOR(0)], n: [WIN(0)], s: [WIN(0)] }, M.plasterC);
+
+  // ---------- Signs and graffiti ----------
+  // a painted board (or bare paint) mounted on a wall; ry turns it to face outward
+  function sign(x, y, z, ry, w, h, draw, board = true) {
+    const c = document.createElement('canvas'); c.width = 512; c.height = Math.round(512 * h / w);
+    draw(c.getContext('2d'), c.width, c.height);
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    const grp = new THREE.Group(); grp.position.set(x, y, z); grp.rotation.y = ry;
+    if (board) { const b = new THREE.Mesh(bevelBoxGeo(w + 0.12, h + 0.12, 0.06, 1, 0.02), M.wood); b.castShadow = true; grp.add(b); }
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(w, h), std({ map: tex, transparent: !board, roughness: 0.8 }));
+    face.position.z = board ? 0.035 : 0.01; grp.add(face);
+    scene.add(grp);
+  }
+  const font = (px, weight = 700) => `${weight} ${px}px Rajdhani, Impact, Arial, sans-serif`;
+  // Marlow's trading post: above the east door of the south-west building
+  sign(-23.75, 3.0, 22, Math.PI / 2, 2.6, 0.6, (g, w, h) => {
+    g.fillStyle = '#2d4a5a'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = '#e8d7a8'; g.lineWidth = 6; g.strokeRect(8, 8, w - 16, h - 16);
+    g.fillStyle = '#f1e2b6'; g.font = font(64); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('TRADING POST', w / 2, h / 2 + 4);
+  });
+  // Ines's clinic: above the west door of the south-east building
+  sign(22.75, 3.0, 23, -Math.PI / 2, 2.2, 0.6, (g, w, h) => {
+    g.fillStyle = '#efe8da'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#b8262a'; const cx = 62, cy = h / 2; g.fillRect(cx - 12, cy - 38, 24, 76); g.fillRect(cx - 38, cy - 12, 76, 24);
+    g.fillStyle = '#3a3a3a'; g.font = font(68); g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText('CLINIC', 120, h / 2 + 4);
+  });
+  // Rust Dogs graffiti sprayed on the warehouse's south wall
+  sign(-8.4, 1.9, -35.31, 0, 2.6, 1.5, (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    g.strokeStyle = 'rgba(160,30,20,0.9)'; g.fillStyle = 'rgba(160,30,20,0.9)'; g.lineWidth = 14; g.lineCap = 'round';
+    g.beginPath(); g.arc(w / 2, h * 0.36, h * 0.2, 0, TAU); g.stroke();
+    g.beginPath(); g.arc(w / 2 - 34, h * 0.34, 14, 0, TAU); g.arc(w / 2 + 34, h * 0.34, 14, 0, TAU); g.fill();
+    g.beginPath(); g.moveTo(w / 2 - 70, h * 0.18); g.lineTo(w / 2 - 95, h * 0.02); g.moveTo(w / 2 + 70, h * 0.18); g.lineTo(w / 2 + 95, h * 0.02); g.stroke();
+    g.font = font(70, 800); g.textAlign = 'center'; g.fillText('RUST DOGS', w / 2, h * 0.86);
+    g.globalCompositeOperation = 'destination-out';
+    for (let i = 0; i < 160; i++) { g.globalAlpha = Math.random() * 0.5; g.fillRect(Math.random() * w, Math.random() * h, 6, 6); }
+  }, false);
 
   // Interior cover
   crate(-34, -31); crate(-34, -29.8); crate(-34, -30.4, 1.2, 1.2);
@@ -340,7 +487,7 @@ function buildLevel(scene) {
     const at = placeOutside((i / 40) * TAU, 85, 190, Math.max(sx, sz), 6);
     if (!at) continue;
     const dune = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 8, 0, TAU, 0, Math.PI / 2), duneMat);
-    dune.position.set(at[0], -0.5, at[1]);
+    dune.position.set(at[0], terrainHeight(at[0], at[1]) - 0.5, at[1]);
     dune.scale.set(sx, rand(5, 16), sz);
     dune.rotation.y = rand(0, TAU);
     dune.userData.backdrop = Math.max(sx, sz);
@@ -350,7 +497,7 @@ function buildLevel(scene) {
     const w = rand(5, 12), h = rand(4, 14), d = rand(5, 12);
     const at = placeOutside(rand(0, TAU), 65, 110, Math.hypot(w, d) / 2, 6);
     if (!at) continue;
-    const m = addBox(at[0], 0, at[1], w, h, d, pick([M.plasterA, M.plasterB, M.concrete]), { collide: false, tex: 3 });
+    const m = addBox(at[0], terrainHeight(at[0], at[1]) - 0.4, at[1], w, h, d, pick([M.plasterA, M.plasterB, M.concrete]), { collide: false, tex: 3 });
     m.rotation.y = rand(0, TAU);
     m.userData.backdrop = Math.hypot(w, d) / 2;
   }

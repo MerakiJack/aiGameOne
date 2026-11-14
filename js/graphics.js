@@ -82,6 +82,36 @@ const Graphics = {
     return env;
   },
 
+  // ---------------------------------------------------------------- time of day
+  // Each raid picks one of these. Sun direction/colour, sky gradient, haze and cloud cover change,
+  // and the sky lighting (environment map) is rebuilt to match.
+  TIMES: {
+    morning: { label: 'MORNING', sun: [0.75, 0.3, -0.45], sunColor: 0xffd6a8, sunI: 2.2, top: 0x6c9bcc, mid: 0xc9d6e0, bot: 0xe6d6bc, fog: 0xe2d4ba, fogD: 0.0068, hemiSky: 0xd8e2ee, hemiGround: 0x8a7656, hemiI: 0.5, cloud: 0.1 },
+    midday: { label: 'MIDDAY', sun: [0.55, 0.45, -0.7], sunColor: 0xffe0b5, sunI: 2.6, top: 0x5f86b3, mid: 0xa9b9c4, bot: 0xd8c3a0, fog: 0xd8c3a0, fogD: 0.0058, hemiSky: 0xe8dccb, hemiGround: 0x8a7656, hemiI: 0.5, cloud: 0 },
+    golden: { label: 'GOLDEN HOUR', sun: [-0.8, 0.2, 0.55], sunColor: 0xffae6a, sunI: 2.5, top: 0x4c6d9c, mid: 0xe2b48c, bot: 0xefc28e, fog: 0xe6be92, fogD: 0.0065, hemiSky: 0xf0cfa8, hemiGround: 0x7a5a40, hemiI: 0.45, cloud: 0.15 },
+    overcast: { label: 'DUSTY OVERCAST', sun: [0.3, 0.6, 0.4], sunColor: 0xefe6d6, sunI: 1.3, top: 0x9aa4ab, mid: 0xc6c0b3, bot: 0xd2c4a8, fog: 0xcdbfa5, fogD: 0.011, hemiSky: 0xd8d2c6, hemiGround: 0x8a7a62, hemiI: 0.85, cloud: 0.55 },
+  },
+
+  setTimeOfDay(game, name) {
+    const T = this.TIMES[name] || this.TIMES.midday;
+    if (this.timeName === name) return T;
+    this.timeName = name;
+    const dir = new V3(...T.sun).normalize();
+    this.sunOffset = dir.clone().multiplyScalar(110);
+    game.sun.color.set(T.sunColor); game.sun.intensity = T.sunI;
+    game.hemi.color.set(T.hemiSky); game.hemi.groundColor.set(T.hemiGround); game.hemi.intensity = T.hemiI;
+    const u = game.sky.material.uniforms;
+    u.top.value.set(T.top); u.mid.value.set(T.mid); u.bot.value.set(T.bot); u.sunDir.value.copy(dir); u.cloudCover.value = T.cloud;
+    game.scene.fog.color.set(T.fog); game.scene.fog.density = T.fogD;
+    game.scene.background = new THREE.Color(T.fog);
+    // first-person weapon lighting follows the sun colour
+    game.arsenal.scene.traverse(o => { if (o.isDirectionalLight) { o.color.set(T.sunColor); o.intensity = T.sunI; } });
+    const env = this.environment(game);
+    if (game.scene.environment) game.scene.environment.dispose();
+    game.scene.environment = env; game.arsenal.scene.environment = env;
+    return T;
+  },
+
   // ---------------------------------------------------------------- contact shadows
   contactShadows(game) {
     const half = 54, size = 1024, S = size / (half * 2);
@@ -100,6 +130,32 @@ const Graphics = {
       g.shadowOffsetX = off;
       g.fillStyle = '#000';
       g.fillRect(x0 - off - 0.2 * S, y0 - 0.2 * S, w + 0.4 * S, d + 0.4 * S);
+    }
+    // tire tracks along the roads and oil stains under the parked cars
+    g.shadowColor = 'transparent'; g.shadowBlur = 0; g.shadowOffsetX = 0;
+    const W = (x) => (x + half) * S;
+    const track = (pts, gauge) => {
+      for (const side of [-1, 1]) {
+        g.beginPath();
+        pts.forEach(([x, z, nx, nz], i) => { const px = W(x + nx * side * gauge), pz = W(z + nz * side * gauge); i ? g.lineTo(px, pz) : g.moveTo(px, pz); });
+        g.strokeStyle = 'rgba(40,30,20,0.16)'; g.lineWidth = 0.22 * S; g.stroke();
+      }
+    };
+    for (let k = 0; k < 3; k++) {
+      const off2 = rand(-1.8, 1.8), wob = rand(0.3, 0.8), ph = rand(0, TAU);
+      const ns = [], ew = [];
+      for (let t = -48; t <= 48; t += 2) {
+        ns.push([off2 + Math.sin(t * 0.06 + ph) * wob, t, 1, 0]);
+        ew.push([t, -6 + off2 * 0.8 + Math.sin(t * 0.05 + ph) * wob, 0, 1]);
+      }
+      track(ns, 0.78); track(ew, 0.78);
+    }
+    for (const [x, z] of [[-3.5, 14], [4.5, -20], [-20, -6], [24, 5], [-22, -42], [40, 34]]) {
+      for (let i = 0; i < 3; i++) {
+        const gr = g.createRadialGradient(W(x + rand(-0.8, 0.8)), W(z + rand(-0.8, 0.8)), 0, W(x), W(z), rand(0.5, 1.1) * S);
+        gr.addColorStop(0, 'rgba(15,12,10,0.4)'); gr.addColorStop(1, 'rgba(15,12,10,0)');
+        g.fillStyle = gr; g.fillRect(W(x - 2), W(z - 2), 4 * S, 4 * S);
+      }
     }
     const tex = new THREE.CanvasTexture(c);
     tex.anisotropy = 4;
@@ -131,7 +187,7 @@ const Graphics = {
       const x = inside ? rand(-48, 48) : rand(-140, 140), z = inside ? rand(-48, 48) : rand(-140, 140);
       if (inside ? (!nav.walkableAt(x, z) || onRoad(x, z)) : (Math.abs(x) < 52 && Math.abs(z) < 52)) continue;
       const sc = inside ? rand(0.05, 0.16) : rand(0.15, 0.9);
-      p.set(x, sc * 0.25, z); e.set(rand(0, TAU), rand(0, TAU), rand(0, TAU)); q.setFromEuler(e); s.set(sc * rand(0.8, 1.5), sc * rand(0.5, 0.9), sc * rand(0.8, 1.5));
+      p.set(x, terrainHeight(x, z) + sc * 0.25, z); e.set(rand(0, TAU), rand(0, TAU), rand(0, TAU)); q.setFromEuler(e); s.set(sc * rand(0.8, 1.5), sc * rand(0.5, 0.9), sc * rand(0.8, 1.5));
       rocks.setMatrixAt(i++, m4.compose(p, q, s));
     }
     rocks.count = i;
@@ -153,11 +209,88 @@ const Graphics = {
     for (const im of [rocks, rubble]) { im.receiveShadow = true; im.castShadow = false; im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); game.scene.add(im); }
   },
 
-  // ---------------------------------------------------------------- anti-tiling
-  // Ground, roads and dunes sample their texture a second time at a different scale and
-  // multiply in a slow, large-scale variation, so the repeat pattern stops being obvious.
-  antiTile(scene) {
-    const macro = canvasTexture(256, (g, s) => {
+  // ---------------------------------------------------------------- shader patches
+  // Small additions to three's standard material shader, chosen per material from userData flags:
+  //   antiTile  ground/roads/dunes: blend two texture scales + slow large-scale variation
+  //   grime     walls/crates/etc: darker and warmer toward the ground (vertical faces only)
+  //   cloud     anything with antiTile or grime: drifting cloud shadows
+  //   sway      palm trunks and fronds bend in the wind (fronds also flutter)
+  //   cloth     awnings flap along their free edge
+  // Vertex code is inserted right after <begin_vertex>; patches applied later run earlier,
+  // so movement (sway/cloth) is applied last and runs before anything reads the position.
+  wind: { time: { value: 0 } },
+  WIND_GLSL: `
+    uniform float windTime;
+    vec3 windSway(vec3 p) {
+      float s = sin(windTime * 1.3 + p.x * 0.15 + p.z * 0.11) + 0.5 * sin(windTime * 2.7 + p.x * 0.31);
+      return vec3(0.85, 0.0, 0.35) * s;
+    }`,
+  PATCHES: {
+    antiTile(sh) {
+      sh.uniforms.macroMap = { value: this.noiseTex };
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform sampler2D macroMap;')
+        .replace('#include <map_fragment>', `
+          #ifdef USE_MAP
+            vec4 texA = texture2D(map, vMapUv);
+            vec4 texB = texture2D(map, vMapUv * 0.27 + vec2(0.37, 0.61));
+            float macro = texture2D(macroMap, vMapUv * 0.021).r;
+            vec4 sampledDiffuseColor = mix(texA, texB, 0.45);
+            sampledDiffuseColor.rgb *= mix(0.78, 1.15, macro);
+            diffuseColor *= sampledDiffuseColor;
+          #endif`);
+    },
+    grime(sh) {
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying float vGrimeY;\nvarying float vGrimeUp;')
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+          vGrimeY = (modelMatrix * vec4(transformed, 1.0)).y;
+          vGrimeUp = abs(normalize((modelMatrix * vec4(objectNormal, 0.0)).xyz).y);`);
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying float vGrimeY;\nvarying float vGrimeUp;')
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          diffuseColor.rgb *= mix(vec3(0.6, 0.55, 0.48), vec3(1.0), max(smoothstep(0.0, 1.6, vGrimeY), vGrimeUp));`);
+    },
+    cloud(sh) {
+      sh.uniforms.cloudMap = { value: this.noiseTex };
+      sh.uniforms.windTime = this.wind.time;
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec2 vCloudXZ;')
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+          vCloudXZ = (modelMatrix * vec4(transformed, 1.0)).xz;`);
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec2 vCloudXZ;\nuniform sampler2D cloudMap;\nuniform float windTime;')
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          float cloudN = texture2D(cloudMap, vCloudXZ * 0.0045 + vec2(windTime * 0.006, windTime * 0.0021)).r;
+          diffuseColor.rgb *= mix(1.0, 0.8, smoothstep(0.52, 0.72, cloudN));`);
+    },
+    sway(sh, m) {
+      sh.uniforms.windTime = this.wind.time;
+      const frond = m.userData.sway === 'frond';
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\n' + this.WIND_GLSL)
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+          {
+            float hgt = max(transformed.y, 0.0) / 8.0;
+            transformed += windSway(transformed) * 0.13 * hgt * hgt;
+            ${frond ? 'transformed.y += sin(windTime * 7.0 + transformed.x * 4.0 + transformed.z * 3.0) * 0.06 * smoothstep(4.0, 7.0, transformed.y);' : ''}
+          }`);
+    },
+    cloth(sh) {
+      sh.uniforms.windTime = this.wind.time;
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nuniform float windTime;')
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+          {
+            vec3 wp = (modelMatrix * vec4(transformed, 1.0)).xyz;
+            float flap = sin(windTime * 6.0 + wp.x * 2.5 + wp.z * 1.7) * 0.5 + sin(windTime * 11.0 + wp.x * 5.0) * 0.25;
+            transformed += objectNormal * flap * 0.07 * (1.0 - uv.y);
+          }`);
+    },
+  },
+
+  makeNoise() {
+    return canvasTexture(256, (g, s) => {
       g.fillStyle = '#808080'; g.fillRect(0, 0, s, s);
       for (let i = 0; i < 70; i++) {
         const x = Math.random() * s, y = Math.random() * s, r = rand(18, 60), v = randi(60, 200);
@@ -167,53 +300,104 @@ const Graphics = {
         for (const ox of [-s, 0, s]) for (const oy of [-s, 0, s]) { g.save(); g.translate(ox, oy); g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); g.restore(); }
       }
     }, false);
-    const done = new Set();
-    scene.traverse(o => {
-      const m = o.material;
-      if (!o.isMesh || !m || !m.userData || !m.userData.antiTile || done.has(m)) return;
-      done.add(m);
-      m.onBeforeCompile = (sh) => {
-        sh.uniforms.macroMap = { value: macro };
-        sh.fragmentShader = sh.fragmentShader
-          .replace('#include <common>', '#include <common>\nuniform sampler2D macroMap;')
-          .replace('#include <map_fragment>', `
-            #ifdef USE_MAP
-              vec4 texA = texture2D(map, vMapUv);
-              vec4 texB = texture2D(map, vMapUv * 0.27 + vec2(0.37, 0.61));
-              float macro = texture2D(macroMap, vMapUv * 0.021).r;
-              vec4 sampledDiffuseColor = mix(texA, texB, 0.45);
-              sampledDiffuseColor.rgb *= mix(0.78, 1.15, macro);
-              diffuseColor *= sampledDiffuseColor;
-            #endif`);
-      };
-      m.customProgramCacheKey = () => 'antitile';
-      m.needsUpdate = true;
-    });
   },
 
-  // ---------------------------------------------------------------- grime
-  // Walls, crates, sandbags and the like darken and warm toward the ground. Done per pixel from
-  // world height, so it needs no extra geometry. Horizontal tops (floors, roofs) are left alone.
-  grime(scene) {
-    const done = new Set();
+  patchScene(scene) {
+    this.noiseTex = this.noiseTex || this.makeNoise();
+    const byMat = new Map();
     scene.traverse(o => {
       const m = o.material;
-      if (!o.isMesh || !m || !m.userData || !m.userData.grime || done.has(m)) return;
-      done.add(m);
-      m.onBeforeCompile = (sh) => {
-        sh.vertexShader = sh.vertexShader
-          .replace('#include <common>', '#include <common>\nvarying float vGrimeY;\nvarying float vGrimeUp;')
-          .replace('#include <begin_vertex>', `#include <begin_vertex>
-            vGrimeY = (modelMatrix * vec4(transformed, 1.0)).y;
-            vGrimeUp = abs(normalize((modelMatrix * vec4(objectNormal, 0.0)).xyz).y);`);
-        sh.fragmentShader = sh.fragmentShader
-          .replace('#include <common>', '#include <common>\nvarying float vGrimeY;\nvarying float vGrimeUp;')
-          .replace('#include <map_fragment>', `#include <map_fragment>
-            diffuseColor.rgb *= mix(vec3(0.6, 0.55, 0.48), vec3(1.0), max(smoothstep(0.0, 1.6, vGrimeY), vGrimeUp));`);
-      };
-      m.customProgramCacheKey = () => 'grime';
-      m.needsUpdate = true;
+      if (!o.isMesh || !m || !m.userData || byMat.has(m)) return;
+      const u = m.userData, list = [];
+      if (u.grime) list.push('grime');
+      if (u.antiTile) list.push('antiTile');
+      if (u.grime || u.antiTile) list.push('cloud');
+      if (u.sway) list.push('sway');
+      if (u.cloth) list.push('cloth');
+      if (list.length) byMat.set(m, list);
     });
+    for (const [m, list] of byMat) {
+      m.onBeforeCompile = (sh) => { for (const n of list) this.PATCHES[n].call(this, sh, m); };
+      const key = list.join('+') + ':' + (m.userData.sway || '');
+      m.customProgramCacheKey = () => key;
+      m.needsUpdate = true;
+    }
+  },
+
+  // ---------------------------------------------------------------- ambient life
+  // Birds circling overhead, blowing sand, an occasional dust devil, and burning barrels.
+  makeBirds(scene) {
+    const mat = new THREE.MeshBasicMaterial({ color: 0x2a2622, side: THREE.DoubleSide });
+    const wingGeo = new THREE.PlaneGeometry(0.55, 0.16); wingGeo.translate(0.275, 0, 0); wingGeo.rotateX(-Math.PI / 2);
+    this.birds = [];
+    const cx = rand(-15, 15), cz = rand(-15, 15);
+    for (let i = 0; i < 7; i++) {
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 0.32), mat); g.add(body);
+      const l = new THREE.Mesh(wingGeo, mat), r = new THREE.Mesh(wingGeo, mat); r.scale.x = -1; g.add(l); g.add(r);
+      scene.add(g);
+      this.birds.push({ g, l, r, cx: cx + rand(-6, 6), cz: cz + rand(-6, 6), rad: rand(14, 28), h: rand(24, 36), a: rand(0, TAU), w: rand(0.12, 0.22) * (Math.random() < 0.5 ? -1 : 1), ph: rand(0, TAU) });
+    }
+  },
+
+  ambient(game, dt) {
+    const t = this.wind.time.value, fx = game.effects;
+    // birds: slow circles, flapping in bursts then gliding
+    for (const b of this.birds) {
+      b.a += b.w * dt;
+      b.g.position.set(b.cx + Math.cos(b.a) * b.rad, b.h + Math.sin(b.a * 2 + b.ph) * 1.5, b.cz + Math.sin(b.a) * b.rad);
+      b.g.rotation.y = -b.a + (b.w > 0 ? 0 : Math.PI);
+      b.g.rotation.z = -Math.sign(b.w) * 0.25;
+      const flapping = Math.sin(t * 0.7 + b.ph) > 0.2;
+      const ang = flapping ? Math.sin(t * 9 + b.ph) * 0.6 : 0.12;
+      b.l.rotation.z = ang; b.r.rotation.z = -ang;
+    }
+    if (game.state !== 'playing' && game.state !== 'menu' && game.state !== 'hub') return;
+    const P = game.player, lite = this.lite;
+    // burning barrels: flames and a little smoke
+    for (const f of this.fires) {
+      if (Math.abs(f.x - P.pos.x) > 60 || Math.abs(f.z - P.pos.z) > 60) continue;
+      for (let i = 0; i < (lite ? 1 : 2); i++) {
+        const k = rand(0.8, 1);
+        fx.glow.emit(f.x + rand(-0.15, 0.15), f.y, f.z + rand(-0.15, 0.15), rand(-0.2, 0.2), rand(1.2, 2.2), rand(-0.2, 0.2),
+          rand(0.35, 0.6), rand(0.25, 0.45), -0.25, 1.0 * k, 0.5 * k, 0.12 * k, 0.75, -0.6, 1.2);
+      }
+      if (Math.random() < (lite ? 0.15 : 0.3)) {
+        const g = rand(0.1, 0.18);
+        fx.dust.emit(f.x, f.y + 0.8, f.z, rand(0.2, 0.5), rand(0.8, 1.3), rand(-0.1, 0.2), rand(3, 4.5), rand(0.4, 0.6), 0.8, g, g, g, 0.3, -0.1, 0.1);
+      }
+    }
+    if (game.state !== 'playing') return;
+    // sand blowing low along the ground with the wind
+    this.sandT = (this.sandT || 0) - dt;
+    if (this.sandT <= 0) {
+      this.sandT = lite ? 0.12 : 0.07;
+      const a = rand(0, TAU), r = rand(2, 13);
+      const k = rand(0.85, 1);
+      fx.dust.emit(P.pos.x + Math.cos(a) * r, rand(0.05, 0.3), P.pos.z + Math.sin(a) * r, rand(2.5, 4.2), rand(0, 0.3), rand(0.8, 1.6),
+        rand(1.2, 1.8), rand(0.2, 0.35), 0.6, 0.86 * k, 0.76 * k, 0.6 * k, 0.12, 0.15, 0.3);
+    }
+    // dust devil: every so often a spinning column wanders through
+    this.devilT = (this.devilT === undefined ? rand(12, 25) : this.devilT) - dt;
+    if (!this.devil && this.devilT <= 0) {
+      const a = rand(0, TAU), r = rand(22, 38);
+      this.devil = { x: P.pos.x + Math.cos(a) * r, z: P.pos.z + Math.sin(a) * r, life: 11, age: 0 };
+      this.devilT = rand(30, 50);
+    }
+    if (this.devil) {
+      const d = this.devil;
+      d.age += dt; d.x += 2.6 * dt; d.z += 1.0 * dt;
+      if (d.age > d.life) this.devil = null;
+      else {
+        const fade = Math.min(1, d.age / 1.5, (d.life - d.age) / 2);
+        for (let i = 0; i < (lite ? 2 : 4); i++) {
+          const h = rand(0, 7), rad = 0.35 + h * 0.22, ang = t * 7 + h * 1.3 + rand(0, TAU);
+          const c = Math.cos(ang), sn = Math.sin(ang);
+          fx.dust.emit(d.x + c * rad, h, d.z + sn * rad, -sn * 5 + 2.6, rand(1, 2.2), c * 5 + 1.0,
+            rand(0.6, 1.0), rand(0.4, 0.8) * (0.6 + h * 0.08), 0.5, 0.82, 0.72, 0.56, 0.22 * fade, -0.2, 0.6);
+        }
+      }
+    }
   },
 
   // ---------------------------------------------------------------- dust motes
@@ -246,12 +430,14 @@ const Graphics = {
     game.hemi.color.set(0xe8dccb);
     game.scene.traverse(o => { if (o.isMesh && o.material && o.material.isMeshStandardMaterial) o.material.envMapIntensity = 0.5; });
     this.contactShadows(game);
-    this.antiTile(game.scene);
-    this.grime(game.scene);
+    this.patchScene(game.scene);
+    this.makeBirds(game.scene);
+    this.fires = game.scene.userData.fires || [];
     this.scatter(game, this.lite);
 
     const sun = game.sun;
-    this.sunOffset = sun.position.clone().normalize().multiplyScalar(110);
+    this.sunOffset = this.sunOffset || sun.position.clone().normalize().multiplyScalar(110);
+    this.timeName = 'midday';
     this.followExtent = 0;
     this.basePR = Math.min(devicePixelRatio, 1.5);
     this.scale = 1; this.ema = 16.7; this.evalT = 0; this.goodT = 0; this.trial = null; this.failed = 0; this.stuckAt = 0;
@@ -272,6 +458,10 @@ const Graphics = {
     sun.target.position.set(cx, 0, cz);
     sun.position.set(cx + this.sunOffset.x, this.sunOffset.y, cz + this.sunOffset.z);
 
+    if (dt > 0 && game.state !== 'paused' && game.state !== 'talking') {
+      this.wind.time.value += dt;
+      this.ambient(game, dt);
+    }
     if (playing && dt > 0 && game.state === 'playing') this.motes(game, dt);
 
     // dynamic resolution: drop pixel density when frames are slow, restore when there's headroom.
