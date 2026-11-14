@@ -419,7 +419,7 @@ class HUD {
     if (wl !== this.lastWave) { el.wave.textContent = wl; this.lastWave = wl; }
     let et;
     if (raid) {
-      et = raid.extractT > 0 ? `EXTRACTING ${Math.max(0, raid.extractTime - raid.extractT).toFixed(1)}s` : 'REACH A GREEN FLARE TO EXTRACT';
+      et = raid.exfilZone ? `EXTRACTING ${Math.max(0, raid.extractTime - raid.extractT).toFixed(1)}s` : 'REACH A GREEN FLARE TO EXTRACT';
     } else {
       const remaining = g.waveState === 'active' ? g.toSpawn + g.enemies.filter(e => !e.dead).length : 0;
       et = g.waveState === 'active' ? `HOSTILES ${remaining}` : `NEXT WAVE ${Math.ceil(g.intermission)}`;
@@ -730,6 +730,7 @@ class GameApp {
 
   resetRun() {
     this.raid.clear();
+    this.survUpg = {}; this.survPrimary = 'rifle';   // Survival: upgrades earned this run
     for (const e of this.enemies) e.dispose();
     for (const gr of this.grenades) this.scene.remove(gr.mesh);
     for (const p of this.pickups) p.kill();
@@ -1138,6 +1139,8 @@ class GameApp {
       this.hud.ammoDirty = true;
       this.hud.banner(`WAVE ${this.wave} CLEARED`, `+${bonus} — regroup and resupply`, 4);
       Sound.reward();
+      // a random upgrade for the rest of this run
+      this.timers.push({ t: 4.2, fn: () => { if (this.mode !== 'survival' || this.player.dead) return; const u = Upg.grantRandomSurvival(this); if (u) this.hud.banner(`UPGRADE: ${u.name.toUpperCase()}`, u.desc, 4); Sound.reward(); } });
     }
   }
 

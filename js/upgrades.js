@@ -74,7 +74,12 @@ const UPGRADE_GROUPS = [['stash', 'STASH HOUSE'], ['player', 'PLAYER'], ['weapon
 const PRIMARIES = { rifle: null, smg: 'G2', dmr: 'G3' }; // main gun -> upgrade that unlocks it
 
 const Upg = {
-  st() { const s = World.s; if (!s.upgrades) s.upgrades = {}; return s.upgrades; },
+  // Survival runs keep their own upgrades (earned per wave); everything else uses the safehouse's
+  st() {
+    if (typeof game !== 'undefined' && game && game.mode === 'survival' && game.survUpg) return game.survUpg;
+    const s = World.s; if (!s.upgrades) s.upgrades = {}; return s.upgrades;
+  },
+  survival() { return typeof game !== 'undefined' && game && game.mode === 'survival'; },
   lvl(id) { return this.st()[id] || 0; },
   max(id) { return UPGRADES[id].levels.length; },
   next(id) { return UPGRADES[id].levels[this.lvl(id)] || null; },
@@ -103,7 +108,31 @@ const Upg = {
   extractTime() { return [15, 10, 7][this.lvl('P5')]; },
   medsCarry() { return 2 + this.lvl('S2'); },
   pouch() { return this.lvl('P4'); },
-  primary() { const p = World.s.primary || 'rifle'; return PRIMARIES[p] === undefined || (PRIMARIES[p] && !this.lvl(PRIMARIES[p])) ? 'rifle' : p; },
+  primary() {
+    if (this.survival()) return game.survPrimary || 'rifle';
+    const p = World.s.primary || 'rifle'; return PRIMARIES[p] === undefined || (PRIMARIES[p] && !this.lvl(PRIMARIES[p])) ? 'rifle' : p;
+  },
+
+  // Survival: after each cleared wave, one random upgrade (no costs, no workbench needed).
+  // Only upgrades that matter in Survival are in the pool. A new gun becomes the main gun.
+  SURVIVAL_POOL: ['P2', 'P3', 'W1', 'W2', 'W3', 'W4', 'W5', 'G1', 'G2', 'G3'],
+  grantRandomSurvival(g) {
+    const open = this.SURVIVAL_POOL.filter(id => (g.survUpg[id] || 0) < this.max(id) && !(id === 'W1' && g.survPrimary === 'dmr'));
+    if (!open.length) {   // everything maxed: a refill instead
+      for (const w of g.arsenal.weapons) w.reserve = w.def.maxReserve;
+      g.arsenal.grenades = 4; g.hud.ammoDirty = true;
+      return { name: 'Full resupply', desc: 'Every upgrade is maxed. Ammo and frags refilled.' };
+    }
+    const id = pick(open), lv = (g.survUpg[id] || 0) + 1, U = UPGRADES[id];
+    g.survUpg[id] = lv;
+    if (id === 'G2') g.survPrimary = 'smg';
+    if (id === 'G3') g.survPrimary = 'dmr';
+    const P = g.player, oldMax = P.maxHealth;
+    P.maxHealth = this.maxHealth(false); P.speedMult = this.speedMult();
+    P.health = Math.min(P.maxHealth, P.health + (P.maxHealth - oldMax));
+    g.arsenal.refit();
+    return { name: U.levels.length > 1 ? `${U.name} ${lv}` : U.name, desc: U.levels[lv - 1].desc.replace(/^Mk I+: /, '') };
+  },
 };
 
 // bag size for the current mode

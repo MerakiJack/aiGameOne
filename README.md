@@ -68,7 +68,7 @@ If there's no sound, check that the phone's silent switch is off.
 
 ## Extraction mode
 
-Every raid takes place in a newly generated town (see **The town** below). You enter at one end of the main street. Scavenge crates, deal with the survivors, and reach one of the two green flares on the far side and hold position for 15 seconds to extract. Standing on a flare gets noticed: a squad of raiders heads straight for you, with more and tougher ones later in the raid. Whatever you carry when you extract goes into your stash. If you die, your pack stays where you fell, and someone else may pick it up before your next raid.
+Every raid takes place in a newly generated town (see **The town** below). You enter at one end of the main street. Scavenge crates, deal with the survivors, and reach one of the two green flares on the far side. Standing on a flare brings up **CALL FOR EXFIL** (`E` / USE). Once you call it, hold position for 15 seconds. Stepping off the flare aborts it, and you have to call again. Calling exfil gets noticed: a squad of raiders heads straight for you, with more and tougher ones later in the raid. Running across a flare without calling does nothing. Whatever you carry when you extract goes into your stash. If you die, your pack stays where you fell, and someone else may pick it up before your next raid.
 
 **The survivors**
 
@@ -79,6 +79,10 @@ Every raid takes place in a newly generated town (see **The town** below). You e
 | **Vex** | Boss of the Rust Dogs, a scavenger crew. Stops you at the warehouse: talk, pay, or fight. Picks up dead operators' gear. | A warehouse on the far side of town, with their dog-skull emblem painted on every wall |
 
 Raiders patrol the streets and are hostile to everyone.
+
+### Survival: an upgrade every wave
+
+In Survival, clearing a wave grants one random upgrade for the rest of that run: body armour, running shoes, any weapon attachment, Mk II/III damage, or a new main gun (SMG or Marksman rifle, which replaces your current main gun). Once everything is maxed, you get a full ammo and frag refill instead. Survival upgrades are separate from your safehouse upgrades and reset every run.
 
 ### Workshop: upgrades from your loot
 

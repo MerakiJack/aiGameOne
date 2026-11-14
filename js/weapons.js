@@ -339,18 +339,41 @@ class Arsenal {
 
   // Loadout for the current mode: in Extraction the main gun, attachments and stats come
   // from the workshop upgrades.
-  reset() {
-    const raid = this.g.mode === 'raid';
+  // Re-apply upgrades mid-run (Survival wave rewards) without resetting ammo or grenades.
+  refit() {
+    const keep = {};
+    for (const w of this.weapons) keep[w.key] = { mag: w.mag, reserve: w.reserve, oldMag: w.def.mag };
     for (const w of Object.values(this.all)) w.model.group.visible = false;
-    this.weapons = [raid ? Upg.primary() : 'rifle', 'shotgun', 'pistol'].map(k => this.all[k]);
+    this.configure();
     for (const w of this.weapons) {
-      w.def = weaponDef(w.key, raid);
-      const m = weaponMods(w.key, raid), att = w.model.att || {};
+      const k = keep[w.key];
+      if (k) { w.mag = Math.min(w.def.mag, k.mag + Math.max(0, w.def.mag - k.oldMag)); w.reserve = k.reserve; }
+      else { w.mag = w.def.mag; w.reserve = w.def.reserve; }   // a new main gun comes loaded
+    }
+    if (this.cur >= this.weapons.length) this.cur = 0;
+    this.reloading = false;
+    this.w.model.group.visible = true;
+    this.attachFlash();
+    this.g.hud.weaponChanged(); this.g.hud.ammoDirty = true;
+  }
+
+  configure() {
+    const up = this.g.mode === 'raid' || this.g.mode === 'survival';
+    for (const w of Object.values(this.all)) w.model.group.visible = false;
+    this.weapons = [up ? Upg.primary() : 'rifle', 'shotgun', 'pistol'].map(k => this.all[k]);
+    for (const w of this.weapons) {
+      w.def = weaponDef(w.key, up);
+      const m = weaponMods(w.key, up), att = w.model.att || {};
       if (att.optic) att.optic.visible = !!m.optic;
       if (att.iron) att.iron.visible = !m.optic;
       for (const k of ['ext', 'comp', 'grip', 'choke']) if (att[k]) att[k].visible = !!m[k];
-      w.mag = w.def.mag; w.reserve = w.def.reserve;
     }
+  }
+
+  reset() {
+    for (const w of Object.values(this.all)) w.model.group.visible = false;
+    this.configure();
+    for (const w of this.weapons) { w.mag = w.def.mag; w.reserve = w.def.reserve; }
     this.scoped = false; this.root.visible = true;
     this.cur = 0;
     this.weapons[0].model.group.visible = true;

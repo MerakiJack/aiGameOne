@@ -71,7 +71,7 @@ class Raid {
     World.save();
     Object.assign(this, {
       hostile: {}, parley: false, stole: {}, stoleSeen: {}, intelGiven: {}, healed: {}, jobKills: 0, kills: 0, killed: [],
-      extractT: 0, warnT: 0, warned: false, talkedVex: false, checkpointLeft: null, reinforceT: 50, tierSeen: 0, tierKills: {}, alarmT: -99, extractTime: Upg.extractTime(), healT: 0, startStash: bagValue(s.stash), time: 0,
+      extractT: 0, warnT: 0, warned: false, talkedVex: false, checkpointLeft: null, reinforceT: 50, tierSeen: 0, tierKills: {}, alarmT: -99, exfilZone: null, extractTime: Upg.extractTime(), healT: 0, startStash: bagValue(s.stash), time: 0,
     });
     this.diff = Math.min(1 + s.day * 0.7, 8);
     g.accuracyMult = 1 + Math.min(s.day - 1, 8) * 0.03;
@@ -240,12 +240,23 @@ class Raid {
         best = { kind: 'loot', c, text: theft ? `STEAL ${c.label}` : `SEARCH ${c.label}`, theft };
       }
     }
+    // standing on a flare: extraction only starts when you call it in
+    if (!best && !this.exfilZone && !P.dead) {
+      const z = this.zones.find(z => z.inside(P.pos));
+      if (z) best = { kind: 'exfil', z, text: 'CALL FOR EXFIL' };
+    }
     return best;
   }
 
   interact(t) {
     if (!t) return;
     if (t.kind === 'talk') { this.g.dialogue.open(t.s); return; }
+    if (t.kind === 'exfil') {
+      this.exfilZone = t.z; this.extractT = 0;
+      this.g.hud.popup('EXFIL CALLED — HOLD POSITION', 'bonus');
+      this.extractAlarm();
+      return;
+    }
     const c = t.c, g = this.g;
     if (bagCount(this.bag) >= bagLimit()) { g.hud.popup('BAG FULL', 'warn'); return; }
     if (t.theft) this.theft(c.owner);
@@ -329,12 +340,15 @@ class Raid {
     }
 
     // extraction
-    const inZone = !P.dead && this.zones.some(z => z.inside(P.pos));
-    if (inZone) {
-      if (this.extractT === 0) { g.hud.popup('EXTRACTING — HOLD POSITION', 'bonus'); this.extractAlarm(); }
-      this.extractT += dt;
-      if (this.extractT >= this.extractTime) this.extract();
-    } else this.extractT = 0;
+    if (this.exfilZone) {
+      if (!P.dead && this.exfilZone.inside(P.pos)) {
+        this.extractT += dt;
+        if (this.extractT >= this.extractTime) this.extract();
+      } else {
+        this.exfilZone = null; this.extractT = 0;
+        if (!P.dead) g.hud.popup('EXFIL ABORTED — CALL IT AGAIN ON A FLARE', 'warn');
+      }
+    }
   }
 
   // ---------------------------------------------------------------- end of raid
