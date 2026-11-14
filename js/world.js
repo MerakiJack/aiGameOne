@@ -162,6 +162,8 @@ const World = {
         s.lostGear = null;
       } else news.push('Your pack might still be where you fell. It\'s marked on your map.');
     }
+    // generator
+    if (typeof Upg !== 'undefined' && Upg.lvl('S5')) { bagAdd(s.stash, 'scrap'); news.push('The generator hummed all night: +1 Scrap.'); }
     if (report) news.unshift(report);
     s.news = news.length ? news : ['A quiet night. Nobody has much to say about you.'];
     this.save();

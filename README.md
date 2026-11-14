@@ -68,7 +68,7 @@ If there's no sound, check that the phone's silent switch is off.
 
 ## Extraction mode
 
-Every raid takes place in a newly generated town (see **The town** below). You enter at one end of the main street. Scavenge crates, deal with the survivors, and reach one of the two green flares on the far side to extract. Whatever you carry when you extract goes into your stash. If you die, your pack stays where you fell, and someone else may pick it up before your next raid.
+Every raid takes place in a newly generated town (see **The town** below). You enter at one end of the main street. Scavenge crates, deal with the survivors, and reach one of the two green flares on the far side and hold position for 15 seconds to extract. Standing on a flare gets noticed: a squad of raiders heads straight for you, with more and tougher ones later in the raid. Whatever you carry when you extract goes into your stash. If you die, your pack stays where you fell, and someone else may pick it up before your next raid.
 
 **The survivors**
 
@@ -79,6 +79,33 @@ Every raid takes place in a newly generated town (see **The town** below). You e
 | **Vex** | Boss of the Rust Dogs, a scavenger crew. Stops you at the warehouse: talk, pay, or fight. Picks up dead operators' gear. | A warehouse on the far side of town, with their dog-skull emblem painted on every wall |
 
 Raiders patrol the streets and are hostile to everyone.
+
+### Workshop: upgrades from your loot
+
+The safehouse screen has a **WORKSHOP** section where you spend stash items on permanent upgrades. Upgrades only apply in Extraction, and you keep them when you die. NEW WORLD resets them. Costs are in `UPGRADES` in `js/upgrades.js`.
+
+| Group | Upgrade | Effect |
+|---|---|---|
+| Stash house | Workbench (2 levels) | Required for weapon upgrades. Level 2 unlocks Mk III guns and the Marksman rifle. |
+| | Med cabinet (2) | Take 3, then 4, medkits into a raid (base 2) |
+| | Radio room (2) | L1: the two richest crates are marked when a raid starts. L2: Enforcers and Elites always show on the minimap. |
+| | Kitchen | Tick "eat before deploying" to spend 1 Canned Food for +25 max health that raid |
+| | Generator | +1 Scrap in your stash every day |
+| Player | Bigger backpack (2) | Bag holds 18, then 22 items (base 14) |
+| | Body armour (2) | Max health 115, then 130 |
+| | Running shoes (2) | Move and sprint 5%, then 10%, faster |
+| | Secure pouch (2) | When you die, your 1 (then 2) most valuable items go home instead of into your lost pack |
+| | Signal beacon (2) | Extraction takes 10 s, then 7 s (base 15 s) |
+| Weapons | Red-dot sight | Carbine and SMG: dot sight instead of iron sights, tighter aim |
+| | Extended magazines | +50% magazine size on every gun |
+| | Compensator | Main gun: 30% less recoil |
+| | Foregrip | Main gun and shotgun: less hip-fire spread, faster aiming |
+| | Choke | Shotgun: tighter spread, longer range |
+| | Gun upgrade (2) | Mk II / Mk III: +12% / +24% damage on every gun |
+| | SMG | New main gun: 900 rpm, strong up close |
+| | Marksman rifle | New main gun: scoped, semi-auto, 75 damage, two headshots drop an Elite |
+
+Each attachment is visible on the gun. Once you own the SMG or Marksman rifle, choose your main gun under **LOADOUT**. The shotgun and pistol always come along.
 
 ### Raider tiers: the longer you stay, the harder it gets
 
@@ -248,6 +275,7 @@ js/weapons.js     weapon stats, first-person viewmodels, firing/reload logic
 js/enemies.js     soldier model and AI (raiders patrol in Extraction)
 js/world.js       Extraction rules and saved world: items, jobs, trades, memories, gossip, allowed AI actions
 js/survivors.js   talkable survivors, loot crates, extraction zones
+js/upgrades.js    workshop upgrades: costs, effects and the safehouse WORKSHOP section
 js/raid.js        one raid (spawning, looting, theft, checkpoint, extract/death) and the safehouse screen
 js/dialogue.js    conversation UI, AI client, scripted fallback for typed lines
 js/classic.js     Classic (no-AI) dialogue: preset choices and branching lines

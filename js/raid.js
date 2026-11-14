@@ -13,7 +13,6 @@ const LOOT_BY_TAG = {
 };
 const RARE = { medkit: 1, radio: 1, antibiotics: 1, watch: 1 };
 const RAID_CRATES = 13;
-const EXTRACT_TIME = 6;
 // Raider tiers by time in the raid (seconds): Enforcers start arriving after TIER_TIMES[1],
 // Elites after TIER_TIMES[2]. Their share of each reinforcement grows the longer you stay.
 const TIER_TIMES = [0, 150, 300];
@@ -63,13 +62,16 @@ class Raid {
     this.clear();
     this.active = true;
     this.bag = {};
-    const meds = Math.min(2, s.stash.medkit || 0);
+    const meds = Math.min(Upg.medsCarry(), s.stash.medkit || 0);
     if (meds) { bagTake(s.stash, 'medkit', meds); bagAdd(this.bag, 'medkit', meds); }
+    // kitchen: a meal before deploying
+    this.meal = false;
+    if (Upg.lvl('S4') && s.meal && (s.stash.food || 0) > 0) { bagTake(s.stash, 'food'); this.meal = true; }
     s.raids++;
     World.save();
     Object.assign(this, {
       hostile: {}, parley: false, stole: {}, stoleSeen: {}, intelGiven: {}, healed: {}, jobKills: 0, kills: 0, killed: [],
-      extractT: 0, warnT: 0, warned: false, talkedVex: false, checkpointLeft: null, reinforceT: 50, tierSeen: 0, tierKills: {}, healT: 0, startStash: bagValue(s.stash), time: 0,
+      extractT: 0, warnT: 0, warned: false, talkedVex: false, checkpointLeft: null, reinforceT: 50, tierSeen: 0, tierKills: {}, alarmT: -99, extractTime: Upg.extractTime(), healT: 0, startStash: bagValue(s.stash), time: 0,
     });
     this.diff = Math.min(1 + s.day * 0.7, 8);
     g.accuracyMult = 1 + Math.min(s.day - 1, 8) * 0.03;
@@ -118,6 +120,9 @@ class Raid {
     const ex = L.extracts.slice().sort(() => Math.random() - 0.5).slice(0, 2);
     for (const [x, z] of ex) this.zones.push(new ExtractZone(g, x, z));
 
+    // radio room: the two richest crates are marked from the start
+    if (Upg.lvl('S3')) for (const c of this.intelCandidates().slice(0, 2)) c.marked = true;
+
     for (let i = 0; i < 3 + Math.min(2, Math.floor(s.day / 3)); i++) this.spawnRaider();
   }
 
@@ -131,16 +136,33 @@ class Raid {
     this.crates.push(this.cache);
   }
 
-  spawnRaider(tier = 0) {
+  // near: [min, max] distance from the player (extraction alarm), else far away
+  spawnRaider(tier = 0, near = null) {
     const g = this.g, P = g.player;
     const camps = Object.values(g.level.sites).map(st => st.pos);
-    let c = g.level.spawnPoints.filter(p => p.distanceTo(P.pos) > 32 && camps.every(([x, z]) => Math.hypot(p.x - x, p.z - z) > 14));
+    const ok = near ? (d) => d > near[0] && d < near[1] : (d) => d > 32;
+    let c = g.level.spawnPoints.filter(p => ok(p.distanceTo(P.pos)) && camps.every(([x, z]) => Math.hypot(p.x - x, p.z - z) > 14));
     if (!c.length) c = g.level.spawnPoints.filter(p => p.distanceTo(P.pos) > 20);
     const sp = pick(c.length ? c : g.level.spawnPoints);
     const p = g.level.nav.randomWalkableNear(sp.x, sp.z, 2);
     const e = new Enemy(g, p.x, p.z, this.diff, tier);
     e.patrol = true;
     g.enemies.push(e);
+    return e;
+  }
+
+  // Standing on a flare draws attention: a squad heads for you (at most once every 30 s).
+  extractAlarm() {
+    if (this.time - this.alarmT < 30) return;
+    this.alarmT = this.time;
+    const g = this.g, P = g.player;
+    const n = 2 + (this.time > TIER_TIMES[1] ? 1 : 0) + (this.time > TIER_TIMES[2] ? 1 : 0);
+    for (let i = 0; i < n; i++) {
+      const e = this.spawnRaider(tierFor(this.time), [18, 38]);
+      e.state = 'combat'; e.lastSeen.copy(P.pos); e.seenT = 1; e.alertT = 20; e.patrol = false;
+    }
+    g.hud.banner('FLARE SPOTTED', 'Raiders are converging on the extraction point. Hold on.', 3);
+    Sound.mech(260, 0.7, 0.25);
   }
 
   // ---------------------------------------------------------------- queries for dialogue
@@ -225,7 +247,7 @@ class Raid {
     if (!t) return;
     if (t.kind === 'talk') { this.g.dialogue.open(t.s); return; }
     const c = t.c, g = this.g;
-    if (bagCount(this.bag) >= BAG_SIZE) { g.hud.popup('BAG FULL', 'warn'); return; }
+    if (bagCount(this.bag) >= bagLimit()) { g.hud.popup('BAG FULL', 'warn'); return; }
     if (t.theft) this.theft(c.owner);
     const got = c.take(this.bag);
     for (const [k, n] of Object.entries(got)) g.hud.popup(`+${n} ${ITEMS[k].name.toUpperCase()}`, 'ammo');
@@ -252,7 +274,7 @@ class Raid {
 
   useMedkit() {
     const P = this.g.player;
-    if (this.healT > 0 || P.health >= 99 || P.dead) return;
+    if (this.healT > 0 || P.health >= P.maxHealth - 1 || P.dead) return;
     if (!bagTake(this.bag, 'medkit')) { this.g.hud.popup('NO MEDKITS', 'warn'); return; }
     this.healT = 2.5;
     this.g.hud.popup('+HEALTH', 'ammo');
@@ -264,7 +286,7 @@ class Raid {
     const g = this.g, P = g.player, s = World.s;
     this.time += dt;
     g.interactTarget = P.dead ? null : this.findTarget();
-    if (this.healT > 0) { this.healT -= dt; P.health = Math.min(100, P.health + 28 * dt); }
+    if (this.healT > 0) { this.healT -= dt; P.health = Math.min(P.maxHealth, P.health + 28 * dt); }
 
     // raider reinforcements; a new tier unlocking brings the next wave in right away
     const unlock = TIER_TIMES[this.tierSeen + 1];
@@ -309,9 +331,9 @@ class Raid {
     // extraction
     const inZone = !P.dead && this.zones.some(z => z.inside(P.pos));
     if (inZone) {
-      if (this.extractT === 0) g.hud.popup('EXTRACTING — HOLD POSITION', 'bonus');
+      if (this.extractT === 0) { g.hud.popup('EXTRACTING — HOLD POSITION', 'bonus'); this.extractAlarm(); }
       this.extractT += dt;
-      if (this.extractT >= EXTRACT_TIME) this.extract();
+      if (this.extractT >= this.extractTime) this.extract();
     } else this.extractT = 0;
   }
 
@@ -349,9 +371,16 @@ class Raid {
 
   onDeath() {
     const s = World.s, P = this.g.player;
+    // secure pouch: the most valuable items come home with you
+    let kept = {};
+    for (let i = 0; i < Upg.pouch(); i++) {
+      const best = Object.keys(this.bag).filter(k => this.bag[k] > 0).sort((a, b) => ITEMS[b].value - ITEMS[a].value)[0];
+      if (!best) break;
+      bagTake(this.bag, best); bagAdd(kept, best); bagAdd(s.stash, best);
+    }
     if (bagCount(this.bag)) s.lostGear = { items: Object.assign({}, this.bag), day: s.day, pos: [P.pos.x, P.pos.z], takenBy: null };
     s.deaths++;
-    this.deathReport = `You were killed on day ${s.day}.` + (bagCount(this.bag) ? ` Your pack (${bagText(this.bag)}) was left where you fell.` : '');
+    this.deathReport = `You were killed on day ${s.day}.` + (bagCount(this.bag) ? ` Your pack (${bagText(this.bag)}) was left where you fell.` : '') + (bagCount(kept) ? ` Your secure pouch kept ${bagText(kept)}.` : '');
     this.bag = {};
     World.save();
   }
@@ -395,12 +424,13 @@ function renderHub(game) {
       <div class="hubCol">
         <h3>STASH <span>value ${bagValue(s.stash)}</span></h3>
         <ul class="stash">${stash.map(([k, n]) => `<li><span>${ITEMS[k].name}</span><b>${n}</b></li>`).join('') || '<li><span>Empty</span></li>'}</ul>
-        <div class="hint">Up to 2 medkits go with you on each raid. Anything you carry is lost if you die.</div>
+        <div class="hint">Up to ${Upg.medsCarry()} medkits go with you on each raid. Anything you carry is lost if you die${Upg.pouch() ? `, except ${Upg.pouch()} item${Upg.pouch() > 1 ? 's' : ''} in your secure pouch` : ''}.</div>
         ${lg ? `<div class="lost">Lost pack: ${esc(bagText(lg.items))}${lg.takenBy ? ' (Rust Dogs have it)' : ' (still where you fell)'}</div>` : ''}
         <h3>JOBS</h3>
         <ul class="jobs">${jobs || '<li>No jobs. Talk to the survivors in town.</li>'}</ul>
       </div>
       <div class="hubCol wide"><h3>SURVIVORS</h3><div class="npcs">${npcCards}</div></div>
-    </div>`;
+    </div>
+    ${renderWorkshop()}`;
   game.dialogue.ai.renderStatus();
 }

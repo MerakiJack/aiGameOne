@@ -46,7 +46,7 @@ class Player {
     this.pos.copy(start); this.vel.set(0, 0, 0);
     this.yaw = 0; this.pitch = 0; this.recoilRecover = 0;
     this.height = 1.8; this.crouched = false; this.crouchT = 0;
-    this.onGround = true; this.health = 100; this.lastHurt = 99; this.dead = false; this.deathT = 0;
+    this.onGround = true; this.maxHealth = 100; this.speedMult = 1; this.health = 100; this.lastHurt = 99; this.dead = false; this.deathT = 0;
     this.sprinting = false; this.sprintCancel = 0; this.slideT = 0;
     this.bobT = 0; this.lastStep = 0; this.shake = 0; this.roll = 0; this.heartT = 0; this.landT = 0;
     this.eyePos.set(start.x, 1.62, start.z);
@@ -97,7 +97,7 @@ class Player {
     const g = this.g, ars = g.arsenal;
     if (this.dead) { this.updateDead(dt); return; }
     // ---- look ----
-    const sens = g.settings.sens * 0.0022 * lerp(1, 0.55, smooth(ars.adsT)) * AimAssist.before(g, dt);
+    const sens = g.settings.sens * 0.0022 * lerp(1, ars.w.def.adsSens || 0.55, smooth(ars.adsT)) * AimAssist.before(g, dt);
     this.yaw -= inp.mdx * sens;
     this.pitch -= inp.mdy * sens;
     AimAssist.after(g, dt, inp);
@@ -140,7 +140,7 @@ class Player {
     let wx = cy * fx - sy * fz, wz = -sy * fx - cy * fz;
     const wl = Math.hypot(wx, wz); if (wl > 0) { wx *= moveMag / wl; wz *= moveMag / wl; }
     let speed = this.sprinting ? 7.4 : this.crouched ? 2.7 : 4.7;
-    speed *= lerp(1, 0.62, smooth(ars.adsT));
+    speed *= lerp(1, 0.62, smooth(ars.adsT)) * this.speedMult;
     if (this.slideT > 0) {
       this.slideT -= dt;
       const s = 3 + 8 * clamp(this.slideT / 0.8, 0, 1);
@@ -176,7 +176,7 @@ class Player {
 
     // ---- health regen ----
     this.lastHurt += dt;
-    if (this.lastHurt > 3.6 && this.health < 100) this.health = Math.min(100, this.health + 38 * dt);
+    if (this.lastHurt > 3.6 && this.health < this.maxHealth) this.health = Math.min(this.maxHealth, this.health + 38 * dt);
     if (this.health < 35) {
       this.heartT -= dt;
       if (this.heartT <= 0) { this.heartT = 0.85; Sound.heartbeat(); }
@@ -387,10 +387,11 @@ class HUD {
     el.crosshair.style.setProperty('--gap', gap.toFixed(1) + 'px');
     const chVis = A.adsT < 0.5 && A.sprintT < 0.5 && !P.dead;
     el.crosshair.style.opacity = chVis ? 1 : 0;
+    if (A.scoped !== this.lastScoped) { this.lastScoped = A.scoped; document.getElementById('scopeOv').classList.toggle('on', A.scoped); }
     // hitmarker
     if (this.hmT > 0) { this.hmT -= dt; if (this.hmT <= 0) el.hit.className = ''; }
     // vignette / blood
-    const hurt = 1 - P.health / 100;
+    const hurt = clamp(1 - P.health / 100, 0, 1);
     el.blood.style.opacity = (Math.pow(hurt, 0.9) * 0.95).toFixed(3);
     el.vignette.style.opacity = (0.35 + hurt * 0.4).toFixed(3);
     const sat = P.health < 60 ? lerp(0.25, 1, P.health / 60) : 1;
@@ -412,13 +413,13 @@ class HUD {
     if (lowTxt !== this.lastLow) { el.lowAmmo.textContent = lowTxt; el.lowAmmo.className = lowTxt ? 'show' + (lowTxt === 'RELOADING' ? ' rl' : '') : ''; this.lastLow = lowTxt; }
     // score / wave (or raid status)
     const raid = g.mode === 'raid' ? g.raid : null;
-    const sc = raid ? `${bagCount(raid.bag)}/${BAG_SIZE}` : g.score.toLocaleString();
+    const sc = raid ? `${bagCount(raid.bag)}/${bagLimit()}` : g.score.toLocaleString();
     if (sc !== this.lastScore) { el.score.textContent = sc; this.lastScore = sc; el.scoreLbl.textContent = raid ? 'BAG' : 'SCORE'; }
     const wl = raid ? `DAY ${World.s.day}` : g.wave ? 'WAVE ' + g.wave : 'GET READY';
     if (wl !== this.lastWave) { el.wave.textContent = wl; this.lastWave = wl; }
     let et;
     if (raid) {
-      et = raid.extractT > 0 ? `EXTRACTING ${Math.max(0, EXTRACT_TIME - raid.extractT).toFixed(1)}s` : 'REACH A GREEN FLARE TO EXTRACT';
+      et = raid.extractT > 0 ? `EXTRACTING ${Math.max(0, raid.extractTime - raid.extractT).toFixed(1)}s` : 'REACH A GREEN FLARE TO EXTRACT';
     } else {
       const remaining = g.waveState === 'active' ? g.toSpawn + g.enemies.filter(e => !e.dead).length : 0;
       et = g.waveState === 'active' ? `HOSTILES ${remaining}` : `NEXT WAVE ${Math.ceil(g.intermission)}`;
@@ -525,7 +526,7 @@ class HUD {
     const uav = g.uavT > 0;
     for (const e of g.enemies) {
       if (e.dead) continue;
-      if (!uav && e.revealT <= 0) continue;
+      if (!uav && e.revealT <= 0 && !(e.tier && g.mode === 'raid' && Upg.lvl('S3') >= 2)) continue;
       c.fillStyle = '#ff3b2f';
       c.beginPath(); c.arc((e.pos.x + 50) * S, (e.pos.z + 50) * S, 5, 0, TAU); c.fill();
     }
@@ -672,6 +673,19 @@ class GameApp {
     $('survivalBtn').addEventListener('click', () => this.deploy('survival'));
     $('retryBtn').addEventListener('click', () => this.mode === 'raid' ? this.raid.afterDeath() : this.deploy('survival'));
     $('hubDeploy').addEventListener('click', () => this.deploy('raid'));
+    // workshop: buy upgrades, pick the main gun, toggle the kitchen meal
+    $('hubBody').addEventListener('click', (ev) => {
+      const b = ev.target.closest('[data-buy],[data-primary]');
+      if (!b) return;
+      if (b.dataset.buy) { if (Upg.buy(b.dataset.buy)) Sound.reward(); }
+      else { World.s.primary = b.dataset.primary; World.save(); }
+      const y = $('hubBody').closest('.overlay').scrollTop;
+      renderHub(this);
+      $('hubBody').closest('.overlay').scrollTop = y;
+    });
+    $('hubBody').addEventListener('change', (ev) => {
+      if (ev.target.matches('[data-meal]')) { World.s.meal = ev.target.checked; World.save(); }
+    });
     $('hubMenu').addEventListener('click', () => this.toMenu());
     $('hubReset').addEventListener('click', () => {
       if (confirm('Start a new world? Your stash, jobs and every survivor\'s memory of you will be erased.')) { World.reset(); this.toHub(); }
@@ -783,6 +797,8 @@ class GameApp {
       this.arsenal.grenades = 2;
       for (const w of this.arsenal.weapons) w.reserve = Math.round(w.def.reserve * 0.55);
       this.raid.start();
+      const P = this.player;
+      P.maxHealth = Upg.maxHealth(this.raid.meal); P.health = P.maxHealth; P.speedMult = Upg.speedMult();
       const tod = Graphics.setTimeOfDay(this, pick(Object.keys(Graphics.TIMES)));
       const lg = World.s.lostGear;
       this.hud.banner(`DAY ${World.s.day} · ${tod.label}`, lg && !lg.takenBy ? 'Your lost pack is marked on the map. Scavenge, then reach a green flare.' : 'Scavenge, meet the survivors, then reach a green flare to extract.', 4);
@@ -841,7 +857,7 @@ class GameApp {
     const pi = this.el('pauseInfo');
     if (this.mode === 'raid' && this.raid.active) {
       const jobs = World.activeJobs().map(id => `<li>${JOBS[id].title} <span>for ${NPCS[JOBS[id].giver].name}</span></li>`).join('');
-      pi.innerHTML = `<h3>BAG ${bagCount(this.raid.bag)}/${BAG_SIZE}</h3><p>${esc(bagText(this.raid.bag))}</p>${jobs ? `<h3>JOBS</h3><ul>${jobs}</ul>` : ''}`;
+      pi.innerHTML = `<h3>BAG ${bagCount(this.raid.bag)}/${bagLimit()}</h3><p>${esc(bagText(this.raid.bag))}</p>${jobs ? `<h3>JOBS</h3><ul>${jobs}</ul>` : ''}`;
     } else pi.innerHTML = '';
     this.el('abandonBtn').style.display = this.mode === 'raid' && this.raid.active ? '' : 'none';
     if (this.touch) this.touch.reset();
