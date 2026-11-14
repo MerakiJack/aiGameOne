@@ -44,7 +44,8 @@ const Graphics = {
   },
 
   addNormalMaps(scene, maxAniso) {
-    const made = new Map();
+    // one normal map per source texture, shared across every map the game builds
+    const made = this._normalTex || (this._normalTex = new Map());
     const strengthFor = (m) => m.metalness > 0.1 ? 2 : m.roughness < 0.8 ? 2.5 : 4;
     scene.traverse(o => {
       if (!o.isMesh) return;
@@ -60,6 +61,7 @@ const Graphics = {
           n.wrapS = n.wrapT = THREE.RepeatWrapping;
           n.repeat.copy(m.map.repeat); n.offset.copy(m.map.offset);
           n.anisotropy = maxAniso;
+          n.userData.keep = true;
           made.set(m.map, n);
         }
         m.normalMap = n;

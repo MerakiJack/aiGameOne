@@ -382,7 +382,7 @@ function makeKit(scene, colliders) {
     const geo = new THREE.PlaneGeometry(w, d); geo.rotateX(-Math.PI / 2);
     const p = geo.attributes.position, uv = geo.attributes.uv;
     for (let i = 0; i < p.count; i++) uv.setXY(i, (p.getX(i) + cx) / 4, -(p.getZ(i) + cz) / 4);
-    const m = new THREE.Mesh(geo, roadMat); m.position.set(cx, 0.01, cz); m.receiveShadow = true;
+    const m = new THREE.Mesh(geo, roadMat); m.position.set(cx, 0.02, cz); m.receiveShadow = true;
     scene.add(m);
   }
   return { M, T, std, addBox, addCollider, building, crate, container, sandbags, barrier, car, sign, SIGNS, road };
