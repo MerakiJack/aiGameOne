@@ -33,6 +33,47 @@ function mergeGeos(list) {
   return out;
 }
 
+// Merge a group's direct mesh children that share a material into one mesh per material,
+// recursing into child groups. Cuts draw calls for models built from many small parts.
+// Meshes with children, transparent meshes and anything in `keep` stay separate.
+function mergeStatic(group, keep = []) {
+  const buckets = new Map();
+  for (const c of group.children.slice()) {
+    if (c.isMesh && !c.isInstancedMesh && !c.children.length && !keep.includes(c) && !c.material.transparent) {
+      c.updateMatrix();
+      if (!buckets.has(c.material)) buckets.set(c.material, []);
+      buckets.get(c.material).push(c);
+    } else if (!c.isMesh && c.children.length && !keep.includes(c)) mergeStatic(c, keep);
+  }
+  for (const [mat, list] of buckets) {
+    if (list.length < 2) continue;
+    const merged = new THREE.Mesh(mergeGeos(list.map(m => ({ geo: m.geometry, m: m.matrix }))), mat);
+    merged.castShadow = list.some(m => m.castShadow); merged.receiveShadow = list.some(m => m.receiveShadow);
+    for (const m of list) group.remove(m);
+    group.add(merged);
+  }
+}
+
+// Merge the static meshes added to `scene` since child index `start`, grouped by material and
+// shadow flags. The level is hundreds of boxes; this turns them into a few dozen draw calls.
+function mergeSceneRange(scene, start) {
+  const buckets = new Map();
+  for (const c of scene.children.slice(start)) {
+    if (!c.isMesh || c.isInstancedMesh || c.children.length || c.material.transparent) continue;
+    c.updateMatrix();
+    const key = c.material.uuid + (c.castShadow ? 'c' : '') + (c.receiveShadow ? 'r' : '');
+    if (!buckets.has(key)) buckets.set(key, []);
+    buckets.get(key).push(c);
+  }
+  for (const list of buckets.values()) {
+    if (list.length < 2) continue;
+    const merged = new THREE.Mesh(mergeGeos(list.map(m => ({ geo: m.geometry, m: m.matrix }))), list[0].material);
+    merged.castShadow = list[0].castShadow; merged.receiveShadow = list[0].receiveShadow;
+    for (const m of list) scene.remove(m);
+    scene.add(merged);
+  }
+}
+
 function buildProps(scene, colliders, addCollider, M) {
   const mat4 = (x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) =>
     new THREE.Matrix4().compose(new V3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')), new V3(sx, sy, sz));

@@ -113,6 +113,7 @@ function buildViewModels() {
     part(g, new THREE.PlaneGeometry(0.036, 0.045), mat.lens, 0, 0.098, -0.07);
     const dot = part(g, new THREE.SphereGeometry(0.0014, 8, 6), mat.dot, 0, 0.09, -0.075);
     arms(g, [0.0, -0.11, 0.07], [0.0, -0.055, -0.4]);
+    mergeStatic(g, [dot]);
     const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.005, -0.82); g.add(muzzle);
     models.rifle = { group: g, muzzle, mag: magG, magBase: magG.position.clone(), dot };
   }

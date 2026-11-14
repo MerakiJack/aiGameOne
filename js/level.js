@@ -99,6 +99,7 @@ function weatherStreaks(g, s, rgbaPrefix) {
 const GRIME = { base: [0.6, 0.55, 0.48], height: 1.6 };
 
 function buildLevel(scene) {
+  const firstChild = scene.children.length;
   const colliders = [];
   const T = makeTextures();
   const std = (o) => new THREE.MeshStandardMaterial(Object.assign({ roughness: 0.95, metalness: 0 }, o));
@@ -392,6 +393,9 @@ function buildLevel(scene) {
     [-30, -28], [28, -30], [-45, -16], [45, -14], [-45, 8], [45, 4], [-30, 22], [30, 22],
     [-45, 26], [46, 28], [-28, 46], [34, 46], [0, -20], [-20, -24], [22, -22],
   ].map(([x, z]) => new V3(x, 0, z)).filter(p => nav.walkableAt(p.x, p.z));
+
+  // draw everything static in a few dozen calls instead of hundreds
+  mergeSceneRange(scene, firstChild);
 
   return { colliders, nav, spawnPoints, mapCanvas: map, mapScale: S, playerStart: new V3(0, 0, 42), resupply, materials: M };
 }

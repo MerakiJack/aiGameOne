@@ -132,6 +132,8 @@ class Enemy {
     add(gun, bx(0.035, 0.04, 0.08), M.gun, 0, 0.065, -0.03);            // optic
     const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.01, -0.64); gun.add(muzzle);
 
+    // ~35 parts -> about a dozen draw calls (per animated section, per material)
+    mergeStatic(root, [helmet]);
     this.mesh = root; this.body = body; this.legs = legs; this.torso = torso; this.head = head;
     this.helmet = helmet; this.muzzle = muzzle; this.gun = gun;
     root.position.copy(this.pos);
