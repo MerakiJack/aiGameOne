@@ -14,6 +14,20 @@ const LOOT_BY_TAG = {
 const RARE = { medkit: 1, radio: 1, antibiotics: 1, watch: 1 };
 const RAID_CRATES = 13;
 const EXTRACT_TIME = 6;
+// Raider tiers by time in the raid (seconds): Enforcers start arriving after TIER_TIMES[1],
+// Elites after TIER_TIMES[2]. Their share of each reinforcement grows the longer you stay.
+const TIER_TIMES = [0, 150, 300];
+function tierFor(t) {
+  const p1 = clamp((t - TIER_TIMES[1]) / 150, 0, 1) * 0.6;
+  const p2 = clamp((t - TIER_TIMES[2]) / 180, 0, 1) * 0.55;
+  const r = Math.random();
+  if (t >= TIER_TIMES[2] && r < Math.max(p2, 0.15)) return 2;
+  if (t >= TIER_TIMES[1] && r < Math.max(p2, 0.15) + Math.max(p1, 0.3)) return 1;
+  return 0;
+}
+// what a dead raider carries: [chance of a pack, items, risk for rollLoot]
+const TIER_DROPS = [[0.4, 1, 0.5], [0.75, 2, 0.75], [1, 3, 1]];
+const TIER_PACK = ['RAIDER PACK', 'ENFORCER PACK', 'ELITE PACK'];
 const CHECKPOINT_TIME = 15; // seconds you can stand on Rust Dogs ground without talking to Vex
 
 // risk 0..1: deeper into town rolls rare items more often
@@ -55,7 +69,7 @@ class Raid {
     World.save();
     Object.assign(this, {
       hostile: {}, parley: false, stole: {}, stoleSeen: {}, intelGiven: {}, healed: {}, jobKills: 0, kills: 0, killed: [],
-      extractT: 0, warnT: 0, warned: false, talkedVex: false, checkpointLeft: null, reinforceT: 50, healT: 0, startStash: bagValue(s.stash), time: 0,
+      extractT: 0, warnT: 0, warned: false, talkedVex: false, checkpointLeft: null, reinforceT: 50, tierSeen: 0, tierKills: {}, healT: 0, startStash: bagValue(s.stash), time: 0,
     });
     this.diff = Math.min(1 + s.day * 0.7, 8);
     g.accuracyMult = 1 + Math.min(s.day - 1, 8) * 0.03;
@@ -117,14 +131,14 @@ class Raid {
     this.crates.push(this.cache);
   }
 
-  spawnRaider() {
+  spawnRaider(tier = 0) {
     const g = this.g, P = g.player;
     const camps = Object.values(g.level.sites).map(st => st.pos);
     let c = g.level.spawnPoints.filter(p => p.distanceTo(P.pos) > 32 && camps.every(([x, z]) => Math.hypot(p.x - x, p.z - z) > 14));
     if (!c.length) c = g.level.spawnPoints.filter(p => p.distanceTo(P.pos) > 20);
     const sp = pick(c.length ? c : g.level.spawnPoints);
     const p = g.level.nav.randomWalkableNear(sp.x, sp.z, 2);
-    const e = new Enemy(g, p.x, p.z, this.diff);
+    const e = new Enemy(g, p.x, p.z, this.diff, tier);
     e.patrol = true;
     g.enemies.push(e);
   }
@@ -176,9 +190,12 @@ class Raid {
       this.g.hud.popup(`RUST DOGS JOB ${this.jobKills}/${JOBS.vex_raiders.kills}`, 'bonus');
       if (this.jobKills >= JOBS.vex_raiders.kills) { j.killsDone = true; World.save(); this.g.hud.popup('JOB DONE — REPORT TO VEX', 'bonus'); }
     }
-    if (Math.random() < 0.4) {
-      const loot = {}; bagAdd(loot, rollLoot());
-      this.crates.push(new LootCrate(this.g, e.pos.x + 0.4, e.pos.z, loot, { kind: 'bag', label: 'RAIDER PACK', yaw: rand(0, TAU) }));
+    const T = e.tier || 0, [chance, n, risk] = TIER_DROPS[T];
+    if (T) this.tierKills[T] = (this.tierKills[T] || 0) + 1;
+    if (Math.random() < chance) {
+      const loot = {};
+      for (let i = 0; i < n; i++) bagAdd(loot, rollLoot(pick(['open', 'house', 'clinic']), risk));
+      this.crates.push(new LootCrate(this.g, e.pos.x + 0.4, e.pos.z, loot, { kind: 'bag', label: TIER_PACK[T], yaw: rand(0, TAU) }));
     }
   }
 
@@ -249,13 +266,26 @@ class Raid {
     g.interactTarget = P.dead ? null : this.findTarget();
     if (this.healT > 0) { this.healT -= dt; P.health = Math.min(100, P.health + 28 * dt); }
 
-    // raider reinforcements
+    // raider reinforcements; a new tier unlocking brings the next wave in right away
+    const unlock = TIER_TIMES[this.tierSeen + 1];
+    if (unlock !== undefined && this.time - dt < unlock && this.time >= unlock) this.reinforceT = Math.min(this.reinforceT, 3);
     this.reinforceT -= dt;
     if (this.reinforceT <= 0) {
       this.reinforceT = rand(55, 80);
       const alive = g.enemies.filter(e => !e.dead).length;
       const cap = 4 + Math.min(4, Math.floor(s.day / 2));
-      for (let i = 0; i < 2 && alive + i < cap; i++) this.spawnRaider();
+      for (let i = 0; i < 2 && alive + i < cap; i++) {
+        let tier = tierFor(this.time);
+        // the first wave after a tier unlocks always brings one, with a warning
+        if (this.tierSeen < 2 && this.time >= TIER_TIMES[this.tierSeen + 1] && i === 0) tier = this.tierSeen + 1;
+        if (tier > this.tierSeen) {
+          this.tierSeen = tier;
+          if (tier === 1) g.hud.banner('ENFORCERS INBOUND', 'Armoured raiders are moving in. Tougher, but better loot.', 3.5);
+          else g.hud.banner('ELITES INBOUND', 'Red visors. Hit hard, carry the best gear. Extract or fight.', 3.5);
+          Sound.mech(320, 0.6, 0.2);
+        }
+        this.spawnRaider(tier);
+      }
     }
 
     // Rust Dogs checkpoint: talk or leave. Once you've talked to Vex this raid, the

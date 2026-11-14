@@ -1031,13 +1031,14 @@ class GameApp {
   onKill(e, head, weapon) {
     this.stats.kills++;
     if (head) this.stats.headshots++;
-    let pts = 100;
-    this.hud.popup('+100', '');
+    const tier = (typeof ENEMY_TIERS !== 'undefined' && ENEMY_TIERS[e.tier || 0]) || { name: 'HOSTILE', pts: 0 };
+    let pts = 100 + tier.pts;
+    this.hud.popup(tier.pts ? `${tier.name} +${pts}` : '+100', tier.pts ? 'bonus' : '');
     if (head) { pts += 50; this.hud.popup('HEADSHOT +50', 'head'); Sound.headshot(); }
     if (weapon === 'MELEE') { pts += 50; this.hud.popup('MELEE +50', 'head'); }
     this.score += pts;
     this.streak++;
-    this.hud.feed(`<span class="you">YOU</span> <span class="wpn">[${weapon}]</span> <span class="foe">HOSTILE</span>${head ? ' <span class="hs">◉</span>' : ''}`);
+    this.hud.feed(`<span class="you">YOU</span> <span class="wpn">[${weapon}]</span> <span class="foe">${e.tier ? tier.name : 'HOSTILE'}</span>${head ? ' <span class="hs">◉</span>' : ''}`);
     if (Math.random() < 0.55) this.pickups.push(new Pickup(this, e.pos));
     if (this.mode === 'raid') this.raid.onRaiderKilled(e);
     if (this.streak % 6 === 0) {
