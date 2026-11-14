@@ -588,7 +588,7 @@ class GameApp {
     scene.fog = new THREE.FogExp2(horizon, 0.0058);
     scene.background = new THREE.Color(horizon);
     this.scene = scene;
-    this.camera = new THREE.PerspectiveCamera(78, innerWidth / innerHeight, 0.05, 900);
+    this.camera = new THREE.PerspectiveCamera(78, innerWidth / innerHeight, 0.1, 900);
     this.camera.rotation.order = 'YXZ';
 
     // sky dome

@@ -1,7 +1,7 @@
 'use strict';
 // Offline support: serve from the network when possible (so updates show up
 // right away) and fall back to the cached copy when offline.
-const CACHE = 'iron-vanguard-v8';
+const CACHE = 'iron-vanguard-v9';
 const FILES = [
   './', 'index.html', 'style.css', 'manifest.webmanifest',
   'vendor/three.min.js',
