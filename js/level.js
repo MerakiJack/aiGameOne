@@ -174,7 +174,7 @@ function buildLevel(scene) {
     const along = (a, y, off, la, hy, depth, m, opts) => axis === 'x'
       ? addBox(a, y, c + off, la, hy, depth, m, opts) : addBox(c + off, y, a, depth, hy, la, m, opts);
     for (const o of ops) {
-      const nd = { collide: false };
+      const nd = { collide: false, sharp: true };
       // frame: lintel, jambs, sill
       if (o.top < h - 0.2) along(o.at, o.top, 0, o.w + 0.36, 0.18, t + 0.12, M.trim, nd);
       for (const s2 of [-1, 1]) along(o.at + s2 * (o.w / 2 + 0.07), o.b, 0, 0.14, o.top - o.b, t + 0.1, M.trim, nd);
@@ -325,7 +325,7 @@ function buildLevel(scene) {
   // ---------- Ground, roads ----------
   const groundTex = T.sand.clone(); groundTex.needsUpdate = true; groundTex.repeat.set(160, 160);
   // flat inside the compound, gently rolling beyond it
-  const groundGeo = new THREE.PlaneGeometry(640, 640, 80, 80);
+  const groundGeo = new THREE.PlaneGeometry(640, 640, 40, 40);
   {
     const gp = groundGeo.attributes.position;
     // plane is rotated later: its local y becomes world -z, its local z becomes height
@@ -486,7 +486,7 @@ function buildLevel(scene) {
     const sx = rand(20, 45), sz = rand(15, 35);
     const at = placeOutside((i / 40) * TAU, 85, 190, Math.max(sx, sz), 6);
     if (!at) continue;
-    const dune = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 8, 0, TAU, 0, Math.PI / 2), duneMat);
+    const dune = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 5, 0, TAU, 0, Math.PI / 2), duneMat);
     dune.position.set(at[0], terrainHeight(at[0], at[1]) - 0.5, at[1]);
     dune.scale.set(sx, rand(5, 16), sz);
     dune.rotation.y = rand(0, TAU);

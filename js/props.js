@@ -235,7 +235,7 @@ function buildProps(scene, colliders, addCollider, M) {
   // Low, soft mounds of sand piled against wall bases (decorative, no collision; kept under 0.4 m).
   // a unit mound: height eases smoothly to zero at the rim, so it blends into the ground
   const moundGeo = () => {
-    const g = new THREE.PlaneGeometry(2, 2, 12, 6); g.rotateX(-Math.PI / 2);
+    const g = new THREE.PlaneGeometry(2, 2, 6, 3); g.rotateX(-Math.PI / 2);
     const p = g.attributes.position;
     for (let i = 0; i < p.count; i++) {
       const r2 = p.getX(i) ** 2 + p.getZ(i) ** 2, f = Math.max(0, 1 - r2);
