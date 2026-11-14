@@ -26,8 +26,53 @@ const WEAPONS = {
     range: 120, falloff: [15, 40, 0.6], sound: 'pistol',
     hipPos: [0.15, -0.15, -0.36], adsPos: [0, -0.059, -0.32], tracerEvery: 2,
   },
+  // unlocked in the safehouse workshop (Extraction): alternative main guns
+  smg: {
+    name: 'K9 SMG', auto: true, rpm: 900, dmg: 22, headMult: 1.8, pellets: 1,
+    mag: 32, reserve: 256, maxReserve: 320, reload: 1.7, reloadEmpty: 2.1,
+    hip: 0.028, ads: 0.008, move: 0.02, bloom: 0.005, bloomMax: 0.035,
+    recoilV: 0.0075, recoilH: 0.005, kick: 0.8, adsFov: 58, adsTime: 0.15,
+    range: 120, falloff: [12, 35, 0.55], sound: 'pistol',
+    hipPos: [0.16, -0.165, -0.34], adsPos: [0, -0.078, -0.26], tracerEvery: 3,
+  },
+  dmr: {
+    name: 'MR-10 MARKSMAN', auto: false, rpm: 240, dmg: 75, headMult: 2.4, pellets: 1,
+    mag: 10, reserve: 60, maxReserve: 80, reload: 2.2, reloadEmpty: 2.7,
+    hip: 0.05, ads: 0.0008, move: 0.05, bloom: 0.02, bloomMax: 0.04,
+    recoilV: 0.03, recoilH: 0.006, kick: 1.6, adsFov: 26, adsTime: 0.28, adsSens: 0.33, scope: true,
+    range: 300, falloff: [60, 150, 0.85], sound: 'rifle',
+    hipPos: [0.17, -0.175, -0.36], adsPos: [0, -0.093, -0.3], tracerEvery: 1,
+  },
 };
 const WEAPON_ORDER = ['rifle', 'shotgun', 'pistol'];
+const ALL_WEAPONS = ['rifle', 'smg', 'dmr', 'shotgun', 'pistol'];
+
+// Which attachments a gun shows / uses. In Survival nothing is upgraded.
+function weaponMods(key, raid) {
+  if (!raid) return {};
+  const L = (id) => Upg.lvl(id), primary = key === 'rifle' || key === 'smg' || key === 'dmr';
+  return {
+    optic: !!L('W1') && (key === 'rifle' || key === 'smg'),
+    ext: !!L('W2'),
+    comp: !!L('W3') && primary,
+    grip: !!L('W4') && (primary || key === 'shotgun'),
+    choke: !!L('W5') && key === 'shotgun',
+    mk: L('G1'),
+  };
+}
+// a weapon's stats with this player's upgrades applied
+function weaponDef(key, raid) {
+  const d = Object.assign({}, WEAPONS[key]);
+  d.falloff = d.falloff.slice();
+  const m = weaponMods(key, raid);
+  if (m.mk) { d.dmg *= 1 + 0.12 * m.mk; d.name += m.mk === 1 ? ' MK II' : ' MK III'; }
+  if (m.ext) { d.mag = Math.round(d.mag * 1.5); if (d.shellReload) d.reserve += d.mag - WEAPONS[key].mag; }
+  if (m.optic) { d.ads *= 0.55; d.adsFov -= 4; }
+  if (m.comp) { d.recoilV *= 0.7; d.recoilH *= 0.7; d.kick *= 0.8; }
+  if (m.grip) { d.hip *= 0.75; d.move *= 0.8; d.adsTime *= 0.8; }
+  if (m.choke) { d.hip *= 0.7; d.ads *= 0.7; d.falloff = [13, 38, 0.35]; d.range = 80; }
+  return d;
+}
 
 function buildViewModels() {
   const S = (o) => new THREE.MeshStandardMaterial(Object.assign({ roughness: 0.6, metalness: 0.1 }, o));
@@ -66,6 +111,26 @@ function buildViewModels() {
     limb(g, [leftHand[0] - 0.2, leftHand[1] - 0.26, leftHand[2] + 0.3], [leftHand[0] - 0.01, leftHand[1] - 0.03, leftHand[2] + 0.02], 0.085, mat.sleeve);
   }
   const models = {};
+  // attachment helpers: each attachment is its own group so it can be shown or hidden
+  const grp = (parent, build) => { const q = new THREE.Group(); build(q); parent.add(q); return q; };
+  // open-frame red dot on a rail whose top is at railTop; the dot sits railTop + 0.033 high
+  const optic = (g, rt, z) => grp(g, (q) => {
+    part(q, box(0.045, 0.02, 0.09), mat.poly, 0, rt + 0.011, z);
+    part(q, box(0.006, 0.05, 0.06), mat.poly, -0.021, rt + 0.041, z);
+    part(q, box(0.006, 0.05, 0.06), mat.poly, 0.021, rt + 0.041, z);
+    part(q, box(0.048, 0.008, 0.06), mat.poly, 0, rt + 0.069, z);
+    part(q, cyl(0.009, 0.015, 8), mat.poly, 0.03, rt + 0.039, z);           // brightness knob
+    part(q, new THREE.PlaneGeometry(0.036, 0.045), mat.lens, 0, rt + 0.041, z - 0.02);
+    part(q, new THREE.SphereGeometry(0.0014, 8, 6), mat.dot, 0, rt + 0.033, z - 0.025);
+  });
+  // flip-up iron sights: rear aperture ears and a front post whose tip is at sightY
+  const irons = (g, rt, zRear, zFront, sightY) => grp(g, (q) => {
+    part(q, box(0.032, 0.014, 0.03), mat.poly, 0, rt + 0.007, zRear);
+    for (const sx of [-1, 1]) part(q, box(0.007, sightY - rt + 0.006, 0.016), mat.poly, sx * 0.012, (rt + sightY + 0.006) / 2, zRear);
+    part(q, box(0.022, 0.016, 0.024), mat.poly, 0, rt + 0.008, zFront);
+    for (const sx of [-1, 1]) part(q, box(0.004, sightY - rt + 0.004, 0.012), mat.poly, sx * 0.011, (rt + sightY + 0.004) / 2, zFront); // post guards
+    part(q, box(0.0035, sightY - rt, 0.004), mat.poly, 0, (rt + sightY) / 2, zFront);
+  });
 
   // ---- Rifle ----
   {
@@ -104,18 +169,77 @@ function buildViewModels() {
     part(g, box(0.052, 0.04, 0.12), mat.tan, 0, 0.015, 0.31);               // cheek riser
     part(g, box(0.056, 0.105, 0.025), mat.poly, 0, -0.03, 0.395);           // buttpad
     part(g, box(0.008, 0.018, 0.5), mat.sleeve, -0.034, -0.05, -0.05);      // sling
-    // red dot optic: open frame so the dot is visible through it
-    part(g, box(0.045, 0.02, 0.09), mat.poly, 0, 0.068, -0.05);
-    part(g, box(0.006, 0.05, 0.06), mat.poly, -0.021, 0.098, -0.05);
-    part(g, box(0.006, 0.05, 0.06), mat.poly, 0.021, 0.098, -0.05);
-    part(g, box(0.048, 0.008, 0.06), mat.poly, 0, 0.126, -0.05);
-    part(g, cyl(0.009, 0.015, 8), mat.poly, 0.03, 0.096, -0.05);             // brightness knob
-    part(g, new THREE.PlaneGeometry(0.036, 0.045), mat.lens, 0, 0.098, -0.07);
-    const dot = part(g, new THREE.SphereGeometry(0.0014, 8, 6), mat.dot, 0, 0.09, -0.075);
     arms(g, [0.0, -0.11, 0.07], [0.0, -0.055, -0.4]);
-    mergeStatic(g, [dot]);
+    mergeStatic(g);
     const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.005, -0.82); g.add(muzzle);
-    models.rifle = { group: g, muzzle, mag: magG, magBase: magG.position.clone(), dot };
+    const att = {
+      optic: optic(g, 0.057, -0.05), iron: irons(g, 0.057, 0.06, -0.49, 0.09),
+      ext: grp(magG, (q) => { part(q, box(0.04, 0.09, 0.072), mat.poly, 0, -0.215, -0.06, 0.45); part(q, box(0.044, 0.016, 0.078), mat.poly, 0, -0.26, -0.082, 0.45); }),
+      comp: grp(g, (q) => { part(q, cyl(0.025, 0.085, 10), mat.metal, 0, 0.005, -0.79); for (let i = 0; i < 3; i++) part(q, box(0.054, 0.008, 0.01), mat.poly, 0, 0.005, -0.765 - i * 0.022); }),
+      grip: grp(g, (q) => part(q, box(0.03, 0.085, 0.035), mat.poly, 0, -0.075, -0.32)),
+    };
+    models.rifle = { group: g, muzzle, mag: magG, magBase: magG.position.clone(), att };
+  }
+
+  // ---- SMG ----
+  {
+    const g = new THREE.Group();
+    part(g, box(0.05, 0.07, 0.32), mat.metal, 0, 0, -0.08);                 // receiver
+    part(g, box(0.03, 0.01, 0.26), mat.poly, 0, 0.04, -0.08);               // top rail (top at 0.045)
+    part(g, cyl(0.022, 0.16, 10), mat.poly, 0, 0.005, -0.3);                // barrel shroud
+    part(g, cyl(0.01, 0.1, 8), mat.metal, 0, 0.005, -0.42);                 // barrel
+    part(g, box(0.012, 0.02, 0.04), mat.poly, 0.03, 0.012, -0.02);          // charging handle
+    const magG = new THREE.Group(); magG.position.set(0, -0.06, -0.12); g.add(magG);
+    part(magG, box(0.035, 0.15, 0.05), mat.poly, 0, -0.06, 0, 0.06);
+    part(g, box(0.012, 0.008, 0.06), mat.poly, 0, -0.045, 0.02);            // trigger guard
+    part(g, box(0.036, 0.1, 0.048), mat.poly, 0, -0.08, 0.07, -0.3);        // grip
+    for (const y of [-0.005, -0.045]) part(g, box(0.008, 0.008, 0.24), mat.metal, 0, y, 0.2); // folding wire stock
+    part(g, box(0.04, 0.07, 0.02), mat.poly, 0, -0.025, 0.32);
+    part(g, box(0.008, 0.018, 0.36), mat.sleeve, -0.03, -0.04, -0.02);       // sling
+    arms(g, [0.0, -0.11, 0.08], [0.0, -0.045, -0.3]);
+    mergeStatic(g);
+    const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.005, -0.48); g.add(muzzle);
+    const att = {
+      optic: optic(g, 0.045, -0.08), iron: irons(g, 0.045, 0.03, -0.18, 0.078),
+      ext: grp(magG, (q) => part(q, box(0.037, 0.08, 0.052), mat.poly, 0, -0.17, 0.008, 0.06)),
+      comp: grp(g, (q) => { part(q, cyl(0.019, 0.07, 10), mat.metal, 0, 0.005, -0.46); part(q, box(0.044, 0.007, 0.01), mat.poly, 0, 0.005, -0.45); }),
+      grip: grp(g, (q) => part(q, box(0.028, 0.08, 0.032), mat.poly, 0, -0.06, -0.24)),
+    };
+    models.smg = { group: g, muzzle, mag: magG, magBase: magG.position.clone(), att };
+  }
+
+  // ---- Marksman rifle ----
+  {
+    const g = new THREE.Group();
+    part(g, box(0.06, 0.07, 0.36), mat.metal, 0, 0, -0.05);                 // receiver
+    part(g, box(0.034, 0.012, 0.3), mat.poly, 0, 0.042, -0.08);             // rail (top 0.048)
+    part(g, box(0.062, 0.064, 0.3), mat.tan, 0, 0.002, -0.38);              // handguard
+    part(g, cyl(0.013, 0.42), mat.metal, 0, 0.008, -0.72);                  // barrel
+    part(g, cyl(0.02, 0.06, 10), mat.poly, 0, 0.008, -0.93);                // muzzle brake
+    const magG = new THREE.Group(); magG.position.set(0, -0.06, -0.1); g.add(magG);
+    part(magG, box(0.045, 0.09, 0.07), mat.poly, 0, -0.04, 0);
+    part(g, box(0.012, 0.008, 0.07), mat.poly, 0, -0.045, 0.06);
+    part(g, box(0.038, 0.11, 0.05), mat.poly, 0, -0.09, 0.1, -0.35);        // grip
+    part(g, box(0.055, 0.1, 0.28), mat.tan, 0, -0.025, 0.3);                // stock
+    part(g, box(0.056, 0.04, 0.14), mat.tan, 0, 0.035, 0.29);               // cheek rest
+    part(g, box(0.058, 0.115, 0.025), mat.poly, 0, -0.025, 0.45);           // buttpad
+    // scope: rings, tube, bells
+    for (const z of [0.0, -0.16]) part(g, box(0.03, 0.04, 0.02), mat.poly, 0, 0.068, z);
+    part(g, cyl(0.019, 0.26, 14), mat.metal, 0, 0.093, -0.08);
+    part(g, cyl(0.027, 0.07, 14), mat.metal, 0, 0.093, -0.24);
+    part(g, cyl(0.024, 0.06, 14), mat.metal, 0, 0.093, 0.07);
+    part(g, cyl(0.01, 0.025, 8), mat.poly, 0, 0.12, -0.08);                 // turret
+    part(g, cyl(0.01, 0.025, 8), mat.poly, 0.026, 0.093, -0.08, 0, 0, Math.PI / 2);
+    part(g, new THREE.CircleGeometry(0.024, 16), mat.lens, 0, 0.093, -0.276);
+    arms(g, [0.0, -0.115, 0.1], [0.0, -0.05, -0.4]);
+    mergeStatic(g);
+    const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.008, -0.97); g.add(muzzle);
+    const att = {
+      ext: grp(magG, (q) => part(q, box(0.045, 0.06, 0.07), mat.poly, 0, -0.11, 0)),
+      comp: grp(g, (q) => { part(q, cyl(0.026, 0.08, 10), mat.metal, 0, 0.008, -0.94); for (let i = 0; i < 2; i++) part(q, box(0.06, 0.008, 0.012), mat.poly, 0, 0.008, -0.925 - i * 0.03); }),
+      grip: grp(g, (q) => part(q, box(0.03, 0.08, 0.035), mat.poly, 0, -0.065, -0.33)),
+    };
+    models.dmr = { group: g, muzzle, mag: magG, magBase: magG.position.clone(), att };
   }
 
   // ---- Shotgun ----
@@ -134,7 +258,12 @@ function buildViewModels() {
     part(g, box(0.01, 0.008, 0.008), mat.dot, 0, 0.055, -0.665);
     arms(g, [0.0, -0.115, 0.1], [0.0, -0.055, -0.4]);
     const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.02, -0.7); g.add(muzzle);
-    models.shotgun = { group: g, muzzle, pump, pumpBase: pump.position.clone() };
+    const att = {
+      ext: grp(g, (q) => { part(q, cyl(0.014, 0.12), mat.metal, 0, -0.022, -0.63); part(q, cyl(0.017, 0.02), mat.poly, 0, -0.022, -0.69); }),
+      choke: grp(g, (q) => part(q, cyl(0.021, 0.05, 10), mat.poly, 0, 0.02, -0.66)),
+      grip: grp(pump, (q) => part(q, box(0.03, 0.08, 0.035), mat.poly, 0, -0.07, 0.01)),
+    };
+    models.shotgun = { group: g, muzzle, pump, pumpBase: pump.position.clone(), att };
   }
 
   // ---- Pistol ----
@@ -155,7 +284,8 @@ function buildViewModels() {
     limb(g, [0.17, -0.3, 0.36], [0.01, -0.07, 0.07], 0.08, mat.sleeve);
     limb(g, [-0.2, -0.3, 0.34], [-0.03, -0.08, 0.06], 0.08, mat.sleeve);
     const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.032, -0.14); g.add(muzzle);
-    models.pistol = { group: g, muzzle, slide };
+    const att = { ext: grp(g, (q) => part(q, box(0.034, 0.04, 0.052), mat.poly, 0, -0.125, 0.06, -0.22)) };
+    models.pistol = { group: g, muzzle, slide, att };
   }
 
   // muzzle flash
@@ -196,18 +326,55 @@ class Arsenal {
     this.scene.add(this.root);
     const vm = buildViewModels();
     this.flash = vm.flash;
-    this.weapons = WEAPON_ORDER.map(k => {
-      const def = WEAPONS[k];
-      const model = vm.models[k];
+    this.all = {};
+    for (const k of ALL_WEAPONS) {
+      const def = WEAPONS[k], model = vm.models[k];
       model.group.visible = false;
       this.root.add(model.group);
-      return { key: k, def, model, mag: def.mag, reserve: def.reserve };
-    });
+      this.all[k] = { key: k, def, model, mag: def.mag, reserve: def.reserve };
+    }
+    this.weapons = WEAPON_ORDER.map(k => this.all[k]);
     this.reset();
   }
 
+  // Loadout for the current mode: in Extraction the main gun, attachments and stats come
+  // from the workshop upgrades.
+  // Re-apply upgrades mid-run (Survival wave rewards) without resetting ammo or grenades.
+  refit() {
+    const keep = {};
+    for (const w of this.weapons) keep[w.key] = { mag: w.mag, reserve: w.reserve, oldMag: w.def.mag };
+    for (const w of Object.values(this.all)) w.model.group.visible = false;
+    this.configure();
+    for (const w of this.weapons) {
+      const k = keep[w.key];
+      if (k) { w.mag = Math.min(w.def.mag, k.mag + Math.max(0, w.def.mag - k.oldMag)); w.reserve = k.reserve; }
+      else { w.mag = w.def.mag; w.reserve = w.def.reserve; }   // a new main gun comes loaded
+    }
+    if (this.cur >= this.weapons.length) this.cur = 0;
+    this.reloading = false;
+    this.w.model.group.visible = true;
+    this.attachFlash();
+    this.g.hud.weaponChanged(); this.g.hud.ammoDirty = true;
+  }
+
+  configure() {
+    const up = this.g.mode === 'raid' || this.g.mode === 'survival';
+    for (const w of Object.values(this.all)) w.model.group.visible = false;
+    this.weapons = [up ? Upg.primary() : 'rifle', 'shotgun', 'pistol'].map(k => this.all[k]);
+    for (const w of this.weapons) {
+      w.def = weaponDef(w.key, up);
+      const m = weaponMods(w.key, up), att = w.model.att || {};
+      if (att.optic) att.optic.visible = !!m.optic;
+      if (att.iron) att.iron.visible = !m.optic;
+      for (const k of ['ext', 'comp', 'grip', 'choke']) if (att[k]) att[k].visible = !!m[k];
+    }
+  }
+
   reset() {
-    for (const w of this.weapons) { w.mag = w.def.mag; w.reserve = w.def.reserve; w.model.group.visible = false; }
+    for (const w of Object.values(this.all)) w.model.group.visible = false;
+    this.configure();
+    for (const w of this.weapons) { w.mag = w.def.mag; w.reserve = w.def.reserve; }
+    this.scoped = false; this.root.visible = true;
     this.cur = 0;
     this.weapons[0].model.group.visible = true;
     this.attachFlash();
@@ -514,6 +681,9 @@ class Arsenal {
 
     if (this.flashT > 0) { this.flashT -= dt; if (this.flashT <= 0) this.flash.visible = false; }
     this.flashLight.intensity = Math.max(0, this.flashLight.intensity - dt * 80);
+    // scoped guns: the viewmodel gives way to a scope overlay at full aim
+    this.scoped = !!d.scope && a > 0.92;
+    this.root.visible = !this.scoped;
     // viewmodel camera FOV narrows slightly when aiming
     this.cam.fov = lerp(64, 52, a);
     this.cam.updateProjectionMatrix();

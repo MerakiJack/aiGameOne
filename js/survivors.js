@@ -158,7 +158,7 @@ class LootCrate {
     const got = {};
     for (const [k, n] of Object.entries(this.loot)) {
       for (let i = 0; i < n; i++) {
-        if (bagCount(bag) >= BAG_SIZE) break;
+        if (bagCount(bag) >= bagLimit()) break;
         bagAdd(bag, k); bagAdd(got, k); this.loot[k]--;
       }
       if (!this.loot[k]) delete this.loot[k];
