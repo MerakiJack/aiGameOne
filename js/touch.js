@@ -127,7 +127,6 @@ class TouchControls {
       case 'ads': this.setAds(!this.ads); break;
       case 'jump': tap('Space'); break;
       case 'swap': tap('KeyQ'); break;
-      case 'nade': tap('KeyG'); break;
       case 'strike': tap('KeyF'); break;
       case 'use': tap('KeyE'); break;
       case 'heal': tap('KeyH'); break;
@@ -159,6 +158,5 @@ class TouchControls {
     this.btns.use.classList.toggle('show', canUse);
     this.btns.heal.classList.toggle('show', g.mode === 'raid' && !!g.raid.bag.medkit && P.health < 95);
     this.btns.strike.classList.toggle('show', g.airstrikes > 0);
-    this.btns.nade.classList.toggle('empty', g.arsenal.grenades <= 0);
   }
 }

@@ -38,7 +38,7 @@ Touch controls:
 | **AIM** | Toggle aim down sights |
 | Quick tap on the right side | Reload |
 | Tap the ammo counter | Switch weapon |
-| **JUMP** / **NADE** | Jump / throw a grenade |
+| **JUMP** | Jump |
 | **USE** | Talk to a survivor, search a crate, or resupply |
 | **HEAL** / **STRIKE** | Appear when you have a medkit and are hurt, or an airstrike is ready |
 | **II** | Pause |
