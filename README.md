@@ -190,6 +190,11 @@ Everything is still generated in code. At startup the game also builds:
 - **Less visible tiling:** ground, roads and dunes blend their texture at two scales with a slow large-scale variation.
 - **Dust in the air:** a few sunlit motes drift around the player.
 - **Colour:** AgX tone mapping, which handles bright sun and highlights more naturally than ACES.
+- **Bevelled edges:** walls, crates, barriers, sandbags and containers have chamfered edges that catch the light instead of hard 90° corners.
+- **Building detail:** trim around every door and window, painted shutters, striped cloth awnings, rooftop water tanks, AC units and satellite dishes, a TRADING POST sign over Marlow's door, a CLINIC sign for Ines, and Rust Dogs graffiti on the warehouse. Cars have a proper silhouette with glass, bumpers and lights.
+- **Wind and life:** palms sway and their fronds flutter, awnings flap, cloud shadows drift across the ground and walls, sand blows along the ground, dust devils wander through, birds circle overhead, and burning barrels give off flames and smoke.
+- **Time of day:** each raid is randomly morning, midday, golden hour or a dusty overcast day, with its own sun angle and colour, sky, haze, cloud cover and sky lighting. The banner at the start of the raid names it. Survival is always midday.
+- **Ground:** gentle terrain rolls beyond the walls, soft sand drifts pile against wall bases, and roads carry tire tracks with oil stains under parked cars.
 
 Frame rate is protected automatically: if frames take longer than about 22 ms, the render resolution steps down (to as low as 60%), and it steps back up after a few seconds of headroom. Each step down is a trial: if frames don't actually get faster, the step is undone. After two trials that don't help, the game treats the frame rate as capped and keeps full resolution. This happens, for example, when an iPhone's Low Power Mode limits web pages to 30 fps. The stats bar then shows **CAPPED**. The rocks and rubble don't cast shadows (that was their main cost), and phones and tablets get fewer of them.
 

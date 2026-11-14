@@ -62,6 +62,28 @@ function boxGeo(w, h, d, texScale = 2, hSegs = 1) {
   return g;
 }
 
+// A box with all twelve edges chamfered by `b`, centred like BoxGeometry, with world-scale UVs.
+// Built as a corner-clipped rectangle extruded with a one-step bevel. Cached by size.
+const _bevelCache = new Map();
+function bevelBoxGeo(w, h, d, texScale = 2, b = 0.05) {
+  b = Math.min(b, w * 0.2, h * 0.2, d * 0.2);
+  const key = [w, h, d, texScale, b].map(v => v.toFixed(3)).join(',');
+  if (_bevelCache.has(key)) return _bevelCache.get(key);
+  const x = w / 2 - b, z = d / 2 - b, c = b * 0.6;
+  const s = new THREE.Shape();
+  s.moveTo(-x + c, -z); s.lineTo(x - c, -z); s.lineTo(x, -z + c); s.lineTo(x, z - c);
+  s.lineTo(x - c, z); s.lineTo(-x + c, z); s.lineTo(-x, z - c); s.lineTo(-x, -z + c); s.closePath();
+  const g = new THREE.ExtrudeGeometry(s, { depth: h - 2 * b, bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelSegments: 1, curveSegments: 1 });
+  g.rotateX(-Math.PI / 2);          // extrusion axis (z) -> up (y)
+  g.translate(0, -(h - 2 * b) / 2, 0);
+  // the extruded shape's y became -z: flip so the footprint matches w x d
+  const uv = g.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / texScale, uv.getY(i) / texScale);
+  g.computeVertexNormals();
+  _bevelCache.set(key, g);
+  return g;
+}
+
 function canvasTexture(size, draw, srgb = true) {
   const c = document.createElement('canvas');
   c.width = c.height = size;

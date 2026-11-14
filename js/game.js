@@ -594,9 +594,9 @@ class GameApp {
     // sky dome
     const sky = new THREE.Mesh(new THREE.SphereGeometry(600, 32, 16), new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false,
-      uniforms: { top: { value: new THREE.Color(0x5f86b3) }, mid: { value: new THREE.Color(0xa9b9c4) }, bot: { value: new THREE.Color(horizon) }, sunDir: { value: new V3(0.55, 0.45, -0.7).normalize() }, time: { value: 0 } },
+      uniforms: { top: { value: new THREE.Color(0x5f86b3) }, mid: { value: new THREE.Color(0xa9b9c4) }, bot: { value: new THREE.Color(horizon) }, sunDir: { value: new V3(0.55, 0.45, -0.7).normalize() }, time: { value: 0 }, cloudCover: { value: 0 } },
       vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-      fragmentShader: `uniform vec3 top; uniform vec3 mid; uniform vec3 bot; uniform vec3 sunDir; uniform float time; varying vec3 vP;
+      fragmentShader: `uniform vec3 top; uniform vec3 mid; uniform vec3 bot; uniform vec3 sunDir; uniform float time; uniform float cloudCover; varying vec3 vP;
         float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
           return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y); }
@@ -609,7 +609,7 @@ class GameApp {
           if (h > 0.0) {
             vec2 uv = vP.xz / (h + 0.12) * 0.9 + vec2(time * 0.004, time * 0.0015);
             float n = fbm(uv * 1.3);
-            float cover = smoothstep(0.5, 0.8, n) * smoothstep(0.0, 0.2, h);
+            float cover = smoothstep(0.5 - cloudCover * 0.3, 0.8, n) * smoothstep(0.0, 0.2, h);
             vec3 cc = mix(vec3(0.8, 0.79, 0.78), vec3(1.0, 0.97, 0.92), smoothstep(0.55, 0.9, n)) * (0.88 + 0.2 * s);
             c = mix(c, cc, cover * 0.7);
           }
@@ -744,9 +744,11 @@ class GameApp {
       this.arsenal.grenades = 2;
       for (const w of this.arsenal.weapons) w.reserve = Math.round(w.def.reserve * 0.55);
       this.raid.start();
+      const tod = Graphics.setTimeOfDay(this, pick(Object.keys(Graphics.TIMES)));
       const lg = World.s.lostGear;
-      this.hud.banner(`DAY ${World.s.day}`, lg && !lg.takenBy ? 'Your lost pack is marked on the map. Scavenge, then reach a green flare.' : 'Scavenge, meet the survivors, then reach a green flare to extract.', 4);
+      this.hud.banner(`DAY ${World.s.day} · ${tod.label}`, lg && !lg.takenBy ? 'Your lost pack is marked on the map. Scavenge, then reach a green flare.' : 'Scavenge, meet the survivors, then reach a green flare to extract.', 4);
     } else {
+      Graphics.setTimeOfDay(this, 'midday');
       this.hud.banner('OPERATION DUSTLINE', 'Hold the compound. Survive the waves.', 3.5);
     }
     this.el('hud').classList.add('on');
