@@ -35,7 +35,7 @@ Touch controls:
 | Left side of the screen | Floating stick: drag to move; push it up past the ring to sprint |
 | Right side of the screen | Drag to look |
 | Aim at an enemy | Fires automatically after a short pause on target (hostiles only; the crosshair turns red) |
-| Quick tap on the right side | Fire one shot at whatever you're aiming at (including friendly survivors) |
+| Quick tap on the right side | Fire one shot at whatever you're aiming at. At a survivor who isn't hostile, the first tap asks you to tap again to confirm |
 | **AIM** | Toggle aim down sights |
 | Tap the ammo counter | Reload |
 | **⇄** | Switch weapon |
@@ -79,6 +79,8 @@ Each raid starts at the south gate. Scavenge crates, deal with the survivors, an
 | **Vex** | Boss of the Rust Dogs, a scavenger crew. Stops you at the warehouse: talk, pay, or fight. Picks up dead operators' gear. | North warehouse |
 
 Raiders patrol the streets and are hostile to everyone.
+
+**The Rust Dogs' checkpoint:** if you stand on Rust Dogs ground (within about 11 m of Vex) for 15 seconds without talking to him, they open fire. A countdown shows on screen. Once you've talked to Vex during a raid, the timer stops for good, and what you say decides how it goes.
 
 **How they remember you**
 
