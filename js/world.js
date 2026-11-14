@@ -218,6 +218,11 @@ function permittedActions(game, id) {
       n.giftDay = s.day; game.raid.giveItems({ [GIFTS[id]]: 1 }); return { toast: `${def.name} gave you 1 ${ITEMS[GIFTS[id]].name}` };
     });
   }
+  if (id === 'ines' && trust >= -10 && game.player.health < 70 && !raid.healed[id]) {
+    add('heal_player', 'Patch up the operator\'s wounds for free, restoring their health.', () => {
+      raid.healed[id] = true; game.player.health = 100; return { toast: 'Ines patched you up' };
+    });
+  }
   // the Rust Dogs' checkpoint
   if (id === 'vex') {
     if (!raid.parley) {

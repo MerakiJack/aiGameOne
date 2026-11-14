@@ -651,6 +651,7 @@ class GameApp {
     });
     $('abandonBtn').addEventListener('click', () => { if (this.mode === 'raid' && confirm('Abandon the raid? You lose everything you are carrying.')) { this.hideOverlays(); this.state = 'playing'; this.player.damage(999, this.player.pos); } });
     $('aiCodeSave').addEventListener('click', () => { AI.setCode($('aiCode').value.trim()); AI.check(); });
+    $('dlgMode').addEventListener('click', () => AI.setPref(AI.useAI() ? 'classic' : 'ai'));
     $('resumeBtn').addEventListener('click', () => this.resume());
     const sens = $('sens'), vol = $('vol');
     sens.value = this.settings.sens; vol.value = this.settings.vol;

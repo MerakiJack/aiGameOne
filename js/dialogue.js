@@ -9,6 +9,10 @@ const AI = {
   model: '',
   failures: 0,
   code() { try { return localStorage.getItem('iv_ai_code') || ''; } catch (e) { return ''; } },
+  // player preference: 'ai' (use AI when the server has a key) or 'classic' (never call AI)
+  pref() { try { return localStorage.getItem('iv_dialogue') || 'ai'; } catch (e) { return 'ai'; } },
+  setPref(p) { try { localStorage.setItem('iv_dialogue', p); } catch (e) { /* ignore */ } this.renderStatus(); },
+  useAI() { return this.state === 'online' && this.pref() === 'ai'; },
   setCode(c) { try { localStorage.setItem('iv_ai_code', c); } catch (e) { /* ignore */ } },
   async check() {
     if (location.protocol === 'file:') { this.state = 'offline'; this.renderStatus(); return; }
@@ -28,8 +32,16 @@ const AI = {
     if (!el) return;
     el.textContent = this.label();
     el.className = 'ai-' + this.state;
+    if (this.state === 'online' && this.pref() === 'classic') el.textContent = 'AI AVAILABLE · classic dialogue selected';
     const box = document.getElementById('aiCodeBox');
-    if (box) box.style.display = this.state === 'locked' ? 'flex' : 'none';
+    if (box) box.style.display = this.state === 'locked' && this.pref() === 'ai' ? 'flex' : 'none';
+    const btn = document.getElementById('dlgMode');
+    if (btn) {
+      const canAI = this.state === 'online' || this.state === 'locked';
+      btn.textContent = 'DIALOGUE: ' + (this.useAI() ? 'AI' : 'CLASSIC');
+      btn.disabled = !canAI;
+      btn.title = canAI ? 'Switch between AI and classic dialogue' : 'AI dialogue is not set up on this server';
+    }
   },
   async ask(payload) {
     const ctl = new AbortController();
@@ -133,11 +145,15 @@ class Dialogue {
     this.el.log.innerHTML = '';
     this.el.card.innerHTML = '';
     this.el.input.value = '';
-    this.el.mode.textContent = AI.state === 'online' ? 'AI' : 'SCRIPTED';
-    this.el.mode.className = AI.state === 'online' ? 'on' : '';
+    this.classic = !AI.useAI();
+    this.asked = new Set(); this.tradesShown = new Set();
+    this.el.root.classList.toggle('classic', this.classic);
+    this.el.mode.textContent = this.classic ? 'CLASSIC' : 'AI';
+    this.el.mode.className = this.classic ? '' : 'on';
     this.renderHead();
     this.renderChips();
     const n = World.npc(id);
+    this.metBefore = n.met;
     this.turn(null, { opening: true, met: n.met });
     n.met = true;
   }
@@ -182,10 +198,15 @@ class Dialogue {
         const ready = J.need ? Object.entries(J.need).every(([k, q]) => (raid.bag[k] || 0) >= q) : s.jobs[jid].killsDone;
         if (ready) chips.push([`Deliver: ${J.title}`, () => this.deliver(jid), 'deliver']);
       }
-      const q = ['Got any work?', 'Want to trade?', 'What do you know about this town?'];
-      if (this.id === 'vex') q.unshift('I just want to pass through.');
-      if (this.id === 'vex' && s.lostGear && s.lostGear.takenBy === 'vex') q.unshift('You have my pack.');
-      if (this.id === 'marlow' && World.trust('marlow') >= 25 && !s.cacheRevealed) q.push('Got anything stashed away?');
+      if (this.classic) {
+        for (const o of Classic.options(this.classicCtx(permittedActions(this.g, this.id)))) chips.push([o.label, () => this.choose(o), 'choice']);
+      }
+      const q = this.classic ? [] : ['Got any work?', 'Want to trade?', 'What do you know about this town?'];
+      if (!this.classic) {
+        if (this.id === 'vex') q.unshift('I just want to pass through.');
+        if (this.id === 'vex' && s.lostGear && s.lostGear.takenBy === 'vex') q.unshift('You have my pack.');
+        if (this.id === 'marlow' && World.trust('marlow') >= 25 && !s.cacheRevealed) q.push('Got anything stashed away?');
+      }
       for (const x of q) chips.push([x, () => this.say(x), '']);
     }
     this.el.chips.innerHTML = '';
@@ -195,6 +216,41 @@ class Dialogue {
       this.el.chips.appendChild(b);
     }
     this.el.give.classList.toggle('active', !!this.giveMode);
+  }
+
+  classicCtx(actions) {
+    const g = this.g, n = World.npc(this.id);
+    return {
+      id: this.id, n, trust: n.trust, met: this.metBefore, s: World.s, raid: g.raid, P: g.player, actions,
+      has: p => actions.find(a => a.id === p || a.id.startsWith(p + ':')),
+      asked: this.asked, tradesShown: this.tradesShown,
+    };
+  }
+
+  // classic mode: the player picked a preset reply
+  choose(o) {
+    if (this.busy || this.ended) return;
+    this.asked.add(o.key);
+    const text = o.label.replace(/^"|"$/g, '');
+    this.line('you', text);
+    this.history.push({ who: 'player', text });
+    const actions = permittedActions(this.g, this.id);
+    const res = o.fn();
+    this.classicReply(res, actions);
+  }
+
+  classicReply(res, actions) {
+    const c = this.classicCtx(actions);
+    const a = res.action ? c.has(res.action) : null;
+    const out = { say: res.say, action: a ? a.id : 'none', trust_shift: res.trust_shift || 0, remember: '' };
+    this.busy = true;
+    const typing = this.line('npc', '…', 'typing');
+    const id = this.id;
+    setTimeout(() => {
+      if (!this.sv || this.id !== id) return;
+      typing.remove(); this.busy = false;
+      this.apply(out, permittedActions(this.g, id));
+    }, 350);
   }
 
   submit() {
@@ -221,10 +277,17 @@ class Dialogue {
     const id = this.id, g = this.g;
     const actions = permittedActions(g, id);
     const n = World.npc(id);
+    if (this.classic) {
+      // no AI: greet, or react to what the player just did
+      const c = this.classicCtx(actions);
+      const last = this.history.length ? this.history[this.history.length - 1].text : '';
+      this.classicReply(ctx.opening ? Classic.greet(c) : Classic.react(c, text || last), actions);
+      return;
+    }
     this.busy = true;
     const typing = this.line('npc', '…', 'typing');
     let res = null;
-    if (AI.state === 'online') {
+    if (AI.useAI()) {
       try {
         res = await AI.ask({
           npc: id,

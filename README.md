@@ -93,14 +93,28 @@ The game owns every rule: items, prices, jobs, combat and what's possible right 
 2. The browser checks the reply again before anything happens.
 3. Changes to trust are capped per line and per conversation.
 
-Without a server (opened as a file, or no API key set), the same actions are chosen by a simple scripted brain, so the game is always playable.
+**Classic dialogue (no AI)**
+
+Classic mode never calls the AI. Instead of typing, you pick from preset replies, and every line is written in advance. Both the replies on offer and the answers branch on the game state:
+
+- **First meeting or not:** survivors introduce themselves the first time, then greet you according to how much they trust you (five tiers).
+- **Grudges:** if they saw you wrong them, they confront you, and you can apologise. If they only heard gossip, they ask for your side, and you can deny it (believed only if they already trust you) or own up to it. Either way, your answer becomes a new memory.
+- **Situation:** Vex's checkpoint (ask to pass, pay or refuse the toll, or threaten him, which only works if he respects you or you've been killing raiders), your lost pack, jobs, trades you can afford, Ines patching you up when you're hurt, and Marlow's cache once he trusts you.
+
+Classic mode uses the same list of allowed actions as AI mode, so the rules are identical.
+
+**Which mode you get**
+
+- If the server has no `ANTHROPIC_API_KEY` (for example, a Vercel deploy without the variable, or opening the game as a file), the game uses Classic dialogue and never sends a request to the AI.
+- If a key is set, AI dialogue is the default. The **DIALOGUE** button in the safehouse switches between AI and Classic, and your choice is remembered on that device.
+- In AI mode, if the server stops responding, typed lines are answered by a small scripted fallback.
 
 ## AI dialogue setup (Vercel)
 
 `api/npc.js` is a Vercel serverless function that calls Claude with the [Anthropic TypeScript SDK](https://github.com/anthropics/anthropic-sdk-typescript). Character personalities live in `api/_personas.js` on the server, so players can't edit them from the browser.
 
 1. Import the repo into Vercel: **Framework Preset: Other**, no build command, root directory `./`.
-2. In **Settings → Environment Variables**, add `ANTHROPIC_API_KEY`.
+2. In **Settings → Environment Variables**, add `ANTHROPIC_API_KEY`. Without it, the game runs in Classic dialogue mode.
 3. Optional variables:
    - `GAME_ACCESS_CODE`: players must enter this code in the safehouse before AI dialogue works. Set it so strangers who find your URL can't spend your API credits.
    - `NPC_MODEL`: defaults to `claude-opus-5-5`.
@@ -146,7 +160,8 @@ js/enemies.js     soldier model and AI (raiders patrol in Extraction)
 js/world.js       Extraction rules and saved world: items, jobs, trades, memories, gossip, allowed AI actions
 js/survivors.js   talkable survivors, loot crates, extraction zones
 js/raid.js        one raid (spawning, looting, theft, checkpoint, extract/death) and the safehouse screen
-js/dialogue.js    conversation UI, AI client, offline scripted brain
+js/dialogue.js    conversation UI, AI client, scripted fallback for typed lines
+js/classic.js     Classic (no-AI) dialogue: preset choices and branching lines
 api/npc.js        Vercel function: asks Claude for a line + one allowed action
 api/_personas.js  survivor personalities (server-only)
 js/touch.js       touch controls (stick, look, buttons) for phones and tablets

@@ -331,3 +331,9 @@ html.touch #subtitle { bottom: auto; top: calc(var(--st) + 64px); font-size: 14p
 }
 .hubFoot { position: sticky; bottom: -16px; background: rgba(14,15,12,0.96); padding: 10px 0; margin-bottom: -10px; z-index: 2; }
 @media (max-height: 520px) { .hubFoot { bottom: -16px; padding: 8px 0; } .hubFoot button:not(.small) { font-size: 18px; padding: 8px 26px; } }
+
+/* classic (no-AI) dialogue: choices only */
+#talk.classic #talkInput, #talk.classic #talkSend { display: none; }
+#talk.classic .talkInputRow { justify-content: flex-start; }
+.chip.choice { text-align: left; }
+#dlgMode:disabled { opacity: 0.45; cursor: default; }

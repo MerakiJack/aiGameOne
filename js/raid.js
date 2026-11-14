@@ -22,7 +22,7 @@ class Raid {
     this.g = game;
     this.active = false;
     this.crates = []; this.zones = [];
-    this.bag = {}; this.hostile = {}; this.stole = {}; this.stoleSeen = {}; this.intelGiven = {};
+    this.bag = {}; this.hostile = {}; this.stole = {}; this.stoleSeen = {}; this.intelGiven = {}; this.healed = {};
     this.parley = false; this.jobKills = 0;
   }
 
@@ -46,7 +46,7 @@ class Raid {
     s.raids++;
     World.save();
     Object.assign(this, {
-      hostile: {}, parley: false, stole: {}, stoleSeen: {}, intelGiven: {}, jobKills: 0, kills: 0, killed: [],
+      hostile: {}, parley: false, stole: {}, stoleSeen: {}, intelGiven: {}, healed: {}, jobKills: 0, kills: 0, killed: [],
       extractT: 0, warnT: 0, warned: false, reinforceT: 50, healT: 0, startStash: bagValue(s.stash), time: 0,
     });
     this.diff = Math.min(1 + s.day * 0.7, 8);
