@@ -28,6 +28,7 @@ class TouchControls {
     this.stickKnob = document.getElementById('stickKnob');
     this.R = 56;              // stick radius in CSS px
     this.lookScale = 1.35;    // touch px -> "mouse" px
+    this.tapMs = 350;         // a touch shorter than this, without dragging, counts as a tap (reload)
     this.stick = null;        // { id, x0, y0 }
     this.looks = new Map();   // pointerId -> { x, y }
     this.firing = 0;          // number of fingers on fire buttons
@@ -58,7 +59,7 @@ class TouchControls {
       this.stickBase.classList.add('on');
       inp.moveX = inp.moveY = 0;
     } else {
-      this.looks.set(e.pointerId, { x: e.clientX, y: e.clientY, fire: false });
+      this.looks.set(e.pointerId, { x: e.clientX, y: e.clientY, fire: false, t: performance.now(), moved: 0 });
     }
   }
 
@@ -90,6 +91,7 @@ class TouchControls {
     if (l) {
       inp.mdx += (e.clientX - l.x) * this.lookScale;
       inp.mdy += (e.clientY - l.y) * this.lookScale;
+      l.moved += Math.abs(e.clientX - l.x) + Math.abs(e.clientY - l.y);
       l.x = e.clientX; l.y = e.clientY;
     }
   }
@@ -103,6 +105,8 @@ class TouchControls {
     const l = this.looks.get(e.pointerId);
     if (l) {
       if (l.fire) { this.firing = Math.max(0, this.firing - 1); if (l.btn) l.btn.classList.remove('down'); }
+      // a quick tap (no drag) on the look side of the screen reloads
+      else if (e.type === 'pointerup' && l.moved < 12 && performance.now() - l.t < this.tapMs) inp.pressed.add('KeyR');
       this.looks.delete(e.pointerId);
     }
   }
@@ -122,11 +126,8 @@ class TouchControls {
         break;
       case 'ads': this.setAds(!this.ads); break;
       case 'jump': tap('Space'); break;
-      case 'crouch': tap('KeyC'); break;
-      case 'reload': tap('KeyR'); break;
       case 'swap': tap('KeyQ'); break;
       case 'nade': tap('KeyG'); break;
-      case 'melee': tap('KeyV'); break;
       case 'strike': tap('KeyF'); break;
       case 'use': tap('KeyE'); break;
       case 'heal': tap('KeyH'); break;

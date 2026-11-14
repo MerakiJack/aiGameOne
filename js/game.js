@@ -407,7 +407,7 @@ class HUD {
     let lowTxt = '';
     if (A.reloading) lowTxt = 'RELOADING';
     else if (w.mag === 0 && w.reserve === 0) lowTxt = 'NO AMMO';
-    else if (w.mag <= Math.ceil(w.def.mag * 0.25)) lowTxt = w.reserve > 0 ? (IS_TOUCH ? 'TAP RELOAD' : 'PRESS R TO RELOAD') : 'LOW AMMO';
+    else if (w.mag <= Math.ceil(w.def.mag * 0.25)) lowTxt = w.reserve > 0 ? (IS_TOUCH ? 'TAP SCREEN TO RELOAD' : 'PRESS R TO RELOAD') : 'LOW AMMO';
     if (lowTxt !== this.lastLow) { el.lowAmmo.textContent = lowTxt; el.lowAmmo.className = lowTxt ? 'show' + (lowTxt === 'RELOADING' ? ' rl' : '') : ''; this.lastLow = lowTxt; }
     // score / wave (or raid status)
     const raid = g.mode === 'raid' ? g.raid : null;

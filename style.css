@@ -167,16 +167,15 @@ html.touch #touch { display: block; position: absolute; inset: 0; pointer-events
 .tbtn.ctx { display: none; border-color: var(--accent); color: var(--accent); animation: blink .7s infinite alternate; }
 .tbtn.ctx.show { display: flex; }
 
-#tFire { width: 92px; height: 92px; right: calc(var(--sr) + 96px); bottom: calc(var(--sb) + 52px); font-size: 15px; border-color: rgba(255,120,100,0.6); background: rgba(120,20,10,0.3); }
-#tFire2 { width: 64px; height: 64px; left: calc(var(--sl) + 24px); top: 42%; font-size: 12px; border-color: rgba(255,120,100,0.55); background: rgba(120,20,10,0.25); }
-#tAds { width: 64px; height: 64px; right: calc(var(--sr) + 204px); bottom: calc(var(--sb) + 30px); }
-#tJump { width: 62px; height: 62px; right: calc(var(--sr) + 18px); bottom: calc(var(--sb) + 30px); }
-#tCrouch { right: calc(var(--sr) + 20px); bottom: calc(var(--sb) + 108px); }
-#tReload { right: calc(var(--sr) + 114px); bottom: calc(var(--sb) + 158px); }
-#tSwap { right: calc(var(--sr) + 196px); bottom: calc(var(--sb) + 118px); }
-#tNade { right: calc(var(--sr) + 32px); bottom: calc(var(--sb) + 180px); }
-#tMelee { width: 50px; height: 50px; right: calc(var(--sr) + 200px); bottom: calc(var(--sb) + 196px); font-size: 10px; }
-#tStrike { width: 64px; height: 64px; left: calc(var(--sl) + 24px); top: calc(42% + 78px); }
+#tFire { width: 96px; height: 96px; right: calc(var(--sr) + 40px); bottom: calc(var(--sb) + 56px); font-size: 15px; border-color: rgba(255,120,100,0.6); background: rgba(120,20,10,0.3); }
+#tAds { width: 62px; height: 62px; right: calc(var(--sr) + 156px); bottom: calc(var(--sb) + 30px); }
+#tJump { width: 54px; height: 54px; right: calc(var(--sr) + 28px); bottom: calc(var(--sb) + 172px); }
+#tNade { width: 52px; height: 52px; right: calc(var(--sr) + 116px); bottom: calc(var(--sb) + 156px); }
+/* invisible tap target over the weapon/ammo readout: tap to switch weapon */
+#tSwap { width: 190px; height: 64px; border-radius: 10px; left: 50%; margin-left: -95px; bottom: calc(var(--sb) + 2px); background: transparent; border: 0; justify-content: flex-end; padding-right: 8px; }
+#tSwap span { font-size: 18px; color: rgba(255,255,255,0.55); }
+#tSwap.flash { background: rgba(217,180,64,0.18); }
+#tStrike { width: 64px; height: 64px; left: calc(var(--sl) + 24px); top: calc(var(--st) + 150px); }
 #tUse { width: 64px; height: 64px; left: 50%; margin-left: -32px; top: 58%; }
 #tPause { width: 44px; height: 44px; right: calc(var(--sr) + 14px); top: calc(var(--st) + 12px); font-size: 14px; letter-spacing: 0; }
 
@@ -316,7 +315,7 @@ html.touch #subtitle { bottom: auto; top: calc(var(--st) + 64px); font-size: 14p
 .talkInputRow { display: flex; gap: 8px; }
 #talkInput { flex: 1; min-width: 0; }
 
-#tHeal { width: 58px; height: 58px; left: calc(var(--sl) + 24px); top: calc(42% - 76px); border-color: #6fc05a; color: #a6e87a; }
+#tHeal { width: 58px; height: 58px; right: calc(var(--sr) + 196px); bottom: calc(var(--sb) + 130px); border-color: #6fc05a; color: #a6e87a; }
 
 @media (max-width: 760px) {
   .hubGrid { grid-template-columns: 1fr; }

@@ -34,10 +34,11 @@ Touch controls:
 | --- | --- |
 | Left side of the screen | Floating stick: drag to move; push it up past the ring to sprint |
 | Right side of the screen | Drag to look |
-| **FIRE** (two buttons) | Hold to fire; drag while holding to aim |
+| **FIRE** | Hold to fire; drag while holding to aim |
 | **AIM** | Toggle aim down sights |
-| **JUMP** / **CROUCH** | Jump / crouch (slide while sprinting) |
-| **RELOAD**, **SWAP**, **NADE**, **KNIFE** | Reload, next weapon, grenade, melee |
+| Quick tap on the right side | Reload |
+| Tap the ammo counter | Switch weapon |
+| **JUMP** / **NADE** | Jump / throw a grenade |
 | **USE** | Talk to a survivor, search a crate, or resupply |
 | **HEAL** / **STRIKE** | Appear when you have a medkit and are hurt, or an airstrike is ready |
 | **II** | Pause |
