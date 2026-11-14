@@ -337,3 +337,12 @@ html.touch #subtitle { bottom: auto; top: calc(var(--st) + 64px); font-size: 14p
 #talk.classic .talkInputRow { justify-content: flex-start; }
 .chip.choice { text-align: left; }
 #dlgMode:disabled { opacity: 0.45; cursor: default; }
+
+/* debug stats (menu: SHOW STATS) */
+#stats { display: none; position: fixed; z-index: 50; top: calc(var(--st, 0px) + 2px); left: 50%; transform: translateX(-50%);
+  gap: 10px; padding: 2px 10px; background: rgba(0,0,0,0.6); font: 600 11px/16px ui-monospace, Menlo, Consolas, monospace;
+  color: #e8e4d8; white-space: nowrap; pointer-events: none; border-radius: 0 0 4px 4px; }
+#stats b { color: rgba(232,228,216,0.55); font-weight: 600; }
+#stats .good { color: #8fe07a; } #stats .warn { color: #ffcf4a; } #stats .bad { color: #ff6a50; }
+html.showStats #topbar { margin-top: 16px; }
+@media (max-width: 760px) { #stats { gap: 7px; font-size: 10px; padding: 1px 6px; } }

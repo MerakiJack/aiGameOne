@@ -147,6 +147,19 @@ Each line of dialogue is one API request. Requests use server-side refusal fallb
   - Ammo and grenade counters, plus low-ammo and reload prompts.
 - **Pickups:** dead enemies may drop ammo. The crate at spawn refills all ammo and grenades, then needs 45 seconds to recharge.
 
+## Debug stats
+
+Tick **SHOW STATS** in the main menu to show a readout across the top of the screen:
+
+- **FPS:** frames per second, coloured green at 50+, yellow at 30–49, red below 30
+- **MS:** average and worst frame time (ms) over the last half second
+- **RES:** the canvas size in real pixels, after automatic resolution scaling
+- **SCALE:** the current automatic resolution scale
+- **DPR:** the pixel ratio in use
+- **CALLS / TRIS:** draw calls and triangles per frame, including shadows and the first-person weapon
+
+The setting is saved on the device.
+
 ## Aim assist
 
 A light aim assist helps you stay on target. It's on by default on phones and tablets and off for mouse; switch it under **AIM ASSIST** in the main menu.

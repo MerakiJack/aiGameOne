@@ -686,6 +686,14 @@ class GameApp {
     this.renderer.domElement.addEventListener('click', () => { if (this.state === 'playing' && !document.pointerLockElement) this.requestLock(); });
     if (IS_TOUCH) $('sensLabel').firstChild.textContent = 'LOOK SENSITIVITY ';
     sens.addEventListener('input', upd); vol.addEventListener('input', upd); upd();
+    const st = $('showStats');
+    st.checked = Stats.enabled(this);
+    Stats.apply(this);
+    st.addEventListener('change', () => {
+      this.settings.showStats = st.checked;
+      Stats.apply(this);
+      try { localStorage.setItem('iv_settings', JSON.stringify(this.settings)); } catch (e) { /* ignore */ }
+    });
     const aa = $('aimAssist');
     aa.checked = AimAssist.enabled(this);
     aa.addEventListener('change', () => {
@@ -1148,8 +1156,10 @@ class GameApp {
 
   loop(t) {
     requestAnimationFrame(tt => this.loop(tt));
-    const dt = Math.min(0.05, (t - this.last) / 1000);
+    const raw = (t - this.last) / 1000;
+    const dt = Math.min(0.05, raw);
     this.last = t;
+    Stats.frame(this, raw);
     if (this.state === 'playing') this.update(dt);
     else if (this.state === 'dead') { this.update(dt); }
     else if (this.state === 'menu' || this.state === 'hub') this.menuCamera(dt);
@@ -1163,9 +1173,11 @@ class GameApp {
     const r = this.renderer;
     r.clear();
     r.render(this.scene, this.camera);
+    Stats.countRender(r, true);
     if (this.state === 'playing' || this.state === 'paused' || this.state === 'talking') {
       r.clearDepth();
       r.render(this.arsenal.scene, this.arsenal.cam);
+      Stats.countRender(r, false);
     }
     this.input.endFrame();
   }
