@@ -74,17 +74,44 @@ function mergeSceneRange(scene, start) {
   }
 }
 
-function buildProps(scene, colliders, addCollider, M) {
+// Materials for props are made once and shared by every map.
+let PropMats = null;
+function propMats(M) {
+  if (PropMats) return PropMats;
+  const trunkTex = canvasTexture(64, (g, s) => {
+    g.fillStyle = '#7a6448'; g.fillRect(0, 0, s, s);
+    for (let y = 0; y < s; y += 8) { g.fillStyle = 'rgba(40,28,16,0.45)'; g.fillRect(0, y, s, 2); g.fillStyle = 'rgba(160,140,110,0.25)'; g.fillRect(0, y + 2, s, 2); }
+  });
+  const P = {
+    trunk: new THREE.MeshStandardMaterial({ map: trunkTex, roughness: 0.95 }),
+    // fronds are real geometry (no alpha cutout: discarding pixels is slow on phone GPUs)
+    frond: new THREE.MeshStandardMaterial({ color: 0x5d7a34, side: THREE.DoubleSide, roughness: 0.8, vertexColors: true }),
+    nut: new THREE.MeshStandardMaterial({ color: 0x4a3420, roughness: 0.8 }),
+    pole: new THREE.MeshStandardMaterial({ color: 0x6b5a46, roughness: 0.9, map: M.wood.map }),
+    wire: new THREE.MeshStandardMaterial({ color: 0x1e1e1e, roughness: 0.6 }),
+    barrels: [0x2f4f6f, 0x7a4a2a, 0x4d5a32, 0x8a2f22].map(c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.55, metalness: 0.35 })),
+    drift: new THREE.MeshStandardMaterial({ map: M.sand.map, color: 0xe8e2d4, roughness: 0.95 }),
+    burn: new THREE.MeshStandardMaterial({ color: 0x3a2618, roughness: 0.9, metalness: 0.2, side: THREE.DoubleSide }),
+    ember: new THREE.MeshBasicMaterial({ color: 0xff8a2a }),
+    rubbleA: M.plasterB.clone(), rubbleB: M.concrete.clone(),
+  };
+  P.trunk.userData.sway = 'trunk'; P.frond.userData.sway = 'frond';
+  P.drift.userData.antiTile = true;
+  P.rubbleA.color.set(0xd8c7a6); P.rubbleA.userData = {}; P.rubbleB.userData = {};
+  for (const v of Object.values(P)) for (const m of Array.isArray(v) ? v : [v]) { m.userData.keep = true; if (m.map) m.map.userData.keep = true; }
+  return (PropMats = P);
+}
+
+// Palms, power line, barrels, tires, sand drifts, burning barrels and rubble for one map plan.
+// Returns the fire positions (flames and smoke are emitted by Graphics).
+function buildProps(scene, colliders, addCollider, M, plan) {
+  const PM = propMats(M);
   const mat4 = (x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) =>
     new THREE.Matrix4().compose(new V3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')), new V3(sx, sy, sz));
 
   // keep props off roads, out of doorways and away from gameplay spots
-  const keepAway = [[0, 42], [4, 44], [-14, 38]];
-  if (typeof NPCS !== 'undefined') for (const d of Object.values(NPCS)) { keepAway.push(d.pos, d.crate); for (const gp of d.guards || []) keepAway.push(gp); }
-  if (typeof CRATE_SPOTS !== 'undefined') keepAway.push(...CRATE_SPOTS);
-  if (typeof EXTRACT_SPOTS !== 'undefined') keepAway.push(...EXTRACT_SPOTS);
-  if (typeof CACHE_SPOT !== 'undefined') keepAway.push(CACHE_SPOT);
-  const onRoad = (x, z) => (Math.abs(x) < 4.6 && Math.abs(z) < 50) || (Math.abs(z + 6) < 4.2 && Math.abs(x) < 50);
+  const keepAway = plan.keepAway;
+  const onRoad = (x, z) => plan.roads.some(rd => x > rd.x0 - 1.1 && x < rd.x1 + 1.1 && z > rd.z0 - 1.1 && z < rd.z1 + 1.1);
   function clear(x, z, r) {
     const inside = Math.abs(x) < 50 && Math.abs(z) < 50;
     if (inside && onRoad(x, z)) return false;
@@ -98,16 +125,6 @@ function buildProps(scene, colliders, addCollider, M) {
   }
 
   // ---------------------------------------------------------------- palms
-  const trunkTex = canvasTexture(64, (g, s) => {
-    g.fillStyle = '#7a6448'; g.fillRect(0, 0, s, s);
-    for (let y = 0; y < s; y += 8) { g.fillStyle = 'rgba(40,28,16,0.45)'; g.fillRect(0, y, s, 2); g.fillStyle = 'rgba(160,140,110,0.25)'; g.fillRect(0, y + 2, s, 2); }
-  });
-  const trunkMat = new THREE.MeshStandardMaterial({ map: trunkTex, roughness: 0.95 });
-  trunkMat.userData.sway = 'trunk';
-  // fronds are real geometry (no alpha cutout: discarding pixels is slow on phone GPUs)
-  const frondMat = new THREE.MeshStandardMaterial({ color: 0x5d7a34, side: THREE.DoubleSide, roughness: 0.8, vertexColors: true });
-  frondMat.userData.sway = 'frond';
-  const nutMat = new THREE.MeshStandardMaterial({ color: 0x4a3420, roughness: 0.8 });
 
   // One frond: a drooping rib with a row of leaflet triangles down each side.
   function frondGeo(L) {
@@ -132,9 +149,7 @@ function buildProps(scene, colliders, addCollider, M) {
     return g;
   }
   const trunks = [], fronds = [], nuts = [];
-  const palmSpots = [[-12, 30], [12, 24], [-36, 30], [38, 14], [-40, -36], [18, -44], [-24, 4], [26, -18], [42, -30], [-46, 14],
-    [-62, 22], [60, -32], [12, 64], [-32, -64], [66, 40], [-70, -10], [36, 70], [-58, 58]];
-  for (const [px, pz] of palmSpots) {
+  for (const [px, pz] of plan.palms) {
     if (!clear(px, pz, 1.2)) continue;
     const H = rand(6, 8.5), lean = rand(0.6, 2.2), la = rand(0, TAU);
     const gy = terrainHeight(px, pz) - 0.1;
@@ -160,13 +175,8 @@ function buildProps(scene, colliders, addCollider, M) {
   }
 
   // ---------------------------------------------------------------- power poles and wires
-  const poleMat = new THREE.MeshStandardMaterial({ color: 0x6b5a46, roughness: 0.9, map: M.wood.map });
-  const wireMat = new THREE.MeshStandardMaterial({ color: 0x1e1e1e, roughness: 0.6 });
   const poleParts = [], wireParts = [];
-  const lines = [
-    [[-70, -10.8], [-46, -10.8], [-23, -10.8], [-1.2, -10.8], [21, -10.8], [46, -10.8], [72, -10.8], [96, -10.8]],
-    [[-9, 47], [-9, 70], [-9, 94]],
-  ];
+  const lines = [plan.powerLine];
   const ARM = 7.6;
   for (const line of lines) {
     const placed = [];
@@ -176,14 +186,14 @@ function buildProps(scene, colliders, addCollider, M) {
       const gy = terrainHeight(x, z);
       placed[placed.length - 1].push(gy);
       poleParts.push({ geo: new THREE.CylinderGeometry(0.1, 0.14, 8.4, 8), m: mat4(x, gy + 4.2, z) });
-      const alongX = line[0][1] === line[1][1];
+      const alongX = plan.lineAlongX;
       poleParts.push({ geo: new THREE.BoxGeometry(alongX ? 0.12 : 1.8, 0.12, alongX ? 1.8 : 0.12), m: mat4(x, gy + ARM, z) });
       for (const s of [-0.75, 0.75]) poleParts.push({ geo: new THREE.CylinderGeometry(0.04, 0.05, 0.16, 6), m: mat4(x + (alongX ? 0 : s), gy + ARM + 0.12, z + (alongX ? s : 0)) });
       if (Math.abs(x) < 50 && Math.abs(z) < 50) addCollider(x - 0.18, 0, z - 0.18, x + 0.18, 8.4, z + 0.18);
     }
     for (let i = 0; i + 1 < placed.length; i++) {
       const [ax, az, ay] = placed[i], [bx, bz, by] = placed[i + 1];
-      const alongX = az === bz;
+      const alongX = plan.lineAlongX;
       for (const s of [-0.75, 0.75]) {
         const pts = [];
         const span = Math.hypot(bx - ax, bz - az), sag = 0.035 * span;
@@ -197,10 +207,9 @@ function buildProps(scene, colliders, addCollider, M) {
   }
 
   // ---------------------------------------------------------------- barrels and tires
-  const barrelMats = [0x2f4f6f, 0x7a4a2a, 0x4d5a32, 0x8a2f22].map(c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.55, metalness: 0.35, map: M.metal.map || null }));
+  const barrelMats = PM.barrels;
   const barrelParts = barrelMats.map(() => []);
-  const barrelGroups = [[-18, 10], [16, -14], [-34, -12], [34, 34], [-44, -34], [8, 16], [-28, -20], [40, 4]];
-  for (const [gx, gz] of barrelGroups) {
+  for (const [gx, gz] of plan.barrelGroups) {
     const n = randi(2, 4);
     for (let i = 0; i < n; i++) {
       const x = gx + rand(-0.8, 0.8), z = gz + rand(-0.8, 0.8);
@@ -221,7 +230,7 @@ function buildProps(scene, colliders, addCollider, M) {
     }
   }
   const tireParts = [];
-  for (const [x, z] of [[-26, -38], [26, 40], [40, -8], [-40, 24], [10, -30]]) {
+  for (const [x, z] of plan.tires) {
     if (!clear(x, z, 0.6)) continue;
     const n = randi(2, 4);
     for (let i = 0; i < n; i++) {
@@ -245,8 +254,7 @@ function buildProps(scene, colliders, addCollider, M) {
     return g;
   };
   // same texture, scale and anti-tiling as the ground, so only the shape of the drift shows
-  const driftMat = new THREE.MeshStandardMaterial({ map: M.sand.map, color: 0xe8e2d4, roughness: 0.95 });
-  driftMat.userData.antiTile = true;
+  const driftMat = PM.drift;
   const drifts = [];
   const driftOk = (x, z) => !(Math.abs(x) < 50 && Math.abs(z) < 50 && (onRoad(x, z) || keepAway.some(([px, pz]) => Math.hypot(px - x, pz - z) < 3.4)));
   const driftAlong = (x, z, alongX, len) => {
@@ -271,24 +279,20 @@ function buildProps(scene, colliders, addCollider, M) {
   }
 
   // ---------------------------------------------------------------- burning barrels (flames/smoke in Graphics)
-  scene.userData.fires = [];
-  const burnMat = new THREE.MeshStandardMaterial({ color: 0x3a2618, roughness: 0.9, metalness: 0.2 });
-  const emberMat = new THREE.MeshBasicMaterial({ color: 0xff8a2a });
-  for (const [x, z] of [[-8.8, -33.6], [10.5, -12], [-36.5, 1.5], [38.5, 38]]) {
-    if (!clear(x, z, 0.45)) continue;
-    const b = new THREE.Mesh(new THREE.CylinderGeometry(0.29, 0.27, 0.88, 12, 1, true), burnMat);
-    b.material.side = THREE.DoubleSide; b.position.set(x, 0.44, z); b.castShadow = true; b.receiveShadow = true; scene.add(b);
-    const coals = new THREE.Mesh(new THREE.CircleGeometry(0.27, 12), emberMat); coals.rotation.x = -Math.PI / 2; coals.position.set(x, 0.78, z); scene.add(coals);
+  const fires = [];
+  for (const [x, z] of plan.fires) {
+    const b = new THREE.Mesh(new THREE.CylinderGeometry(0.29, 0.27, 0.88, 12, 1, true), PM.burn);
+    b.position.set(x, 0.44, z); b.castShadow = true; b.receiveShadow = true; scene.add(b);
+    const coals = new THREE.Mesh(new THREE.CircleGeometry(0.27, 12), PM.ember); coals.rotation.x = -Math.PI / 2; coals.position.set(x, 0.78, z); scene.add(coals);
     addCollider(x - 0.29, 0, z - 0.29, x + 0.29, 0.88, z + 0.29);
-    scene.userData.fires.push(new V3(x, 0.8, z));
+    fires.push(new V3(x, 0.8, z));
   }
 
   // ---------------------------------------------------------------- rubble piles
-  const rubbleA = M.plasterB.clone(); rubbleA.color.set(0xd8c7a6); rubbleA.userData = {};
-  const rubbleB = M.concrete.clone(); rubbleB.userData = {};
+  const rubbleA = PM.rubbleA, rubbleB = PM.rubbleB;
   const rubA = [], rubB = [];
-  for (const [x, z] of [[-21, -14.6], [22.4, 15], [-8.6, 26], [36, -43.6], [-45, -39], [45, 17], [-30, 9], [8, -33]]) {
-    if (!clear(x, z, 0.2)) continue;
+  for (const [x, z] of plan.rubble) {
+    if (Math.abs(x) > 48 || Math.abs(z) > 48) continue;
     const n = randi(10, 16);
     for (let i = 0; i < n; i++) {
       const a = rand(0, TAU), r = rand(0, 1.2) * (1 - i / n * 0.5);
@@ -306,11 +310,11 @@ function buildProps(scene, colliders, addCollider, M) {
     mesh.userData.prop = true;
     scene.add(mesh);
   };
-  addMerged(trunks, trunkMat);
-  addMerged(fronds, frondMat);
-  addMerged(nuts, nutMat);
-  addMerged(poleParts, poleMat);
-  addMerged(wireParts, wireMat, false);
+  addMerged(trunks, PM.trunk);
+  addMerged(fronds, PM.frond);
+  addMerged(nuts, PM.nut);
+  addMerged(poleParts, PM.pole);
+  addMerged(wireParts, PM.wire, false);
   barrelParts.forEach((p, i) => addMerged(p, barrelMats[i]));
   addMerged(tireParts, M.tire);
   addMerged(rubA, rubbleA);
@@ -320,4 +324,5 @@ function buildProps(scene, colliders, addCollider, M) {
     const dm = new THREE.Mesh(dg, driftMat); dm.receiveShadow = true; dm.userData.prop = true; scene.add(dm);
   }
   addMerged(rubB, rubbleB);
+  return fires;
 }

@@ -107,7 +107,7 @@ const LocalBrain = {
       if (has('demand_toll')) return out('Passage costs. Pay up.', 'demand_toll');
       if (has('let_pass')) return out('Fine. Just this once.', 'let_pass');
     }
-    if (/(cache|secret|hidden|stash)/.test(t) && has('reveal_cache')) return out('You\'ve earned it. West wall, behind the blue container. Don\'t tell the Dogs.', 'reveal_cache', 1);
+    if (/(cache|secret|hidden|stash)/.test(t) && has('reveal_cache')) return out('You\'ve earned it. I\'ll mark it on your map. Don\'t tell the Dogs.', 'reveal_cache', 1);
     if (/\b(job|work|help|task|need|anything)\b/.test(t)) { const j = has('offer_job'); return j ? out('There is something.', j.id) : out(L.noJob); }
     if (/\b(trade|buy|sell|swap|price|medkit|med)\b/.test(t)) { const tr = has('offer_trade'); return tr ? out('Here\'s what I can do.', tr.id) : out('You\'ve got nothing I want right now. Come back with something worth trading.'); }
     if (/\b(loot|supplies|where|crate|intel|tip)\b/.test(t) && has('share_intel')) return out('There\'s a crate nobody\'s touched yet. I\'ll mark it for you.', 'share_intel');

@@ -1,20 +1,27 @@
 'use strict';
 // Extraction mode: one raid into town, and the safehouse screen between raids.
 
-const CRATE_SPOTS = [
-  [-27, -31], [-33, -24.5], [31, -26.5], [25, -34], [-40, -30], [40, -20], [-22, -10], [20, -3],
-  [-44, 20], [44, 30], [10, -26], [-10, 12], [38, -40], [-38, 40], [18, 38], [-25, 30],
-  [25, 14], [-46, -20], [46, -34], [-12, -34], [12, -15], [-5, 26], [-33, -45], [33, -46],
-];
-const EXTRACT_SPOTS = [[-38, -46.5], [46.5, -10], [-46.5, 30], [40, 46]];
 const LOOT_TABLE = [['scrap', 35], ['food', 18], ['fuel', 12], ['medkit', 9], ['radio', 9], ['antibiotics', 6], ['watch', 7]];
+// What a crate tends to hold depends on where it is (tags come from the map generator).
+const LOOT_BY_TAG = {
+  house: [['food', 24], ['scrap', 22], ['medkit', 10], ['radio', 10], ['watch', 10], ['antibiotics', 6], ['fuel', 4]],
+  warehouse: [['scrap', 40], ['radio', 16], ['fuel', 14], ['food', 10], ['watch', 6], ['medkit', 6]],
+  yard: [['scrap', 38], ['fuel', 16], ['radio', 12], ['food', 12], ['watch', 6], ['medkit', 6]],
+  car: [['fuel', 38], ['scrap', 26], ['radio', 10], ['watch', 8], ['food', 8]],
+  clinic: [['medkit', 28], ['antibiotics', 18], ['food', 18], ['scrap', 20]],
+  open: LOOT_TABLE,
+};
+const RARE = { medkit: 1, radio: 1, antibiotics: 1, watch: 1 };
+const RAID_CRATES = 13;
 const EXTRACT_TIME = 6;
 const CHECKPOINT_TIME = 15; // seconds you can stand on Rust Dogs ground without talking to Vex
 
-function rollLoot() {
-  const tot = LOOT_TABLE.reduce((a, [, w]) => a + w, 0);
+// risk 0..1: deeper into town rolls rare items more often
+function rollLoot(tag = 'open', risk = 0.5) {
+  const table = (LOOT_BY_TAG[tag] || LOOT_TABLE).map(([k, w]) => [k, w * (RARE[k] ? 0.7 + risk * 1.1 : 1)]);
+  const tot = table.reduce((a, [, w]) => a + w, 0);
   let r = Math.random() * tot;
-  for (const [k, w] of LOOT_TABLE) { if ((r -= w) <= 0) return k; }
+  for (const [k, w] of table) { if ((r -= w) <= 0) return k; }
   return 'scrap';
 }
 
@@ -53,39 +60,48 @@ class Raid {
     this.diff = Math.min(1 + s.day * 0.7, 8);
     g.accuracyMult = 1 + Math.min(s.day - 1, 8) * 0.03;
 
-    // survivors at their posts
+    // survivors at their posts in this map
+    const L = g.level, onNav = (x, z) => nav.walkableAt(x, z) ? new V3(x, 0, z) : nav.randomWalkableNear(x, z, 1.5);
     for (const [id, def] of Object.entries(NPCS)) {
-      if (!World.npc(id).alive) continue;
-      const p = nav.walkableAt(def.pos[0], def.pos[1]) ? new V3(def.pos[0], 0, def.pos[1]) : nav.randomWalkableNear(def.pos[0], def.pos[1], 1.5);
-      g.survivors.push(new Survivor(g, id, p.x, p.z, { difficulty: this.diff }));
-      for (const [gx, gz] of def.guards || []) {
-        const q = nav.walkableAt(gx, gz) ? new V3(gx, 0, gz) : nav.randomWalkableNear(gx, gz, 1.5);
-        g.survivors.push(new Survivor(g, id, q.x, q.z, { guard: true, difficulty: this.diff, yaw: 0 }));
+      const site = L.sites[id];
+      if (!World.npc(id).alive || !site) continue;
+      const p = onNav(site.pos[0], site.pos[1]);
+      g.survivors.push(new Survivor(g, id, p.x, p.z, { difficulty: this.diff, yaw: site.yaw }));
+      for (const [gx, gz] of site.guards || []) {
+        const q = onNav(gx, gz);
+        g.survivors.push(new Survivor(g, id, q.x, q.z, { guard: true, difficulty: this.diff, yaw: site.yaw }));
       }
-      const [cx, cz] = def.crate;
-      this.crates.push(new LootCrate(g, cx, cz, def.crateLoot, { owner: id, label: `${def.name.toUpperCase()}'S SUPPLIES` }));
+      this.crates.push(new LootCrate(g, site.crate[0], site.crate[1], def.crateLoot, { owner: id, label: `${def.name.toUpperCase()}'S SUPPLIES` }));
     }
 
-    // scavenging crates; make sure job items exist somewhere each raid
-    const spots = CRATE_SPOTS.filter(([x, z]) => nav.walkableAt(x, z)).sort(() => Math.random() - 0.5).slice(0, 12);
-    const must = ['fuel', 'fuel', 'radio', 'antibiotics', 'food', 'food'];
-    spots.forEach(([x, z], i) => {
-      const loot = {};
+    // scavenging crates at this map's loot spots. Deeper into town (risk) means more and rarer loot;
+    // what's inside depends on the spot (houses, yards, cars, the warehouse, near the clinic).
+    const risk = (x, z) => clamp(planDepth(L.plan, x, z) / 95, 0, 1);
+    const ines = L.sites.ines;
+    const spots = L.crateSpots.map(sp => ({ ...sp, tag: ines && Math.hypot(sp.x - ines.pos[0], sp.z - ines.pos[1]) < 14 && sp.tag !== 'warehouse' ? 'clinic' : sp.tag, w: risk(sp.x, sp.z) * 0.6 + Math.random() }))
+      .sort((a, b) => b.w - a.w).slice(0, RAID_CRATES).sort(() => Math.random() - 0.5);
+    const must = ['fuel', 'fuel', 'radio', 'antibiotics', 'food', 'food'];   // job items always exist somewhere
+    spots.forEach((sp, i) => {
+      const loot = {}, rk = risk(sp.x, sp.z);
       if (must[i]) bagAdd(loot, must[i]);
-      const extra = randi(must[i] ? 0 : 1, 2);
-      for (let k = 0; k < extra; k++) bagAdd(loot, rollLoot());
-      this.crates.push(new LootCrate(g, x, z, loot, { yaw: rand(0, TAU) }));
+      const extra = (must[i] ? 0 : 1) + (rk > 0.55 ? 1 : 0) + (Math.random() < rk * 0.5 ? 1 : 0);
+      for (let k = 0; k < extra; k++) bagAdd(loot, rollLoot(sp.tag, rk));
+      if (!bagCount(loot)) bagAdd(loot, rollLoot(sp.tag, rk));
+      this.crates.push(new LootCrate(g, sp.x, sp.z, loot, { yaw: rand(0, TAU) }));
     });
 
     this.spawnCache();
     const lg = s.lostGear;
     if (lg && !lg.takenBy && bagCount(lg.items)) {
-      const c = new LootCrate(g, lg.pos[0], lg.pos[1], lg.items, { kind: 'bag', label: 'YOUR LOST PACK', marked: true });
+      // the town has changed since you fell: the pack turns up at the nearest reachable spot
+      const k = nav.nearestFree(nav.idx(clamp(lg.pos[0], -47, 47), clamp(lg.pos[1], -47, 47)));
+      const at = k >= 0 ? nav.center(k, new V3()) : L.playerStart.clone();
+      const c = new LootCrate(g, at.x, at.z, lg.items, { kind: 'bag', label: 'YOUR LOST PACK', marked: true });
       c.lostGear = true; this.crates.push(c);
     }
 
-    // extraction: two of the four exits are open each raid
-    const ex = EXTRACT_SPOTS.slice().sort(() => Math.random() - 0.5).slice(0, 2);
+    // extraction: two of this map's exits on the far side are open
+    const ex = L.extracts.slice().sort(() => Math.random() - 0.5).slice(0, 2);
     for (const [x, z] of ex) this.zones.push(new ExtractZone(g, x, z));
 
     for (let i = 0; i < 3 + Math.min(2, Math.floor(s.day / 3)); i++) this.spawnRaider();
@@ -94,14 +110,16 @@ class Raid {
   spawnCache() {
     const s = World.s;
     if (!this.active || !s.cacheRevealed || s.cacheLooted || this.cache) return;
-    this.cache = new LootCrate(this.g, CACHE_SPOT[0], CACHE_SPOT[1], CACHE_LOOT, { kind: 'cache', label: "MARLOW'S HIDDEN CACHE", marked: true });
+    const spot = this.g.level.cacheSpot;
+    if (!spot) return;
+    this.cache = new LootCrate(this.g, spot[0], spot[1], CACHE_LOOT, { kind: 'cache', label: "MARLOW'S HIDDEN CACHE", marked: true });
     this.cache.isCache = true;
     this.crates.push(this.cache);
   }
 
   spawnRaider() {
     const g = this.g, P = g.player;
-    const camps = Object.values(NPCS).map(d => d.pos);
+    const camps = Object.values(g.level.sites).map(st => st.pos);
     let c = g.level.spawnPoints.filter(p => p.distanceTo(P.pos) > 32 && camps.every(([x, z]) => Math.hypot(p.x - x, p.z - z) > 14));
     if (!c.length) c = g.level.spawnPoints.filter(p => p.distanceTo(P.pos) > 20);
     const sp = pick(c.length ? c : g.level.spawnPoints);

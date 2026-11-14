@@ -141,16 +141,20 @@ const Graphics = {
         g.strokeStyle = 'rgba(40,30,20,0.16)'; g.lineWidth = 0.22 * S; g.stroke();
       }
     };
-    for (let k = 0; k < 3; k++) {
-      const off2 = rand(-1.8, 1.8), wob = rand(0.3, 0.8), ph = rand(0, TAU);
-      const ns = [], ew = [];
-      for (let t = -48; t <= 48; t += 2) {
-        ns.push([off2 + Math.sin(t * 0.06 + ph) * wob, t, 1, 0]);
-        ew.push([t, -6 + off2 * 0.8 + Math.sin(t * 0.05 + ph) * wob, 0, 1]);
+    for (const rd of game.level.plan.roads) {
+      const alongX = rd.x1 - rd.x0 > rd.z1 - rd.z0, cx = (rd.x0 + rd.x1) / 2, cz = (rd.z0 + rd.z1) / 2;
+      const halfW = (alongX ? rd.z1 - rd.z0 : rd.x1 - rd.x0) / 2;
+      for (let k = 0; k < 3; k++) {
+        const off2 = rand(-halfW * 0.5, halfW * 0.5), wob = rand(0.3, 0.8), ph = rand(0, TAU), pts = [];
+        const a0 = alongX ? rd.x0 : rd.z0, a1 = alongX ? rd.x1 : rd.z1;
+        for (let t = a0; t <= a1; t += 2) {
+          const o = off2 + Math.sin(t * 0.06 + ph) * wob;
+          pts.push(alongX ? [t, cz + o, 0, 1] : [cx + o, t, 1, 0]);
+        }
+        track(pts, 0.78);
       }
-      track(ns, 0.78); track(ew, 0.78);
     }
-    for (const [x, z] of [[-3.5, 14], [4.5, -20], [-20, -6], [24, 5], [-22, -42], [40, 34]]) {
+    for (const { x, z } of game.level.plan.cars) {
       for (let i = 0; i < 3; i++) {
         const gr = g.createRadialGradient(W(x + rand(-0.8, 0.8)), W(z + rand(-0.8, 0.8)), 0, W(x), W(z), rand(0.5, 1.1) * S);
         gr.addColorStop(0, 'rgba(15,12,10,0.4)'); gr.addColorStop(1, 'rgba(15,12,10,0)');
@@ -165,7 +169,7 @@ const Graphics = {
     }));
     mesh.rotation.x = -Math.PI / 2; mesh.position.y = 0.04;
     mesh.renderOrder = 1;
-    game.scene.add(mesh);
+    game.level.root.add(mesh);
   },
 
   // ---------------------------------------------------------------- scattered detail
@@ -179,7 +183,7 @@ const Graphics = {
     const rocks = new THREE.InstancedMesh(rockGeo, rockMat, nRocks);
     const rubble = new THREE.InstancedMesh(brickGeo, rubbleMat, nRubble);
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new V3(), s = new V3();
-    const onRoad = (x, z) => (Math.abs(x) < 4 && Math.abs(z) < 49) || (Math.abs(z + 6) < 3.5 && Math.abs(x) < 49);
+    const onRoad = (x, z) => game.level.plan.roads.some(rd => x > rd.x0 - 0.5 && x < rd.x1 + 0.5 && z > rd.z0 - 0.5 && z < rd.z1 + 0.5);
     let i = 0;
     for (let tries = 0; i < nRocks && tries < nRocks * 20; tries++) {
       // mostly outside the walls, some inside
@@ -206,7 +210,7 @@ const Graphics = {
       rubble.setMatrixAt(i++, m4.compose(p, q, s));
     }
     rubble.count = i;
-    for (const im of [rocks, rubble]) { im.receiveShadow = true; im.castShadow = false; im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); game.scene.add(im); }
+    for (const im of [rocks, rubble]) { im.receiveShadow = true; im.castShadow = false; im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); game.level.root.add(im); }
   },
 
   // ---------------------------------------------------------------- shader patches
@@ -429,11 +433,10 @@ const Graphics = {
     game.hemi.intensity = 0.5;
     game.hemi.color.set(0xe8dccb);
     game.scene.traverse(o => { if (o.isMesh && o.material && o.material.isMeshStandardMaterial) o.material.envMapIntensity = 0.5; });
-    this.contactShadows(game);
+    this.aniso = aniso;
     this.patchScene(game.scene);
     this.makeBirds(game.scene);
-    this.fires = game.scene.userData.fires || [];
-    this.scatter(game, this.lite);
+    this.fires = [];
 
     const sun = game.sun;
     this.sunOffset = this.sunOffset || sun.position.clone().normalize().multiplyScalar(110);
@@ -441,6 +444,19 @@ const Graphics = {
     this.followExtent = 0;
     this.basePR = Math.min(devicePixelRatio, 1.5);
     this.scale = 1; this.ema = 16.7; this.evalT = 0; this.goodT = 0; this.trial = null; this.failed = 0; this.stuckAt = 0;
+  },
+
+  // Per-map setup, run after every new generated map: ground marks and contact shadows,
+  // scattered rocks/rubble, shader patches and normal maps for the map's materials, fires.
+  onMap(game) {
+    const root = game.level.root;
+    this.contactShadows(game);
+    this.scatter(game, this.lite);
+    this.addNormalMaps(root, this.aniso);
+    root.traverse(o => { if (o.isMesh && o.material && o.material.isMeshStandardMaterial) o.material.envMapIntensity = 0.5; });
+    this.patchScene(root);
+    this.fires = game.level.fires || [];
+    this.devil = null;
   },
 
   update(game, dt) {
