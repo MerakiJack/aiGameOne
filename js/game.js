@@ -569,8 +569,9 @@ class GameApp {
     renderer.setSize(innerWidth, innerHeight);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.05;
+    // AgX handles bright sun and highlights more naturally than ACES (less orange, less clipping)
+    renderer.toneMapping = THREE.AgXToneMapping;
+    renderer.toneMappingExposure = 1.0;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.autoClear = false;
     document.getElementById('game').appendChild(renderer.domElement);
@@ -578,7 +579,8 @@ class GameApp {
 
     const scene = new THREE.Scene();
     const horizon = 0xd8c3a0;
-    scene.fog = new THREE.Fog(horizon, 55, 260);
+    // exponential haze: barely there across the compound, thick by the far dunes
+    scene.fog = new THREE.FogExp2(horizon, 0.0058);
     scene.background = new THREE.Color(horizon);
     this.scene = scene;
     this.camera = new THREE.PerspectiveCamera(78, innerWidth / innerHeight, 0.05, 900);
@@ -587,12 +589,29 @@ class GameApp {
     // sky dome
     const sky = new THREE.Mesh(new THREE.SphereGeometry(600, 32, 16), new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false,
-      uniforms: { top: { value: new THREE.Color(0x5f86b3) }, mid: { value: new THREE.Color(0xa9b9c4) }, bot: { value: new THREE.Color(horizon) }, sunDir: { value: new V3(0.55, 0.45, -0.7).normalize() } },
+      uniforms: { top: { value: new THREE.Color(0x5f86b3) }, mid: { value: new THREE.Color(0xa9b9c4) }, bot: { value: new THREE.Color(horizon) }, sunDir: { value: new V3(0.55, 0.45, -0.7).normalize() }, time: { value: 0 } },
       vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-      fragmentShader: `uniform vec3 top; uniform vec3 mid; uniform vec3 bot; uniform vec3 sunDir; varying vec3 vP;
-        void main(){ float h = vP.y; vec3 c = h > 0.15 ? mix(mid, top, smoothstep(0.15, 0.7, h)) : mix(bot, mid, smoothstep(-0.02, 0.15, h));
-        float s = max(dot(vP, sunDir), 0.0); c += vec3(1.0,0.85,0.6) * (pow(s, 600.0) * 2.0 + pow(s, 12.0) * 0.25);
-        gl_FragColor = vec4(c, 1.0); }`,
+      fragmentShader: `uniform vec3 top; uniform vec3 mid; uniform vec3 bot; uniform vec3 sunDir; uniform float time; varying vec3 vP;
+        float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y); }
+        float fbm(vec2 p) { float v = 0.0, a = 0.5; for (int i = 0; i < 4; i++) { v += a * noise(p); p = p * 2.03 + vec2(1.7, 9.2); a *= 0.5; } return v; }
+        void main(){
+          float h = vP.y;
+          vec3 c = h > 0.15 ? mix(mid, top, smoothstep(0.15, 0.7, h)) : mix(bot, mid, smoothstep(-0.02, 0.15, h));
+          float s = max(dot(vP, sunDir), 0.0);
+          // thin high clouds projected onto a flat layer, drifting slowly
+          if (h > 0.0) {
+            vec2 uv = vP.xz / (h + 0.12) * 0.9 + vec2(time * 0.004, time * 0.0015);
+            float n = fbm(uv * 1.3);
+            float cover = smoothstep(0.5, 0.8, n) * smoothstep(0.0, 0.2, h);
+            vec3 cc = mix(vec3(0.8, 0.79, 0.78), vec3(1.0, 0.97, 0.92), smoothstep(0.55, 0.9, n)) * (0.88 + 0.2 * s);
+            c = mix(c, cc, cover * 0.7);
+          }
+          // dusty haze band along the horizon
+          c = mix(c, bot * 1.03, (1.0 - smoothstep(0.0, 0.14, abs(h))) * 0.4);
+          c += vec3(1.0, 0.85, 0.6) * (pow(s, 600.0) * 2.0 + pow(s, 12.0) * 0.25);
+          gl_FragColor = vec4(c, 1.0); }`,
     }));
     sky.renderOrder = -1;
     scene.add(sky);
@@ -1132,6 +1151,7 @@ class GameApp {
     this.effects.update(frozen ? 0 : dt, this.camera, this.renderer.domElement.height);
     if (this.state !== 'menu' && this.state !== 'hub') this.hud.update(frozen ? 0 : dt);
     this.sky.position.copy(this.camera.position);
+    this.sky.material.uniforms.time.value += frozen ? 0 : dt;
     // render
     const r = this.renderer;
     r.clear();

@@ -52,10 +52,11 @@ const Graphics = {
         if (!m || !m.isMeshStandardMaterial || !m.map || m.normalMap) continue;
         const img = m.map.image;
         if (!img || !img.getContext) continue;
+        const heightImg = img.heightSource || img;
         m.map.anisotropy = maxAniso; m.map.needsUpdate = true;
         let n = made.get(m.map);
         if (!n) {
-          n = new THREE.CanvasTexture(this.normalCanvas(img, strengthFor(m)));
+          n = new THREE.CanvasTexture(this.normalCanvas(heightImg, strengthFor(m)));
           n.wrapS = n.wrapT = THREE.RepeatWrapping;
           n.repeat.copy(m.map.repeat); n.offset.copy(m.map.offset);
           n.anisotropy = maxAniso;
@@ -152,6 +153,84 @@ const Graphics = {
     for (const im of [rocks, rubble]) { im.receiveShadow = true; im.castShadow = false; im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); game.scene.add(im); }
   },
 
+  // ---------------------------------------------------------------- anti-tiling
+  // Ground, roads and dunes sample their texture a second time at a different scale and
+  // multiply in a slow, large-scale variation, so the repeat pattern stops being obvious.
+  antiTile(scene) {
+    const macro = canvasTexture(256, (g, s) => {
+      g.fillStyle = '#808080'; g.fillRect(0, 0, s, s);
+      for (let i = 0; i < 70; i++) {
+        const x = Math.random() * s, y = Math.random() * s, r = rand(18, 60), v = randi(60, 200);
+        const gr = g.createRadialGradient(x, y, 0, x, y, r);
+        gr.addColorStop(0, `rgba(${v},${v},${v},0.45)`); gr.addColorStop(1, `rgba(${v},${v},${v},0)`);
+        g.fillStyle = gr;
+        for (const ox of [-s, 0, s]) for (const oy of [-s, 0, s]) { g.save(); g.translate(ox, oy); g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); g.restore(); }
+      }
+    }, false);
+    const done = new Set();
+    scene.traverse(o => {
+      const m = o.material;
+      if (!o.isMesh || !m || !m.userData || !m.userData.antiTile || done.has(m)) return;
+      done.add(m);
+      m.onBeforeCompile = (sh) => {
+        sh.uniforms.macroMap = { value: macro };
+        sh.fragmentShader = sh.fragmentShader
+          .replace('#include <common>', '#include <common>\nuniform sampler2D macroMap;')
+          .replace('#include <map_fragment>', `
+            #ifdef USE_MAP
+              vec4 texA = texture2D(map, vMapUv);
+              vec4 texB = texture2D(map, vMapUv * 0.27 + vec2(0.37, 0.61));
+              float macro = texture2D(macroMap, vMapUv * 0.021).r;
+              vec4 sampledDiffuseColor = mix(texA, texB, 0.45);
+              sampledDiffuseColor.rgb *= mix(0.78, 1.15, macro);
+              diffuseColor *= sampledDiffuseColor;
+            #endif`);
+      };
+      m.customProgramCacheKey = () => 'antitile';
+      m.needsUpdate = true;
+    });
+  },
+
+  // ---------------------------------------------------------------- grime
+  // Walls, crates, sandbags and the like darken and warm toward the ground. Done per pixel from
+  // world height, so it needs no extra geometry. Horizontal tops (floors, roofs) are left alone.
+  grime(scene) {
+    const done = new Set();
+    scene.traverse(o => {
+      const m = o.material;
+      if (!o.isMesh || !m || !m.userData || !m.userData.grime || done.has(m)) return;
+      done.add(m);
+      m.onBeforeCompile = (sh) => {
+        sh.vertexShader = sh.vertexShader
+          .replace('#include <common>', '#include <common>\nvarying float vGrimeY;\nvarying float vGrimeUp;')
+          .replace('#include <begin_vertex>', `#include <begin_vertex>
+            vGrimeY = (modelMatrix * vec4(transformed, 1.0)).y;
+            vGrimeUp = abs(normalize((modelMatrix * vec4(objectNormal, 0.0)).xyz).y);`);
+        sh.fragmentShader = sh.fragmentShader
+          .replace('#include <common>', '#include <common>\nvarying float vGrimeY;\nvarying float vGrimeUp;')
+          .replace('#include <map_fragment>', `#include <map_fragment>
+            diffuseColor.rgb *= mix(vec3(0.6, 0.55, 0.48), vec3(1.0), max(smoothstep(0.0, 1.6, vGrimeY), vGrimeUp));`);
+      };
+      m.customProgramCacheKey = () => 'grime';
+      m.needsUpdate = true;
+    });
+  },
+
+  // ---------------------------------------------------------------- dust motes
+  // A few slow, sunlit specks drifting around the player (reuses the particle system).
+  motes(game, dt) {
+    this.moteT = (this.moteT || 0) - dt;
+    if (this.moteT > 0) return;
+    this.moteT = this.lite ? 0.22 : 0.12;
+    const c = game.camera.position;
+    const fx = -Math.sin(game.player.yaw), fz = -Math.cos(game.player.yaw);
+    const d = rand(1.5, 12), side = rand(-7, 7);
+    const x = c.x + fx * d + fz * side, z = c.z + fz * d - fx * side;
+    const k = rand(0.85, 1);
+    game.effects.dust.emit(x, rand(0.4, 3.2), z, rand(0.15, 0.4), rand(-0.02, 0.06), rand(-0.05, 0.15),
+      rand(5, 8), rand(0.025, 0.045), 0, 1.0 * k, 0.93 * k, 0.78 * k, rand(0.25, 0.45), -0.005, 0.1);
+  },
+
   // ---------------------------------------------------------------- setup + per frame
   setup(game) {
     const r = game.renderer;
@@ -167,6 +246,8 @@ const Graphics = {
     game.hemi.color.set(0xe8dccb);
     game.scene.traverse(o => { if (o.isMesh && o.material && o.material.isMeshStandardMaterial) o.material.envMapIntensity = 0.5; });
     this.contactShadows(game);
+    this.antiTile(game.scene);
+    this.grime(game.scene);
     this.scatter(game, this.lite);
 
     const sun = game.sun;
@@ -190,6 +271,8 @@ const Graphics = {
     const cx = Math.round(tx / snap) * snap, cz = Math.round(tz / snap) * snap;
     sun.target.position.set(cx, 0, cz);
     sun.position.set(cx + this.sunOffset.x, this.sunOffset.y, cz + this.sunOffset.z);
+
+    if (playing && dt > 0 && game.state === 'playing') this.motes(game, dt);
 
     // dynamic resolution: drop pixel density when frames are slow, restore when there's headroom
     if (dt <= 0 || dt > 0.25) return;

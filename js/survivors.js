@@ -37,7 +37,7 @@ class Survivor extends Enemy {
     if (civ) {
       this.helmet.visible = false;
       const hat = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.07, 0.26), cap);
-      hat.position.set(0, 0.3, 0); hat.castShadow = true; this.head.add(hat);
+      hat.position.set(0, 0.31, 0); hat.castShadow = true; this.head.add(hat);
       const hair = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.12, 0.08), S(0x2a2018));
       hair.position.set(0, 0.2, 0.09); this.head.add(hair);
     } else {
