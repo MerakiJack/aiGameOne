@@ -34,10 +34,11 @@ Touch controls:
 | --- | --- |
 | Left side of the screen | Floating stick: drag to move; push it up past the ring to sprint |
 | Right side of the screen | Drag to look |
-| **FIRE** | Hold to fire; drag while holding to aim |
+| Aim at an enemy | Fires automatically after a short pause on target (hostiles only; the crosshair turns red) |
+| Quick tap on the right side | Fire one shot at whatever you're aiming at (including friendly survivors) |
 | **AIM** | Toggle aim down sights |
-| Quick tap on the right side | Reload |
-| Tap the ammo counter | Switch weapon |
+| Tap the ammo counter | Reload |
+| **⇄** | Switch weapon |
 | **JUMP** | Jump |
 | **USE** | Talk to a survivor, search a crate, or resupply |
 | **HEAL** / **STRIKE** | Appear when you have a medkit and are hurt, or an airstrike is ready |

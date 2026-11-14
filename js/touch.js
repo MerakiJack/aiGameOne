@@ -28,10 +28,12 @@ class TouchControls {
     this.stickKnob = document.getElementById('stickKnob');
     this.R = 56;              // stick radius in CSS px
     this.lookScale = 1.35;    // touch px -> "mouse" px
-    this.tapMs = 350;         // a touch shorter than this, without dragging, counts as a tap (reload)
+    this.tapMs = 350;         // a touch shorter than this, without dragging, counts as a tap (fire)
+    this.autoDelay = 0.25;    // crosshair must rest on a hostile this long before auto-fire starts
+    this.autoGrace = 0.12;    // brief flicks off target (recoil) don't break the lock
+    this.onT = 0; this.offT = 0; this.tapShots = 0;
     this.stick = null;        // { id, x0, y0 }
     this.looks = new Map();   // pointerId -> { x, y }
-    this.firing = 0;          // number of fingers on fire buttons
     this.ads = false;
     this.sprintLatched = false;
 
@@ -104,9 +106,8 @@ class TouchControls {
     }
     const l = this.looks.get(e.pointerId);
     if (l) {
-      if (l.fire) { this.firing = Math.max(0, this.firing - 1); if (l.btn) l.btn.classList.remove('down'); }
-      // a quick tap (no drag) on the look side of the screen reloads
-      else if (e.type === 'pointerup' && l.moved < 12 && performance.now() - l.t < this.tapMs) inp.pressed.add('KeyR');
+      // a quick tap (no drag) on the look side of the screen fires one shot at whatever is aimed at
+      if (e.type === 'pointerup' && l.moved < 12 && performance.now() - l.t < this.tapMs) this.tapShots++;
       this.looks.delete(e.pointerId);
     }
   }
@@ -117,13 +118,7 @@ class TouchControls {
     btn.classList.add('flash');
     setTimeout(() => btn.classList.remove('flash'), 120);
     switch (act) {
-      case 'fire':
-        // the fire button also steers the view while held
-        this.firing++;
-        inp.mousePressed[0] = true;
-        btn.classList.add('down');
-        this.looks.set(e.pointerId, { x: e.clientX, y: e.clientY, fire: true, btn });
-        break;
+      case 'reload': tap('KeyR'); break;
       case 'ads': this.setAds(!this.ads); break;
       case 'jump': tap('Space'); break;
       case 'swap': tap('KeyQ'); break;
@@ -141,17 +136,27 @@ class TouchControls {
 
   reset() {
     const inp = this.inp;
-    this.stick = null; this.looks.clear(); this.firing = 0; this.setAds(false);
+    this.stick = null; this.looks.clear(); this.setAds(false);
+    this.onT = 0; this.offT = 0; this.tapShots = 0;
     inp.moveX = inp.moveY = 0; inp.touchSprint = false;
     this.stickBase.classList.remove('on', 'sprint');
     for (const b of Object.values(this.btns)) b.classList.remove('down');
   }
 
   // called once per frame before the player/weapons read input
-  frame() {
-    const g = this.g, inp = this.inp, P = g.player;
-    inp.mouse[0] = this.firing > 0;
+  frame(dt) {
+    const g = this.g, inp = this.inp, P = g.player, A = g.arsenal;
     inp.mouse[2] = this.ads;
+    // auto-fire: only at hostiles, and only once the crosshair has rested on one briefly
+    const tgt = P.dead ? null : g.crosshairTarget();
+    if (tgt) { this.onT += dt; this.offT = 0; }
+    else { this.offT += dt; if (this.offT > this.autoGrace) this.onT = 0; }
+    const auto = this.onT >= this.autoDelay;
+    g.hud.el.crosshair.classList.toggle('lock', !!tgt);
+    let held = auto, press = auto && !A.reloading && A.w.mag > 0; // semi-auto weapons need a "press" per shot
+    if (this.tapShots > 0) { this.tapShots--; held = true; press = true; }
+    inp.mouse[0] = held;
+    if (press) inp.mousePressed[0] = true;
     // context buttons
     const rs = g.level.resupply;
     const canUse = g.mode === 'raid' ? !!g.interactTarget : Math.hypot(P.pos.x - rs.x, P.pos.z - rs.z) < 2.6 && g.resupplyCd <= 0;

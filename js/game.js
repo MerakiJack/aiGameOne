@@ -408,7 +408,7 @@ class HUD {
     let lowTxt = '';
     if (A.reloading) lowTxt = 'RELOADING';
     else if (w.mag === 0 && w.reserve === 0) lowTxt = 'NO AMMO';
-    else if (w.mag <= Math.ceil(w.def.mag * 0.25)) lowTxt = w.reserve > 0 ? (IS_TOUCH ? 'TAP SCREEN TO RELOAD' : 'PRESS R TO RELOAD') : 'LOW AMMO';
+    else if (w.mag <= Math.ceil(w.def.mag * 0.25)) lowTxt = w.reserve > 0 ? (IS_TOUCH ? 'TAP AMMO TO RELOAD' : 'PRESS R TO RELOAD') : 'LOW AMMO';
     if (lowTxt !== this.lastLow) { el.lowAmmo.textContent = lowTxt; el.lowAmmo.className = lowTxt ? 'show' + (lowTxt === 'RELOADING' ? ' rl' : '') : ''; this.lastLow = lowTxt; }
     // score / wave (or raid status)
     const raid = g.mode === 'raid' ? g.raid : null;
@@ -964,6 +964,20 @@ class GameApp {
     }
   }
 
+  // The actor straight down the crosshair, if it's a hostile in line of sight (touch auto-fire).
+  crosshairTarget() {
+    const cam = this.camera, o = cam.position;
+    const d = GameApp._aim.set(0, 0, -1).applyQuaternion(cam.quaternion);
+    const w = this.raycastWorld(o, d, 120);
+    let best = null, bt = w ? w.t : 120;
+    for (const e of this.actors()) {
+      const h = e.rayHit(o, d, bt);
+      if (h && h.t < bt) { bt = h.t; best = e; }
+    }
+    if (!best || best.dead || (best instanceof Survivor && !best.hostile)) return null;
+    return best;
+  }
+
   onEnemySpotted() { /* hook for callouts */ }
   onEnemyLost() { /* enemy killed by friendly fire */ }
 
@@ -1101,7 +1115,7 @@ class GameApp {
     this.time += dt;
     this.stats.time += dt;
     const inp = this.input, P = this.player;
-    if (this.touch) this.touch.frame();
+    if (this.touch) this.touch.frame(dt);
     P.update(dt, inp);
     if (!P.dead) {
       this.arsenal.root.visible = true;
@@ -1182,7 +1196,7 @@ class GameApp {
     this.input.endFrame();
   }
 }
-GameApp._n = new V3(); GameApp._d = new V3();
+GameApp._n = new V3(); GameApp._d = new V3(); GameApp._aim = new V3();
 
 window.addEventListener('load', () => {
   try {
