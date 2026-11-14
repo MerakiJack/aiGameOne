@@ -31,22 +31,18 @@ const FACTIONS = {
 const NPCS = {
   marlow: {
     name: 'Marlow', title: 'Trader', faction: 'traders', civilian: true,
-    pos: [-31, 23], yaw: -Math.PI / 2, crate: [-33.5, 25.5],
     color: 0x6b5a3a, cap: 0x3b4c5e,
     crateLoot: { scrap: 4, fuel: 1, watch: 1 },
   },
   ines: {
     name: 'Ines', title: 'Medic', faction: 'settlers', civilian: true,
-    pos: [31, 23], yaw: Math.PI / 2, crate: [33.5, 25],
     color: 0x5b6e7c, cap: 0xb8b0a0,
     crateLoot: { medkit: 2, antibiotics: 1, food: 1 },
   },
   vex: {
     name: 'Vex', title: 'Rust Dogs boss', faction: 'dogs', civilian: false, boss: true,
-    pos: [0, -40.6], yaw: 0, crate: [3.2, -43.2],
     color: 0x5a3328, cap: 0x8c1d14,
     crateLoot: { scrap: 5, radio: 1, watch: 1 },
-    guards: [[-5, -38.2], [4.5, -37.2]],
   },
 };
 // who talks to whom, and how reliably word travels between them
@@ -77,7 +73,6 @@ const TRADES = {
 };
 const GIFTS = { marlow: 'scrap', ines: 'medkit', vex: 'scrap' };
 
-const CACHE_SPOT = [-46.5, 6];  // behind the blue container on the west wall
 const CACHE_LOOT = { medkit: 2, antibiotics: 1, watch: 1, scrap: 4, radio: 1 };
 
 // ------------------------------------------------------------------ persistent state
@@ -202,7 +197,7 @@ function permittedActions(game, id) {
   }
   // secrets & favours
   if (id === 'marlow' && !s.cacheRevealed && trust >= 40) {
-    add('reveal_cache', 'Tell the player where your hidden supply cache is (behind the blue container on the west wall). Only for someone you really trust.', () => {
+    add('reveal_cache', 'Tell the player where your hidden supply cache is (the game marks it on their map; it is tucked behind cover somewhere in town). Only for someone you really trust.', () => {
       s.cacheRevealed = true; W.remember('marlow', 'I told the operator where my hidden cache is.', { gossip: 0 });
       game.raid.spawnCache(); return { toast: 'Hidden cache marked on your map' };
     });
@@ -251,6 +246,8 @@ function situationFor(game, id) {
   const s = World.s, raid = game.raid, def = NPCS[id], n = World.npc(id), out = [];
   out.push(`Day ${s.day}. The operator has done ${s.raids} raids into town.`);
   out.push(`The operator is carrying: ${bagText(raid.bag)}.`);
+  out.push('The town shifts between visits: storms bury streets, and people move into whatever buildings are standing. Your own place this time: '
+    + (id === 'vex' ? 'the warehouse on the far side of town, with the Rust Dogs emblem painted on every wall.' : id === 'marlow' ? 'a shop with your TRADING POST sign over the door.' : 'a building with your CLINIC sign over the door.'));
   const P = game.player;
   out.push(P.health < 40 ? 'The operator looks badly hurt.' : P.health < 80 ? 'The operator is bloodied.' : 'The operator looks healthy.');
   for (const jid of World.activeJobs(id)) {

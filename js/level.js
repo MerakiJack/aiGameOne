@@ -104,9 +104,12 @@ function weatherStreaks(g, s, rgbaPrefix) {
   }
 }
 
-function buildLevel(scene) {
-  const firstChild = scene.children.length;
-  const colliders = [];
+// ---------------------------------------------------------------- shared assets
+// Textures and materials are made once and shared by every generated map (marked `keep` so
+// disposing a map never frees them).
+let LevelAssets = null;
+function levelAssets() {
+  if (LevelAssets) return LevelAssets;
   const T = makeTextures();
   const std = (o) => new THREE.MeshStandardMaterial(Object.assign({ roughness: 0.95, metalness: 0 }, o));
   const M = {
@@ -149,6 +152,21 @@ function buildLevel(scene) {
     return m;
   });
 
+  const groundTex = T.sand.clone(); groundTex.needsUpdate = true; groundTex.repeat.set(160, 160);
+  const roadMat = std({ map: T.asphalt, polygonOffset: true, polygonOffsetFactor: -1 });
+  roadMat.userData.antiTile = true;
+  const duneMat = std({ map: groundTex, color: 0xe8d3ad });
+  duneMat.userData.antiTile = true;
+  const keep = (m) => { m.userData.keep = true; if (m.map) m.map.userData.keep = true; };
+  for (const v of Object.values(M)) (Array.isArray(v) ? v : [v]).forEach(keep);
+  clothMats.forEach(keep); keep(roadMat); keep(duneMat);
+  return (LevelAssets = { T, M, std, clothMats, groundTex, roadMat, duneMat });
+}
+
+// ---------------------------------------------------------------- building kit
+// Builders that add meshes to `scene` (the world, or one map's group) and colliders to `colliders`.
+function makeKit(scene, colliders) {
+  const { T, M, std, clothMats, roadMat } = levelAssets();
   function addBox(x, y, z, w, h, d, mat, opts = {}) {
     // chamfered edges on anything big enough to show them; tiny or flat pieces stay sharp
     const geo = !opts.sharp && Math.min(w, h, d) >= 0.12 ? bevelBoxGeo(w, h, d, opts.tex || 2) : boxGeo(w, h, d, opts.tex || 2);
@@ -322,8 +340,62 @@ function buildLevel(scene) {
     }
   }
 
-  // ---------- Ground, roads ----------
-  const groundTex = T.sand.clone(); groundTex.needsUpdate = true; groundTex.repeat.set(160, 160);
+
+  // a painted board (or bare paint) mounted on a wall; ry turns it to face outward
+  function sign(x, y, z, ry, w, h, draw, board = true) {
+    const c = document.createElement('canvas'); c.width = 512; c.height = Math.round(512 * h / w);
+    draw(c.getContext('2d'), c.width, c.height);
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    const grp = new THREE.Group(); grp.position.set(x, y, z); grp.rotation.y = ry;
+    if (board) { const b = new THREE.Mesh(bevelBoxGeo(w + 0.12, h + 0.12, 0.06, 1, 0.02), M.wood); b.castShadow = true; grp.add(b); }
+    const faceMat = std({ map: tex, transparent: !board, roughness: 0.8 }); faceMat.userData.noNormal = true;
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(w, h), faceMat);
+    face.position.z = board ? 0.035 : 0.01; grp.add(face);
+    scene.add(grp);
+  }
+  const font = (px, weight = 700) => `${weight} ${px}px Rajdhani, Impact, Arial, sans-serif`;
+  const SIGNS = {
+    trading: (g, w, h) => {
+      g.fillStyle = '#2d4a5a'; g.fillRect(0, 0, w, h);
+      g.strokeStyle = '#e8d7a8'; g.lineWidth = 6; g.strokeRect(8, 8, w - 16, h - 16);
+      g.fillStyle = '#f1e2b6'; g.font = font(64); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('TRADING POST', w / 2, h / 2 + 4);
+    },
+    clinic: (g, w, h) => {
+      g.fillStyle = '#efe8da'; g.fillRect(0, 0, w, h);
+      g.fillStyle = '#b8262a'; const cx = 62, cy = h / 2; g.fillRect(cx - 12, cy - 38, 24, 76); g.fillRect(cx - 38, cy - 12, 76, 24);
+      g.fillStyle = '#3a3a3a'; g.font = font(68); g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText('CLINIC', 120, h / 2 + 4);
+    },
+    dogs: (g, w, h) => {
+      g.clearRect(0, 0, w, h);
+      g.strokeStyle = 'rgba(160,30,20,0.9)'; g.fillStyle = 'rgba(160,30,20,0.9)'; g.lineWidth = 14; g.lineCap = 'round';
+      g.beginPath(); g.arc(w / 2, h * 0.36, h * 0.2, 0, TAU); g.stroke();
+      g.beginPath(); g.arc(w / 2 - 34, h * 0.34, 14, 0, TAU); g.arc(w / 2 + 34, h * 0.34, 14, 0, TAU); g.fill();
+      g.beginPath(); g.moveTo(w / 2 - 70, h * 0.18); g.lineTo(w / 2 - 95, h * 0.02); g.moveTo(w / 2 + 70, h * 0.18); g.lineTo(w / 2 + 95, h * 0.02); g.stroke();
+      g.font = font(70, 800); g.textAlign = 'center'; g.fillText('RUST DOGS', w / 2, h * 0.86);
+      g.globalCompositeOperation = 'destination-out';
+      for (let i = 0; i < 160; i++) { g.globalAlpha = Math.random() * 0.5; g.fillRect(Math.random() * w, Math.random() * h, 6, 6); }
+    },
+  };
+  // asphalt with world-scale UVs (4 m per tile), sharing one material
+  function road(rd) {
+    const w = rd.x1 - rd.x0, d = rd.z1 - rd.z0, cx = (rd.x0 + rd.x1) / 2, cz = (rd.z0 + rd.z1) / 2;
+    const geo = new THREE.PlaneGeometry(w, d); geo.rotateX(-Math.PI / 2);
+    const p = geo.attributes.position, uv = geo.attributes.uv;
+    for (let i = 0; i < p.count; i++) uv.setXY(i, (p.getX(i) + cx) / 4, -(p.getZ(i) + cz) / 4);
+    const m = new THREE.Mesh(geo, roadMat); m.position.set(cx, 0.02, cz); m.receiveShadow = true;
+    scene.add(m);
+  }
+  return { M, T, std, addBox, addCollider, building, crate, container, sandbags, barrier, car, sign, SIGNS, road };
+}
+
+// ---------------------------------------------------------------- static world (built once)
+// Ground, perimeter wall, corner towers and the backdrop beyond the walls.
+function buildStatic(scene) {
+  const firstChild = scene.children.length;
+  const colliders = [];
+  const { M, std, groundTex, duneMat } = levelAssets();
+  const K = makeKit(scene, colliders);
+  const { addBox } = K;
   // flat inside the compound, gently rolling beyond it
   const groundGeo = new THREE.PlaneGeometry(640, 640, 40, 40);
   {
@@ -332,142 +404,21 @@ function buildLevel(scene) {
     for (let i = 0; i < gp.count; i++) gp.setZ(i, terrainHeight(gp.getX(i), -gp.getY(i)));
     groundGeo.computeVertexNormals();
   }
-  const ground = new THREE.Mesh(groundGeo, std({ map: groundTex }));
-  ground.material.userData.antiTile = true;
+  const groundMat = std({ map: groundTex }); groundMat.userData.antiTile = true; groundMat.userData.keep = true;
+  const ground = new THREE.Mesh(groundGeo, groundMat);
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
   scene.add(ground);
-
-  const roadMat = M.asphalt;
-  function road(x, z, w, d) {
-    const tex = T.asphalt.clone(); tex.needsUpdate = true; tex.repeat.set(w / 4, d / 4);
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), std({ map: tex, polygonOffset: true, polygonOffsetFactor: -1 }));
-    m.material.userData.antiTile = true;
-    m.rotation.x = -Math.PI / 2; m.position.set(x, 0.01, z); m.receiveShadow = true;
-    scene.add(m);
-  }
-  road(0, 0, 7, 98);
-  road(0, -6, 98, 6);
-
-  // ---------- Perimeter ----------
+  // perimeter
   const H = 5, R = 50;
   addBox(0, 0, -R, 2 * R + 1, H, 1, M.concrete, { tex: 3 });
   addBox(0, 0, R, 2 * R + 1, H, 1, M.concrete, { tex: 3 });
   addBox(-R, 0, 0, 1, H, 2 * R - 1, M.concrete, { tex: 3 });
   addBox(R, 0, 0, 1, H, 2 * R - 1, M.concrete, { tex: 3 });
-  // guard towers on corners (decor)
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
     addBox(sx * (R - 1.5), 0, sz * (R - 1.5), 3, 7, 3, M.concrete, { tex: 3 });
     addBox(sx * (R - 1.5), 7, sz * (R - 1.5), 3.6, 0.4, 3.6, M.roof);
   }
-
-  // ---------- Buildings ----------
-  building(-30, -28, 14, 12, 4.2, { s: [DOOR(-2), WIN(4)], e: [DOOR(2)], n: [WIN(-3), WIN(3)], w: [WIN(0)] }, M.plasterA);
-  building(28, -30, 12, 14, 4.2, { w: [DOOR(-3), WIN(3)], s: [DOOR(2)], e: [WIN(0)], n: [WIN(0)] }, M.plasterB);
-  building(-30, 22, 12, 10, 3.6, { n: [DOOR(2), WIN(-3)], e: [DOOR(0)], s: [WIN(-2), WIN(3)] }, M.plasterC);
-  building(30, 22, 14, 10, 3.6, { n: [DOOR(-2), WIN(3)], w: [DOOR(1)], s: [WIN(0)], e: [WIN(0)] }, M.plasterA);
-  // warehouse
-  building(0, -40, 20, 9, 5, { s: [DOOR(-5, 3.2), DOOR(5, 3.2), WIN(0, 2)], e: [DOOR(0)], w: [DOOR(0)] }, M.plasterB, { awnings: 0, shutters: null });
-  // small guardhouse near player start
-  building(-14, 38, 5, 5, 3, { e: [DOOR(0)], n: [WIN(0)], s: [WIN(0)] }, M.plasterC);
-
-  // ---------- Signs and graffiti ----------
-  // a painted board (or bare paint) mounted on a wall; ry turns it to face outward
-  function sign(x, y, z, ry, w, h, draw, board = true) {
-    const c = document.createElement('canvas'); c.width = 512; c.height = Math.round(512 * h / w);
-    draw(c.getContext('2d'), c.width, c.height);
-    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
-    const grp = new THREE.Group(); grp.position.set(x, y, z); grp.rotation.y = ry;
-    if (board) { const b = new THREE.Mesh(bevelBoxGeo(w + 0.12, h + 0.12, 0.06, 1, 0.02), M.wood); b.castShadow = true; grp.add(b); }
-    const face = new THREE.Mesh(new THREE.PlaneGeometry(w, h), std({ map: tex, transparent: !board, roughness: 0.8 }));
-    face.position.z = board ? 0.035 : 0.01; grp.add(face);
-    scene.add(grp);
-  }
-  const font = (px, weight = 700) => `${weight} ${px}px Rajdhani, Impact, Arial, sans-serif`;
-  // Marlow's trading post: above the east door of the south-west building
-  sign(-23.75, 3.0, 22, Math.PI / 2, 2.6, 0.6, (g, w, h) => {
-    g.fillStyle = '#2d4a5a'; g.fillRect(0, 0, w, h);
-    g.strokeStyle = '#e8d7a8'; g.lineWidth = 6; g.strokeRect(8, 8, w - 16, h - 16);
-    g.fillStyle = '#f1e2b6'; g.font = font(64); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('TRADING POST', w / 2, h / 2 + 4);
-  });
-  // Ines's clinic: above the west door of the south-east building
-  sign(22.75, 3.0, 23, -Math.PI / 2, 2.2, 0.6, (g, w, h) => {
-    g.fillStyle = '#efe8da'; g.fillRect(0, 0, w, h);
-    g.fillStyle = '#b8262a'; const cx = 62, cy = h / 2; g.fillRect(cx - 12, cy - 38, 24, 76); g.fillRect(cx - 38, cy - 12, 76, 24);
-    g.fillStyle = '#3a3a3a'; g.font = font(68); g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText('CLINIC', 120, h / 2 + 4);
-  });
-  // Rust Dogs graffiti sprayed on the warehouse's south wall
-  sign(-8.4, 1.9, -35.31, 0, 2.6, 1.5, (g, w, h) => {
-    g.clearRect(0, 0, w, h);
-    g.strokeStyle = 'rgba(160,30,20,0.9)'; g.fillStyle = 'rgba(160,30,20,0.9)'; g.lineWidth = 14; g.lineCap = 'round';
-    g.beginPath(); g.arc(w / 2, h * 0.36, h * 0.2, 0, TAU); g.stroke();
-    g.beginPath(); g.arc(w / 2 - 34, h * 0.34, 14, 0, TAU); g.arc(w / 2 + 34, h * 0.34, 14, 0, TAU); g.fill();
-    g.beginPath(); g.moveTo(w / 2 - 70, h * 0.18); g.lineTo(w / 2 - 95, h * 0.02); g.moveTo(w / 2 + 70, h * 0.18); g.lineTo(w / 2 + 95, h * 0.02); g.stroke();
-    g.font = font(70, 800); g.textAlign = 'center'; g.fillText('RUST DOGS', w / 2, h * 0.86);
-    g.globalCompositeOperation = 'destination-out';
-    for (let i = 0; i < 160; i++) { g.globalAlpha = Math.random() * 0.5; g.fillRect(Math.random() * w, Math.random() * h, 6, 6); }
-  }, false);
-
-  // Interior cover
-  crate(-34, -31); crate(-34, -29.8); crate(-34, -30.4, 1.2, 1.2);
-  crate(-25, -24); addBox(-28, 0, -26, 2.4, 0.9, 1.2, M.wood, { tex: 1.2 });
-  crate(31, -34); crate(24, -26); crate(24, -27.2);
-  crate(-33, 20); addBox(-27, 0, 24, 2.4, 0.9, 1.2, M.wood, { tex: 1.2 });
-  crate(34, 24); crate(27, 20); crate(27, 21.2);
-  crate(-6, -42); crate(-4.8, -42); crate(-5.4, -42, 1.2, 1.2); crate(6, -38.5); crate(7.2, -38.5);
-  addBox(0, 0, -42.5, 4, 1.4, 1.6, M.contTan, { tex: 1.4 });
-
-  // ---------- Central plaza ----------
-  addBox(0, 0, -6, 3.2, 0.6, 3.2, M.concrete); // plinth
-  addBox(0, 0.6, -6, 1.6, 3.2, 1.6, M.concrete, { tex: 1.6 }); // monument
-  sandbags(-5, -1, true); sandbags(5, -1, true);
-  sandbags(-5, -11, true); sandbags(5, -11, true);
-  sandbags(-8, -6, false); sandbags(8, -6, false);
-
-  // ---------- Containers ----------
-  container(-14, -14, true, M.contRed);
-  container(15, -10, false, M.contBlue);
-  container(15, -10, false, M.contGreen, 2.6);
-  container(-15, 8, false, M.contGreen);
-  container(13, 10, true, M.contTan);
-  container(-43, 2, false, M.contBlue);
-  container(43, -4, false, M.contRed);
-  container(-38, -8, true, M.contTan);
-  container(22, 40, true, M.contRed);
-  container(-36, 40, true, M.contBlue);
-
-  // ---------- Vehicles ----------
-  car(-3.5, 14, false, false);
-  car(4.5, -20, false, true);
-  car(-20, -6, true, true);
-  car(24, 5, true, false);
-  car(-22, -42, true, false);
-  car(40, 34, false, true);
-
-  // ---------- Barriers, sandbags, crates ----------
-  barrier(-6, 22, true); barrier(6, 22, true);
-  barrier(-2, 30, true); barrier(10, 30, true);
-  barrier(-20, 30, false); barrier(20, 30, false);
-  barrier(-22, 10, true); barrier(22, -16, true);
-  sandbags(-3, 34, true); sandbags(4, 34, true);
-  sandbags(-30, 0, true, 4); sandbags(30, 0, true, 4);
-  sandbags(-42, -24, false); sandbags(42, 22, false);
-  sandbags(0, -26, true, 4);
-  [[8, -22], [9.2, -22], [-9, -26], [-38, 14], [38, 10], [-20, 44], [20, 45], [-44, 44], [44, -44],
-   [-44, -44], [44, 14], [-25, 9], [25, -3], [-12, -30], [13, -32], [35, -14], [-35, -16]].forEach(([x, z]) => crate(x, z));
-  crate(9.2, -22, 1.2, 1.2); crate(-38, 14, 1.2, 1.2);
-  // low ruined walls
-  addBox(-21, 0, -16, 8, 1.8, 0.4, M.plasterB, { tex: 2 });
-  addBox(21, 0, 15, 0.4, 1.8, 7, M.plasterA, { tex: 2 });
-  addBox(-10, 0, 26, 0.4, 2.2, 6, M.plasterC, { tex: 2 });
-  addBox(36, 0, -45, 6, 2.2, 0.4, M.plasterA, { tex: 2 });
-
-  // ---------- Resupply station (start area) ----------
-  const resupply = new V3(4, 0, 44);
-  addBox(resupply.x, 0, resupply.z, 1.6, 0.8, 1.0, M.ammo, { tex: 1 });
-  addBox(resupply.x, 0.8, resupply.z, 1.7, 0.08, 1.1, M.metal, { collide: false });
-  addBox(resupply.x + 1.3, 0, resupply.z, 0.8, 0.6, 0.8, M.ammo, { tex: 1 });
-
   // ---------- Backdrop: dunes, distant ruins ----------
   // Backdrop pieces have no collision, so keep them clear of the square compound:
   // the gap between their footprint and the perimeter wall (|x|, |z| = 50) must exceed `gap`.
@@ -480,8 +431,6 @@ function buildLevel(scene) {
     }
     return null;
   };
-  const duneMat = std({ map: groundTex, color: 0xe8d3ad });
-  duneMat.userData.antiTile = true;
   for (let i = 0; i < 40; i++) {
     const sx = rand(20, 45), sz = rand(15, 35);
     const at = placeOutside((i / 40) * TAU, 85, 190, Math.max(sx, sz), 6);
@@ -502,20 +451,48 @@ function buildLevel(scene) {
     m.userData.backdrop = Math.hypot(w, d) / 2;
   }
 
-  buildProps(scene, colliders, addCollider, M);
+  mergeSceneRange(scene, firstChild);
+  return { colliders };
+}
 
-  // ---------- Navigation grid ----------
+// ---------------------------------------------------------------- one generated map
+// Builds a plan from generateMap() into `root` (a group under the scene) and returns the level:
+// colliders, navigation, minimap and every gameplay location the raid needs.
+function buildMap(root, plan, staticColliders) {
+  const colliders = staticColliders.slice();
+  const K = makeKit(root, colliders);
+  const { M, addBox } = K;
+  for (const rd of plan.roads) K.road(rd);
+  for (const b of plan.buildings) K.building(b.cx, b.cz, b.w, b.d, b.h, b.spec, M[b.mat], b.deco);
+  for (const c of plan.containers) { K.container(c.x, c.z, c.alongX, M[c.mat]); if (c.stack) K.container(c.x, c.z, c.alongX, M[c.stack], 2.6); }
+  for (const c of plan.cars) K.car(c.x, c.z, c.alongX, c.rusty);
+  for (const b of plan.barriers) K.barrier(b.x, b.z, b.alongX);
+  for (const sb of plan.sandbags) K.sandbags(sb.x, sb.z, sb.alongX, sb.len);
+  for (const c of plan.crates) K.crate(c.x, c.z, c.s, c.y);
+  for (const rn of plan.ruins) addBox(rn.x, 0, rn.z, rn.w, rn.h, rn.d, M[rn.mat], { tex: 2 });
+  for (const mo of plan.monuments) {
+    addBox(mo.x, 0, mo.z, 3.2, 0.6, 3.2, M.concrete);
+    addBox(mo.x, 0.6, mo.z, 1.6, 3.2, 1.6, M.concrete, { tex: 1.6 });
+  }
+  for (const sg of plan.signs) K.sign(sg.x, sg.y, sg.z, sg.ry, sg.kind === 'trading' ? 2.6 : 2.2, 0.6, K.SIGNS[sg.kind]);
+  for (const em of plan.emblems) K.sign(em.x, em.y, em.z, em.ry, em.w || 2.6, em.h || 1.5, K.SIGNS.dogs, false);
+  // resupply crate by the entry (Survival)
+  const resupply = new V3(plan.resupply.x, 0, plan.resupply.z);
+  addBox(resupply.x, 0, resupply.z, 1.6, 0.8, 1.0, M.ammo, { tex: 1 });
+  addBox(resupply.x, 0.8, resupply.z, 1.7, 0.08, 1.1, M.metal, { collide: false });
+  addBox(resupply.x + 1.3, 0, resupply.z, 0.8, 0.6, 0.8, M.ammo, { tex: 1 });
+
+  const fires = buildProps(root, colliders, K.addCollider, M, plan);
   const nav = new NavGrid(colliders, 50, 1.0);
 
-  // ---------- Minimap image ----------
+  // minimap
   const S = 3;
   const map = document.createElement('canvas');
   map.width = map.height = 100 * S;
   const mg = map.getContext('2d');
   mg.fillStyle = 'rgba(30,34,28,0.92)'; mg.fillRect(0, 0, map.width, map.height);
   mg.fillStyle = 'rgba(70,72,66,0.9)';
-  mg.fillRect((50 - 3.5) * S, 0, 7 * S, map.height);
-  mg.fillRect(0, (50 - 9) * S, map.width, 6 * S);
+  for (const rd of plan.roads) mg.fillRect((rd.x0 + 50) * S, (rd.z0 + 50) * S, (rd.x1 - rd.x0) * S, (rd.z1 - rd.z0) * S);
   for (const c of colliders) {
     if (c.max.y < 0.5) continue;
     const tall = c.max.y > 2.2;
@@ -523,16 +500,55 @@ function buildLevel(scene) {
     mg.fillRect((c.min.x + 50) * S, (c.min.z + 50) * S, Math.max(1, (c.max.x - c.min.x) * S), Math.max(1, (c.max.z - c.min.z) * S));
   }
 
-  const spawnPoints = [
-    [-44, -44], [-30, -46], [0, -40], [-6, -46], [8, -46], [30, -46], [44, -40], [44, -24],
-    [-30, -28], [28, -30], [-45, -16], [45, -14], [-45, 8], [45, 4], [-30, 22], [30, 22],
-    [-45, 26], [46, 28], [-28, 46], [34, 46], [0, -20], [-20, -24], [22, -22],
-  ].map(([x, z]) => new V3(x, 0, z)).filter(p => nav.walkableAt(p.x, p.z));
-
   // draw everything static in a few dozen calls instead of hundreds
-  mergeSceneRange(scene, firstChild);
+  mergeSceneRange(root, 0);
 
-  return { colliders, nav, spawnPoints, mapCanvas: map, mapScale: S, playerStart: new V3(0, 0, 42), resupply, materials: M };
+  const spawnPoints = plan.spawnPoints.map(([x, z]) => new V3(x, 0, z)).filter(p => nav.walkableAt(p.x, p.z));
+  return {
+    seed: plan.seed, plan, root, colliders, nav, spawnPoints, fires, resupply,
+    mapCanvas: map, mapScale: S, materials: M,
+    playerStart: new V3(plan.start.x, 0, plan.start.z), startYaw: plan.start.yaw,
+    sites: plan.sites, extracts: plan.extracts, crateSpots: plan.crateSpots, cacheSpot: plan.cacheSpot,
+  };
+}
+
+// Checks a built map is playable from the entry point; drops loot spots that can't be reached.
+function validateLevel(level) {
+  const nav = level.nav, reach = nav.flood(level.playerStart.x, level.playerStart.z);
+  const ok = (x, z) => { const k = nav.idx(x, z); return k >= 0 && reach[k]; };
+  const okNear = (x, z) => ok(x, z) || [[0.8, 0], [-0.8, 0], [0, 0.8], [0, -0.8]].some(([dx, dz]) => ok(x + dx, z + dz));
+  const problems = [];
+  level.extracts = level.extracts.filter(([x, z]) => okNear(x, z));
+  if (level.extracts.length < 2) problems.push('fewer than 2 reachable extraction zones');
+  for (const id of ['marlow', 'ines', 'vex']) {
+    const st = level.sites[id];
+    if (!st) { problems.push('missing site ' + id); continue; }
+    if (!okNear(st.pos[0], st.pos[1])) problems.push(id + ' unreachable');
+    for (const gd of st.guards || []) if (!okNear(gd[0], gd[1])) problems.push(id + ' guard unreachable');
+  }
+  if (!level.cacheSpot || !okNear(level.cacheSpot[0], level.cacheSpot[1])) problems.push('cache unreachable');
+  const before = level.crateSpots.length;
+  level.crateSpots = level.crateSpots.filter(c => okNear(c.x, c.z));
+  if (level.crateSpots.length < 12) problems.push(`only ${level.crateSpots.length} reachable loot spots (of ${before})`);
+  level.spawnPoints = level.spawnPoints.filter(p => ok(p.x, p.z));
+  if (level.spawnPoints.length < 8) problems.push('too few raider spawn points');
+  level.problems = problems;
+  return problems.length === 0;
+}
+
+// Frees a map's geometry and its own materials/textures (shared assets are kept).
+function disposeMap(scene, level) {
+  if (!level || !level.root) return;
+  level.root.traverse(o => {
+    if (o.geometry && !o.geometry.userData.keep) o.geometry.dispose();
+    const mats = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
+    for (const m of mats) {
+      if (m.userData && m.userData.keep) continue;
+      if (m.map && !(m.map.userData && m.map.userData.keep)) m.map.dispose();
+      m.dispose();
+    }
+  });
+  scene.remove(level.root);
 }
 
 // ---------------- Navigation grid + A* ----------------
@@ -572,6 +588,25 @@ class NavGrid {
     return out;
   }
   walkableAt(x, z) { const k = this.idx(x, z); return k >= 0 && !this.blocked[k]; }
+  // every cell reachable on foot from (x, z): 1 = reachable
+  flood(x, z) {
+    const n = this.n, out = new Uint8Array(n * n);
+    let k = this.idx(x, z);
+    if (k < 0) return out;
+    if (this.blocked[k]) k = this.nearestFree(k);
+    if (k < 0 || this.blocked[k]) return out;
+    const q = [k]; out[k] = 1;
+    while (q.length) {
+      const c = q.pop(), i = c % n, j = (c / n) | 0;
+      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const ii = i + di, jj = j + dj;
+        if (ii < 0 || jj < 0 || ii >= n || jj >= n) continue;
+        const kk = jj * n + ii;
+        if (!out[kk] && !this.blocked[kk]) { out[kk] = 1; q.push(kk); }
+      }
+    }
+    return out;
+  }
   nearestFree(k) {
     if (k >= 0 && !this.blocked[k]) return k;
     if (k < 0) return -1;

@@ -68,17 +68,39 @@ If there's no sound, check that the phone's silent switch is off.
 
 ## Extraction mode
 
-Each raid starts at the south gate. Scavenge crates, deal with the survivors, and reach one of the two green flares to extract. Whatever you carry when you extract goes into your stash. If you die, your pack stays where you fell, and someone else may pick it up before your next raid.
+Every raid takes place in a newly generated town (see **The town** below). You enter at one end of the main street. Scavenge crates, deal with the survivors, and reach one of the two green flares on the far side to extract. Whatever you carry when you extract goes into your stash. If you die, your pack stays where you fell, and someone else may pick it up before your next raid.
 
 **The survivors**
 
-| | Who | Where |
+| | Who | Where to find them |
 | --- | --- | --- |
-| **Marlow** | Trader. Keeps a ledger of every favour and debt. Has a hidden supply cache he'll only reveal to someone he really trusts. | South-west shop |
-| **Ines** | Medic keeping the settler families alive. Generous to anyone who helps the sick. | South-east building |
-| **Vex** | Boss of the Rust Dogs, a scavenger crew. Stops you at the warehouse: talk, pay, or fight. Picks up dead operators' gear. | North warehouse |
+| **Marlow** | Trader. Keeps a ledger of every favour and debt. Has a hidden supply cache he'll only reveal to someone he really trusts. | A shop with a **TRADING POST** sign over the door |
+| **Ines** | Medic keeping the settler families alive. Generous to anyone who helps the sick. | A building with a **CLINIC** sign over the door |
+| **Vex** | Boss of the Rust Dogs, a scavenger crew. Stops you at the warehouse: talk, pay, or fight. Picks up dead operators' gear. | A warehouse on the far side of town, with their dog-skull emblem painted on every wall |
 
 Raiders patrol the streets and are hostile to everyone.
+
+## The town
+
+The town is procedurally generated for every Extraction raid and every Survival game. It always sits inside the same 100 × 100 m walled compound.
+
+- **Streets:** a main street runs from your entry wall to the far wall. It's joined by a cross street, a T-junction or a narrow alley, and a power line runs alongside it.
+- **Buildings:** chosen from a kit of houses, sheds and warehouses, rotated so their doors face a street and spaced so there are always paths between them. Doors, windows, shutters, awnings and rooftop clutter are generated to match each building.
+- **Factions:** the Rust Dogs always hold a warehouse on the far side of town, with their emblem on every outside wall and two guards at the door. Marlow and Ines move into a different house each raid, with their signs over whichever door their building has.
+- **Cover and props:** containers (sometimes stacked), parked cars, jersey barriers, sandbag lines, crate stacks, ruined walls, a monument at some crossroads, palms, barrels, tires, burning barrels and rubble.
+- **Loot:** crate spots come from the layout (building corners, behind containers, next to cars and ruins). What a crate holds depends on where it is:
+  - **near the clinic:** medical supplies
+  - **by cars:** fuel
+  - **warehouses and yards:** scrap and radio parts
+  - **houses:** food and valuables
+
+  Crates deeper into town, closer to the raiders, hold more and rarer loot. Every raid still includes enough fuel, radio parts, antibiotics and food for the jobs.
+- **Marlow's hidden cache** is tucked behind cover somewhere in each town. If he's told you about it, it's marked on your map.
+- **A lost pack** turns up at the nearest reachable spot to where you fell, since the town has changed since then.
+
+**Every map is checked before you play it:** the game builds the walking grid and makes sure you can reach every survivor, the cache, at least two extraction zones and enough loot spots from the entry point. If a map fails, the next seed is used.
+
+**Seeds:** the stats bar (**SHOW STATS**) shows the map's seed. Add `?seed=1234` to the URL to play a specific map again, for example to report a bad layout.
 
 **The Rust Dogs' checkpoint:** if you stand on Rust Dogs ground (within about 11 m of Vex) for 15 seconds without talking to him, they open fire. A countdown shows on screen. Once you've talked to Vex during a raid, the timer stops for good, and what you say decides how it goes.
 
@@ -205,7 +227,8 @@ index.html        page, HUD markup, menus
 style.css         HUD and menu styling
 js/util.js        math helpers, ray/box intersection, procedural textures
 js/audio.js       synthesized sound effects (Web Audio)
-js/level.js       map construction, colliders, navigation grid + A*
+js/mapgen.js      procedural town generator (seeded): streets, buildings, factions, cover, loot spots
+js/level.js       builds a generated map (plus the static ground/walls/horizon), colliders, navigation grid + A*
 js/effects.js     particles, decals, tracers, explosions
 js/graphics.js    normal maps, sky lighting, contact shadows, scattered detail, anti-tiling, dust, resolution scaling
 js/props.js       palm trees, power lines, barrels, tires, rubble piles

@@ -348,3 +348,7 @@ html.touch #subtitle { bottom: auto; top: calc(var(--st) + 64px); font-size: 14p
 #stats .good { color: #8fe07a; } #stats .warn { color: #ffcf4a; } #stats .bad { color: #ff6a50; }
 html.showStats #topbar { margin-top: 16px; }
 @media (max-width: 760px) { #stats { gap: 7px; font-size: 10px; padding: 1px 6px; } }
+
+/* loading screen while a new map is generated */
+#loading { z-index: 60; background: #111; }
+#loading .loadText { font-size: 22px; font-weight: 700; letter-spacing: 6px; color: var(--accent); animation: blink .6s infinite alternate; }

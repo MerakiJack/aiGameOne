@@ -35,6 +35,7 @@ const Stats = {
       cell('DPR ', r.getPixelRatio().toFixed(2)) +
       cell('CALLS ', this.calls) +
       cell('TRIS ', (this.tris / 1000).toFixed(1) + 'k') +
+      (g.level ? cell('MAP ', g.level.seed) : '') +
       (Graphics.failed >= 2 ? cell('', `CAPPED ~${Math.round(1000 / Graphics.stuckAt)} FPS`, 'warn') : '');
     this.frames = 0; this.sum = 0; this.worst = 0; this.t = 0;
   },

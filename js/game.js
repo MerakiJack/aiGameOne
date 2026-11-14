@@ -634,7 +634,7 @@ class GameApp {
     scene.add(sun); scene.add(sun.target);
     this.sun = sun;
 
-    this.level = buildLevel(scene);
+    this.staticLevel = buildStatic(scene);
     this.effects = new Effects(scene);
     this.effects.addSmokeColumn(new V3(75, 0, -120));
     this.effects.addSmokeColumn(new V3(-110, 0, -70));
@@ -644,6 +644,7 @@ class GameApp {
     this.arsenal = new Arsenal(this);
     this.touch = IS_TOUCH ? new TouchControls(this) : null;
     Graphics.setup(this);
+    this.newMap();
     this.mode = 'survival';
     this.survivors = [];
     World.load();
@@ -668,9 +669,9 @@ class GameApp {
   bindUI() {
     const $ = (id) => document.getElementById(id);
     $('deployBtn').addEventListener('click', () => { Sound.init(); this.toHub(); });
-    $('survivalBtn').addEventListener('click', () => this.start('survival'));
-    $('retryBtn').addEventListener('click', () => this.mode === 'raid' ? this.raid.afterDeath() : this.start('survival'));
-    $('hubDeploy').addEventListener('click', () => this.start('raid'));
+    $('survivalBtn').addEventListener('click', () => this.deploy('survival'));
+    $('retryBtn').addEventListener('click', () => this.mode === 'raid' ? this.raid.afterDeath() : this.deploy('survival'));
+    $('hubDeploy').addEventListener('click', () => this.deploy('raid'));
     $('hubMenu').addEventListener('click', () => this.toMenu());
     $('hubReset').addEventListener('click', () => {
       if (confirm('Start a new world? Your stash, jobs and every survivor\'s memory of you will be erased.')) { World.reset(); this.toHub(); }
@@ -707,7 +708,7 @@ class GameApp {
     $('bestScore').textContent = this.best ? `BEST SCORE ${this.best.toLocaleString()}` : '';
     addEventListener('keydown', e => {
       if (e.code === 'KeyP' && (this.state === 'playing' || this.state === 'paused')) this.state === 'playing' ? this.pause() : this.resume();
-      if (e.code === 'Enter' && this.state === 'dead' && this.player.deathT > 1.5) this.mode === 'raid' ? this.raid.afterDeath() : this.start('survival');
+      if (e.code === 'Enter' && this.state === 'dead' && this.player.deathT > 1.5) this.mode === 'raid' ? this.raid.afterDeath() : this.deploy('survival');
     });
   }
 
@@ -721,6 +722,7 @@ class GameApp {
     this.enemies = []; this.grenades = []; this.pickups = []; this.timers = [];
     this.effects.reset();
     this.player.reset(this.level.playerStart);
+    this.player.yaw = this.level.startYaw || 0;
     this.arsenal.reset();
     this.hud.reset();
     this.score = 0; this.wave = 0; this.streak = 0; this.uavT = 0; this.airstrikes = 0; this.strikeMarker = null;
@@ -728,6 +730,43 @@ class GameApp {
     this.waveState = 'intermission'; this.intermission = 4; this.toSpawn = 0; this.spawnT = 0; this.maxAlive = 4;
     this.resupplyCd = 0;
     this.accuracyMult = 1; this.reactionMult = 1;
+  }
+
+  // A new town for every deploy. Shows a short loading screen while the map is generated;
+  // pointer lock is requested right away because browsers only grant it during the click.
+  deploy(mode) {
+    Sound.init();
+    this.requestLock();
+    this.hideOverlays();
+    this.el('loading').classList.add('show');
+    setTimeout(() => {
+      this.newMap();
+      this.el('loading').classList.remove('show');
+      this.start(mode);
+    }, 40);
+  }
+
+  // Generate and build a map. The seed comes from ?seed= in the URL if given, else it's random.
+  // If the playability check fails, the next seed is tried.
+  newMap(seed) {
+    const forced = new URLSearchParams(location.search).get('seed');
+    const base = seed !== undefined ? seed : forced !== null ? (parseInt(forced, 10) >>> 0) : newSeed();
+    const t0 = performance.now();
+    for (let tries = 0; tries < 8; tries++) {
+      const sd = (base + tries) >>> 0;
+      if (this.level) disposeMap(this.scene, this.level);
+      const plan = withSeed(sd, () => generateMap(sd));
+      const root = new THREE.Group();
+      this.scene.add(root);
+      this.level = withSeed(sd ^ 0x5bd1e995, () => buildMap(root, plan, this.staticLevel.colliders));
+      this.level.tries = tries + 1;
+      if (validateLevel(this.level)) break;
+      console.warn(`map ${sd} rejected: ${this.level.problems.join('; ')}`);
+    }
+    this.level.buildMs = Math.round(performance.now() - t0);
+    for (const e of this.enemies || []) e.dispose();
+    this.enemies = [];
+    Graphics.onMap(this);
   }
 
   start(mode = 'survival') {
@@ -770,6 +809,7 @@ class GameApp {
   }
 
   toMenu() {
+    if (document.pointerLockElement) document.exitPointerLock();
     this.state = 'menu';
     this.hideOverlays();
     this.el('hud').classList.remove('on');
