@@ -8,6 +8,7 @@ class Input {
     this.keys = new Set(); this.pressed = new Set();
     this.mouse = [false, false, false]; this.mousePressed = [false, false, false];
     this.mdx = 0; this.mdy = 0; this.wheel = 0;
+    this.moveX = 0; this.moveY = 0; this.touchSprint = false; // analog stick (touch)
     addEventListener('keydown', e => {
       if (['Space', 'Tab', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
       if (!this.keys.has(e.code)) this.pressed.add(e.code);
@@ -107,10 +108,11 @@ class Player {
     this.pitch = clamp(this.pitch, -1.5, 1.5);
 
     // ---- intent ----
-    const fx = (inp.key('KeyD') ? 1 : 0) - (inp.key('KeyA') ? 1 : 0);
-    const fz = (inp.key('KeyW') ? 1 : 0) - (inp.key('KeyS') ? 1 : 0);
+    const fx = clamp((inp.key('KeyD') ? 1 : 0) - (inp.key('KeyA') ? 1 : 0) + inp.moveX, -1, 1);
+    const fz = clamp((inp.key('KeyW') ? 1 : 0) - (inp.key('KeyS') ? 1 : 0) + inp.moveY, -1, 1);
+    const moveMag = Math.min(1, Math.hypot(fx, fz));
     this.sprintCancel -= dt;
-    const wantSprint = (inp.key('ShiftLeft') || inp.key('ShiftRight')) && fz > 0 && this.sprintCancel <= 0 && !inp.mouse[2] && !ars.reloading;
+    const wantSprint = (inp.key('ShiftLeft') || inp.key('ShiftRight') || inp.touchSprint) && fz > 0 && this.sprintCancel <= 0 && !inp.mouse[2] && !ars.reloading;
     if (wantSprint && this.crouched && this.slideT <= 0 && this.canStand()) this.crouched = false;
     this.sprinting = wantSprint && !this.crouched && this.slideT <= 0;
 
@@ -135,7 +137,7 @@ class Player {
     // ---- velocity ----
     const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
     let wx = cy * fx - sy * fz, wz = -sy * fx - cy * fz;
-    const wl = Math.hypot(wx, wz); if (wl > 0) { wx /= wl; wz /= wl; }
+    const wl = Math.hypot(wx, wz); if (wl > 0) { wx *= moveMag / wl; wz *= moveMag / wl; }
     let speed = this.sprinting ? 7.4 : this.crouched ? 2.7 : 4.7;
     speed *= lerp(1, 0.62, smooth(ars.adsT));
     if (this.slideT > 0) {
@@ -398,7 +400,7 @@ class HUD {
     let lowTxt = '';
     if (A.reloading) lowTxt = 'RELOADING';
     else if (w.mag === 0 && w.reserve === 0) lowTxt = 'NO AMMO';
-    else if (w.mag <= Math.ceil(w.def.mag * 0.25)) lowTxt = w.reserve > 0 ? 'PRESS R TO RELOAD' : 'LOW AMMO';
+    else if (w.mag <= Math.ceil(w.def.mag * 0.25)) lowTxt = w.reserve > 0 ? (IS_TOUCH ? 'TAP RELOAD' : 'PRESS R TO RELOAD') : 'LOW AMMO';
     if (lowTxt !== this.lastLow) { el.lowAmmo.textContent = lowTxt; el.lowAmmo.className = lowTxt ? 'show' + (lowTxt === 'RELOADING' ? ' rl' : '') : ''; this.lastLow = lowTxt; }
     // score / wave
     if (g.score !== this.lastScore) { el.score.textContent = g.score.toLocaleString(); this.lastScore = g.score; }
@@ -410,7 +412,7 @@ class HUD {
     // streak panel
     const parts = [];
     if (g.uavT > 0) parts.push(`<div class="sk on">UAV ONLINE <b>${Math.ceil(g.uavT)}</b></div>`);
-    if (g.airstrikes > 0) parts.push(`<div class="sk ready">AIRSTRIKE x${g.airstrikes} <b>[F]</b></div>`);
+    if (g.airstrikes > 0) parts.push(`<div class="sk ready">AIRSTRIKE x${g.airstrikes} <b>${IS_TOUCH ? '' : '[F]'}</b></div>`);
     const nextAt = g.streak < 3 ? 3 : g.streak < 6 ? 6 : Math.ceil((g.streak + 1) / 3) * 3;
     parts.push(`<div class="sk">STREAK ${g.streak} <span>→ ${nextAt % 6 === 0 ? 'AIRSTRIKE' : 'UAV'} @${nextAt}</span></div>`);
     const sh = parts.join('');
@@ -418,7 +420,7 @@ class HUD {
     // prompt
     let pr = '';
     const rs = g.level.resupply;
-    if (Math.hypot(P.pos.x - rs.x, P.pos.z - rs.z) < 2.6) pr = g.resupplyCd > 0 ? `RESUPPLY RECHARGING ${Math.ceil(g.resupplyCd)}s` : 'PRESS <b>E</b> TO RESUPPLY';
+    if (Math.hypot(P.pos.x - rs.x, P.pos.z - rs.z) < 2.6) pr = g.resupplyCd > 0 ? `RESUPPLY RECHARGING ${Math.ceil(g.resupplyCd)}s` : (IS_TOUCH ? 'TAP <b>USE</b> TO RESUPPLY' : 'PRESS <b>E</b> TO RESUPPLY');
     if (pr !== this.lastPrompt) { el.prompt.innerHTML = pr; el.prompt.style.opacity = pr ? 1 : 0; this.lastPrompt = pr; }
     // damage indicators
     for (let i = this.dmgList.length - 1; i >= 0; i--) {
@@ -563,10 +565,14 @@ class GameApp {
     this.player = new Player(this);
     this.hud = new HUD(this);
     this.arsenal = new Arsenal(this);
+    this.touch = IS_TOUCH ? new TouchControls(this) : null;
     this.enemies = []; this.grenades = []; this.pickups = []; this.timers = [];
     this.resetRun();
 
     addEventListener('resize', () => this.onResize());
+    // iOS reports the new size a little after rotating
+    addEventListener('orientationchange', () => setTimeout(() => this.onResize(), 300));
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.pause(); });
     document.addEventListener('pointerlockchange', () => this.onLockChange());
     this.bindUI();
     this.last = performance.now();
@@ -587,6 +593,7 @@ class GameApp {
       Sound.setVolume(this.settings.vol * 0.8);
       try { localStorage.setItem('iv_settings', JSON.stringify(this.settings)); } catch (e) { /* ignore */ }
     };
+    if (IS_TOUCH) $('sensLabel').firstChild.textContent = 'LOOK SENSITIVITY ';
     sens.addEventListener('input', upd); vol.addEventListener('input', upd); upd();
     $('bestScore').textContent = this.best ? `BEST SCORE ${this.best.toLocaleString()}` : '';
     addEventListener('keydown', e => {
@@ -615,6 +622,7 @@ class GameApp {
     Sound.init();
     Sound.setVolume(this.settings.vol * 0.8);
     this.resetRun();
+    if (this.touch) this.touch.reset();
     this.hideOverlays();
     this.state = 'playing';
     this.requestLock();
@@ -626,6 +634,7 @@ class GameApp {
   hideOverlays() { for (const id of ['menu', 'pause', 'gameover']) this.el(id).classList.remove('show'); }
 
   requestLock() {
+    if (IS_TOUCH) return;
     const c = this.renderer.domElement;
     try {
       const p = c.requestPointerLock && c.requestPointerLock({ unadjustedMovement: true });
@@ -643,6 +652,7 @@ class GameApp {
     if (this.state !== 'playing') return;
     this.state = 'paused';
     this.el('pause').classList.add('show');
+    if (this.touch) this.touch.reset();
     if (document.pointerLockElement) document.exitPointerLock();
   }
 
@@ -651,6 +661,7 @@ class GameApp {
     this.hideOverlays();
     this.state = 'playing';
     this.input.keys.clear(); this.input.mouse.fill(false);
+    if (this.touch) this.touch.reset();
     this.requestLock();
   }
 
@@ -658,6 +669,7 @@ class GameApp {
     this.camera.aspect = innerWidth / innerHeight; this.camera.updateProjectionMatrix();
     this.arsenal.cam.aspect = innerWidth / innerHeight; this.arsenal.cam.updateProjectionMatrix();
     this.renderer.setSize(innerWidth, innerHeight);
+    if (IS_TOUCH && innerHeight > innerWidth) this.pause();
   }
 
   // ---------- world queries ----------
@@ -820,7 +832,7 @@ class GameApp {
     if (Math.random() < 0.55) this.pickups.push(new Pickup(this, e.pos));
     if (this.streak % 6 === 0) {
       this.airstrikes++;
-      this.hud.banner('AIRSTRIKE READY', 'Press F to mark a target', 2.5);
+      this.hud.banner('AIRSTRIKE READY', IS_TOUCH ? 'Tap STRIKE to mark a target' : 'Press F to mark a target', 2.5);
       Sound.reward();
     } else if (this.streak % 3 === 0) {
       this.uavT = 30;
@@ -927,6 +939,7 @@ class GameApp {
     this.time += dt;
     this.stats.time += dt;
     const inp = this.input, P = this.player;
+    if (this.touch) this.touch.frame();
     P.update(dt, inp);
     if (!P.dead) {
       this.arsenal.root.visible = true;

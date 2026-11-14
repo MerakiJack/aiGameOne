@@ -2,8 +2,17 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Iron Vanguard</title>
+<meta name="theme-color" content="#111111">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Vanguard">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
@@ -32,7 +41,24 @@
     <div id="ammo"><span id="mag">30</span><span class="sep">/</span><span id="reserve">120</span></div>
     <div id="nades"></div>
   </div>
+  <div id="touch">
+    <div id="stickBase"><div id="stickKnob"></div></div>
+    <div class="tbtn" data-act="pause" id="tPause">II</div>
+    <div class="tbtn" data-act="fire" id="tFire">FIRE</div>
+    <div class="tbtn" data-act="fire" id="tFire2">FIRE</div>
+    <div class="tbtn" data-act="ads" id="tAds">AIM</div>
+    <div class="tbtn" data-act="jump" id="tJump">JUMP</div>
+    <div class="tbtn" data-act="crouch" id="tCrouch">CROUCH</div>
+    <div class="tbtn" data-act="reload" id="tReload">RELOAD</div>
+    <div class="tbtn" data-act="swap" id="tSwap">SWAP</div>
+    <div class="tbtn" data-act="nade" id="tNade">NADE</div>
+    <div class="tbtn" data-act="melee" id="tMelee">KNIFE</div>
+    <div class="tbtn ctx" data-act="strike" id="tStrike">STRIKE</div>
+    <div class="tbtn ctx" data-act="use" id="tUse">USE</div>
+  </div>
 </div>
+
+<div id="rotate"><div><div class="rotIcon"></div>ROTATE YOUR DEVICE<small>Iron Vanguard plays in landscape</small></div></div>
 
 <div id="menu" class="overlay show">
   <div class="panel">
@@ -41,7 +67,17 @@
     <div class="sub">OPERATION DUSTLINE</div>
     <p class="brief">Intel reports hostile forces converging on the Al-Qasr supply compound. You are the last operator on site.
       Hold the compound for as long as you can. Each wave is larger and deadlier than the last.</p>
-    <div class="controls">
+    <div class="controls touchOnly">
+      <div><kbd>Left thumb</kbd> Drag to move</div>
+      <div><kbd>Push stick up</kbd> Sprint</div>
+      <div><kbd>Right thumb</kbd> Drag to look</div>
+      <div><kbd>FIRE</kbd> Hold to fire, drag to aim</div>
+      <div><kbd>AIM</kbd> Toggle aim down sights</div>
+      <div><kbd>CROUCH</kbd> Slide while sprinting</div>
+      <div><kbd>SWAP</kbd> Next weapon</div>
+      <div><kbd>STRIKE</kbd> / <kbd>USE</kbd> Appear when available</div>
+    </div>
+    <div class="controls keysOnly">
       <div><kbd>W A S D</kbd> Move</div>
       <div><kbd>Mouse</kbd> Aim</div>
       <div><kbd>LMB</kbd> Fire</div>
@@ -58,11 +94,12 @@
       <div><kbd>Esc</kbd> / <kbd>P</kbd> Pause</div>
     </div>
     <div class="settings">
-      <label>MOUSE SENSITIVITY <input id="sens" type="range" min="0.2" max="3" step="0.05"><b id="sensVal"></b></label>
+      <label id="sensLabel">MOUSE SENSITIVITY <input id="sens" type="range" min="0.2" max="3" step="0.05"><b id="sensVal"></b></label>
       <label>VOLUME <input id="vol" type="range" min="0" max="1" step="0.05"><b id="volVal"></b></label>
     </div>
     <button id="deployBtn">DEPLOY</button>
     <div id="bestScore"></div>
+    <div id="installTip">For full screen: tap <b>Share</b> then <b>Add to Home Screen</b>, and launch from the icon.</div>
     <div id="menuErr"></div>
   </div>
 </div>
@@ -80,7 +117,7 @@
     <div class="sub">MISSION FAILED</div>
     <div id="goStats"></div>
     <button id="retryBtn">REDEPLOY</button>
-    <div class="hint">or press Enter</div>
+    <div class="hint keysOnly">or press Enter</div>
   </div>
 </div>
 
@@ -91,6 +128,12 @@
 <script src="js/effects.js"></script>
 <script src="js/weapons.js"></script>
 <script src="js/enemies.js"></script>
+<script src="js/touch.js"></script>
 <script src="js/game.js"></script>
+<script>
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+  }
+</script>
 </body>
 </html>
