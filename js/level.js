@@ -193,11 +193,13 @@ function makeKit(scene, colliders) {
       ? addBox(a, y, c + off, la, hy, depth, m, opts) : addBox(c + off, y, a, depth, hy, la, m, opts);
     for (const o of ops) {
       const nd = { collide: false, sharp: true };
-      // frame: lintel, jambs, sill
-      if (o.top < h - 0.2) along(o.at, o.top, 0, o.w + 0.36, 0.18, t + 0.12, M.trim, nd);
-      for (const s2 of [-1, 1]) along(o.at + s2 * (o.w / 2 + 0.07), o.b, 0, 0.14, o.top - o.b, t + 0.1, M.trim, nd);
+      // frame: lintel, jambs, sill. Each piece overlaps into the opening by `lip` so none of its
+      // faces lies in the same plane as the wall's cut edges (coplanar faces z-fight and shimmer).
+      const lip = 0.03;
+      if (o.top < h - 0.2) along(o.at, o.top - lip, 0, o.w + 0.36, 0.18 + lip, t + 0.12, M.trim, nd);
+      for (const s2 of [-1, 1]) along(o.at + s2 * (o.w / 2 + 0.07 - lip / 2), o.b, 0, 0.14 + lip, o.top - o.b, t + 0.1, M.trim, nd);
       if (o.b > 0) {
-        along(o.at, o.b - 0.08, 0, o.w + 0.3, 0.08, t + 0.22, M.trim, nd);
+        along(o.at, o.b - 0.08, 0, o.w + 0.3, 0.08 + lip, t + 0.22, M.trim, nd);
         // wooden shutters swung open against the outside wall
         if (deco.shutters) for (const s2 of [-1, 1]) along(o.at + s2 * (o.w * 0.75 + 0.16), o.b + 0.04, out * (t / 2 + 0.04), o.w / 2, o.top - o.b - 0.08, 0.05, deco.shutters, nd);
       } else if (deco.awnings && Math.random() < deco.awnings) {
