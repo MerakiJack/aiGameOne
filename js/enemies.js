@@ -56,12 +56,10 @@ class Enemy {
     const body = new THREE.Group(); root.add(body);
     const bx = (w, h, d) => new THREE.BoxGeometry(w, h, d);
     const G = Enemy.geo || (Enemy.geo = {
-      // capsules along y (legs, torso) and along z (arms, like the old boxes)
+      // capsules along y; arms are built per soldier from shoulder/elbow/hand points
       thigh: new THREE.CapsuleGeometry(0.085, 0.3, 3, 8),
       shin: new THREE.CapsuleGeometry(0.07, 0.3, 3, 8),
       chest: new THREE.CapsuleGeometry(0.17, 0.3, 4, 10),
-      upper: new THREE.CapsuleGeometry(0.058, 0.2, 3, 8).rotateX(Math.PI / 2),
-      fore: new THREE.CapsuleGeometry(0.052, 0.2, 3, 8).rotateX(Math.PI / 2),
       shoulder: new THREE.SphereGeometry(0.075, 10, 8),
       hand: new THREE.SphereGeometry(0.048, 8, 6),
       head: new THREE.SphereGeometry(0.115, 14, 10),
@@ -106,16 +104,23 @@ class Enemy {
     head.add(helmet);
     const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.162, 0.165, 0.025, 14), M.helmet);
     rim.scale.set(1.05, 1, 1.1); helmet.add(rim);
-    // arms holding the rifle (aim pose); capsules follow the old box layout
-    const armR = new THREE.Group(); armR.position.set(0.27, 0.52, 0); torso.add(armR);
-    add(armR, G.upper, M.uniforms[v], 0, -0.08, -0.12, 0.5);
-    add(armR, G.fore, M.uniforms[v], -0.08, -0.16, -0.36);
-    add(armR, G.hand, M.boot, -0.1, -0.17, -0.5);
-    const armL = new THREE.Group(); armL.position.set(-0.27, 0.52, 0); torso.add(armL);
-    add(armL, G.upper, M.uniforms[v], 0.02, -0.08, -0.14, 0.4, -0.3, 0);
-    add(armL, G.fore, M.uniforms[v], 0.18, -0.12, -0.42, 0, -0.5, 0);
-    add(armL, G.hand, M.boot, 0.24, -0.12, -0.54);
-    add(armL, bx(0.13, 0.05, 0.13), M.band, 0.02, -0.02, -0.12);
+    // arms: shoulder -> elbow -> hand, with the hands on the rifle's grip and handguard
+    const limb = (a, b, r, mat) => {
+      const A = new V3(...a), B = new V3(...b);
+      const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, Math.max(0.01, A.distanceTo(B) - r), 3, 8), mat);
+      m.position.copy(A).add(B).multiplyScalar(0.5);
+      m.quaternion.setFromUnitVectors(new V3(0, 1, 0), B.clone().sub(A).normalize());
+      m.castShadow = true; torso.add(m); return m;
+    };
+    const lerp3 = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+    const R = { sh: [0.24, 0.5, 0.02], el: [0.3, 0.3, -0.07], hand: [0.15, 0.3, -0.22] };   // trigger hand on the grip
+    const L = { sh: [-0.24, 0.5, 0.02], el: [-0.12, 0.31, -0.33], hand: [0.12, 0.345, -0.6] }; // support hand on the handguard
+    for (const A of [R, L]) {
+      limb(A.sh, A.el, 0.058, M.uniforms[v]);
+      limb(A.el, A.hand, 0.052, M.uniforms[v]);
+      add(torso, G.hand, M.boot, ...A.hand);
+    }
+    limb(lerp3(L.sh, L.el, 0.35), lerp3(L.sh, L.el, 0.6), 0.064, M.band); // armband
     // rifle
     const gun = new THREE.Group(); gun.position.set(0.14, 0.38, -0.3); torso.add(gun);
     add(gun, bx(0.055, 0.09, 0.3), M.gun, 0, 0, -0.02);               // receiver
