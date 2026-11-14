@@ -118,7 +118,7 @@ const Graphics = {
     const rubbleMat = new THREE.MeshStandardMaterial({ color: 0xc9b896, roughness: 0.95, map: M.plasterB.map, normalMap: M.plasterB.normalMap });
     const rockGeo = new THREE.DodecahedronGeometry(1, 0);
     const brickGeo = new THREE.BoxGeometry(1, 0.5, 0.7);
-    const nRocks = lite ? 160 : 320, nRubble = lite ? 90 : 180;
+    const nRocks = lite ? 110 : 180, nRubble = lite ? 90 : 160;
     const rocks = new THREE.InstancedMesh(rockGeo, rockMat, nRocks);
     const rubble = new THREE.InstancedMesh(brickGeo, rubbleMat, nRubble);
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new V3(), s = new V3();
@@ -126,7 +126,7 @@ const Graphics = {
     let i = 0;
     for (let tries = 0; i < nRocks && tries < nRocks * 20; tries++) {
       // mostly outside the walls, some inside
-      const inside = i < nRocks * 0.35;
+      const inside = i < nRocks * 0.6;
       const x = inside ? rand(-48, 48) : rand(-140, 140), z = inside ? rand(-48, 48) : rand(-140, 140);
       if (inside ? (!nav.walkableAt(x, z) || onRoad(x, z)) : (Math.abs(x) < 52 && Math.abs(z) < 52)) continue;
       const sc = inside ? rand(0.05, 0.16) : rand(0.15, 0.9);
@@ -149,7 +149,7 @@ const Graphics = {
       rubble.setMatrixAt(i++, m4.compose(p, q, s));
     }
     rubble.count = i;
-    for (const im of [rocks, rubble]) { im.receiveShadow = true; im.castShadow = !lite; im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); game.scene.add(im); }
+    for (const im of [rocks, rubble]) { im.receiveShadow = true; im.castShadow = false; im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); game.scene.add(im); }
   },
 
   // ---------------------------------------------------------------- setup + per frame

@@ -156,7 +156,7 @@ Everything is still generated in code. At startup the game also builds:
 - **Sharper sun shadows:** during play, the shadow map covers only the area around you, which roughly doubles shadow detail at the same cost.
 - **Scattered detail:** instanced rocks, and rubble along the base of walls.
 
-Frame rate is protected automatically: if frames take longer than about 22 ms, the render resolution steps down (to as low as 60%), and it steps back up after a few seconds of headroom. On phones and tablets, the rocks and rubble don't cast shadows and there are half as many.
+Frame rate is protected automatically: if frames take longer than about 22 ms, the render resolution steps down (to as low as 60%), and it steps back up after a few seconds of headroom. The rocks and rubble don't cast shadows (that was their main cost), and phones and tablets get fewer of them.
 
 ## Project layout
 
