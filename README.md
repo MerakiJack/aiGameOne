@@ -146,6 +146,18 @@ Each line of dialogue is one API request. Requests use server-side refusal fallb
   - Ammo and grenade counters, plus low-ammo and reload prompts.
 - **Pickups:** dead enemies may drop ammo. The crate at spawn refills all ammo and grenades, then needs 45 seconds to recharge.
 
+## Graphics
+
+Everything is still generated in code. At startup the game also builds:
+
+- **Surface relief:** normal maps made from each procedural texture, so sand, plaster cracks, concrete, wood and metal catch the sun.
+- **Sky lighting:** ambient light and reflections taken from the sky, so shade is lit by the sky and the ground's bounce light, and metal has a sheen.
+- **Contact shadows:** soft darkening on the ground around walls, containers, cars and barriers.
+- **Sharper sun shadows:** during play, the shadow map covers only the area around you, which roughly doubles shadow detail at the same cost.
+- **Scattered detail:** instanced rocks, and rubble along the base of walls.
+
+Frame rate is protected automatically: if frames take longer than about 22 ms, the render resolution steps down (to as low as 60%), and it steps back up after a few seconds of headroom. On phones and tablets, the rocks and rubble don't cast shadows and there are half as many.
+
 ## Project layout
 
 ```
@@ -155,6 +167,7 @@ js/util.js        math helpers, ray/box intersection, procedural textures
 js/audio.js       synthesized sound effects (Web Audio)
 js/level.js       map construction, colliders, navigation grid + A*
 js/effects.js     particles, decals, tracers, explosions
+js/graphics.js    normal maps, sky lighting, contact shadows, scattered detail, resolution scaling
 js/weapons.js     weapon stats, first-person viewmodels, firing/reload logic
 js/enemies.js     soldier model and AI (raiders patrol in Extraction)
 js/world.js       Extraction rules and saved world: items, jobs, trades, memories, gossip, allowed AI actions
