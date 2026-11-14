@@ -453,7 +453,8 @@ class HUD {
         const warn = `<span class="warnTxt">RUST DOGS: TALK OR LEAVE (${Math.ceil(raid.checkpointLeft)})</span>`;
         pr = pr ? `${warn}<br>${pr}` : warn;
       }
-    } else if (Math.hypot(P.pos.x - rs.x, P.pos.z - rs.z) < 2.6) pr = g.resupplyCd > 0 ? `RESUPPLY RECHARGING ${Math.ceil(g.resupplyCd)}s` : (IS_TOUCH ? 'TAP <b>USE</b> TO RESUPPLY' : 'PRESS <b>E</b> TO RESUPPLY');
+    } else if (g.gunOffer) pr = `NEW GUN: <b>${esc(WEAPONS[g.gunOffer].name)}</b> · ${IS_TOUCH ? 'TAP <b>USE</b>' : 'PRESS <b>E</b>'} TO SWAP FOR YOUR ${esc(A.weapons[0].def.name)} <span class="warnTxt">(UNTIL NEXT WAVE)</span>`;
+    else if (Math.hypot(P.pos.x - rs.x, P.pos.z - rs.z) < 2.6) pr = g.resupplyCd > 0 ? `RESUPPLY RECHARGING ${Math.ceil(g.resupplyCd)}s` : (IS_TOUCH ? 'TAP <b>USE</b> TO RESUPPLY' : 'PRESS <b>E</b> TO RESUPPLY');
     if (pr !== this.lastPrompt) { el.prompt.innerHTML = pr; el.prompt.style.opacity = pr ? 1 : 0; this.lastPrompt = pr; }
     // damage indicators
     for (let i = this.dmgList.length - 1; i >= 0; i--) {
@@ -730,7 +731,7 @@ class GameApp {
 
   resetRun() {
     this.raid.clear();
-    this.survUpg = {}; this.survPrimary = 'rifle';   // Survival: upgrades earned this run
+    this.survUpg = {}; this.survPrimary = 'rifle'; this.gunOffer = null;   // Survival: upgrades earned this run
     for (const e of this.enemies) e.dispose();
     for (const gr of this.grenades) this.scene.remove(gr.mesh);
     for (const p of this.pickups) p.kill();
@@ -1096,6 +1097,7 @@ class GameApp {
   startWave(n) {
     this.wave = n;
     this.waveState = 'active';
+    this.gunOffer = null;   // an untaken gun offer expires when the next wave starts
     this.toSpawn = 4 + n * 3;
     this.maxAlive = Math.min(3 + n, 11);
     this.spawnT = 0.5;
@@ -1140,7 +1142,7 @@ class GameApp {
       this.hud.banner(`WAVE ${this.wave} CLEARED`, `+${bonus} — regroup and resupply`, 4);
       Sound.reward();
       // a random upgrade for the rest of this run
-      this.timers.push({ t: 4.2, fn: () => { if (this.mode !== 'survival' || this.player.dead) return; const u = Upg.grantRandomSurvival(this); if (u) this.hud.banner(`UPGRADE: ${u.name.toUpperCase()}`, u.desc, 4); Sound.reward(); } });
+      this.timers.push({ t: 4.2, fn: () => { if (this.mode !== 'survival' || this.player.dead) return; const u = Upg.grantRandomSurvival(this); if (u) this.hud.banner(u.title || `UPGRADE: ${u.name.toUpperCase()}`, u.desc, u.title ? 6 : 4); Sound.reward(); } });
     }
   }
 
@@ -1193,7 +1195,8 @@ class GameApp {
         if (inp.pressed.has('KeyH')) this.raid.useMedkit();
       } else if (inp.pressed.has('KeyE')) {
         const rs = this.level.resupply;
-        if (Math.hypot(P.pos.x - rs.x, P.pos.z - rs.z) < 2.6 && this.resupplyCd <= 0) {
+        if (this.gunOffer) Upg.takeGunOffer(this);
+        else if (Math.hypot(P.pos.x - rs.x, P.pos.z - rs.z) < 2.6 && this.resupplyCd <= 0) {
           for (const w of this.arsenal.weapons) { w.reserve = w.def.maxReserve; }
           this.arsenal.grenades = 4;
           this.resupplyCd = 45;

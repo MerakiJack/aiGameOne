@@ -82,7 +82,7 @@ Raiders patrol the streets and are hostile to everyone.
 
 ### Survival: an upgrade every wave
 
-In Survival, clearing a wave grants one random upgrade for the rest of that run: body armour, running shoes, any weapon attachment, Mk II/III damage, or a new main gun (SMG or Marksman rifle, which replaces your current main gun). Once everything is maxed, you get a full ammo and frag refill instead. Survival upgrades are separate from your safehouse upgrades and reset every run.
+In Survival, clearing a wave grants one random upgrade for the rest of that run: body armour, running shoes, any weapon attachment, Mk II/III damage, or a new gun. A new gun (SMG or Marksman rifle) is an offer: press `E` / tap USE before the next wave starts to swap it for your main gun, or ignore it to keep yours. Once everything is maxed, you get a full ammo and frag refill instead. Survival upgrades are separate from your safehouse upgrades and reset every run.
 
 ### Workshop: upgrades from your loot
 

@@ -174,7 +174,7 @@ class TouchControls {
     if (press) inp.mousePressed[0] = true;
     // context buttons
     const rs = g.level.resupply;
-    const canUse = g.mode === 'raid' ? !!g.interactTarget : Math.hypot(P.pos.x - rs.x, P.pos.z - rs.z) < 2.6 && g.resupplyCd <= 0;
+    const canUse = g.mode === 'raid' ? !!g.interactTarget : !!g.gunOffer || Math.hypot(P.pos.x - rs.x, P.pos.z - rs.z) < 2.6 && g.resupplyCd <= 0;
     this.btns.use.classList.toggle('show', canUse);
     this.btns.heal.classList.toggle('show', g.mode === 'raid' && !!g.raid.bag.medkit && P.health < P.maxHealth - 5);
     this.btns.strike.classList.toggle('show', g.airstrikes > 0);

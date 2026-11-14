@@ -116,6 +116,15 @@ const Upg = {
   // Survival: after each cleared wave, one random upgrade (no costs, no workbench needed).
   // Only upgrades that matter in Survival are in the pool. A new gun becomes the main gun.
   SURVIVAL_POOL: ['P2', 'P3', 'W1', 'W2', 'W3', 'W4', 'W5', 'G1', 'G2', 'G3'],
+  // Survival: take the offered gun as the new main gun
+  takeGunOffer(g) {
+    if (!g.gunOffer) return;
+    const from = weaponDef(g.survPrimary, true).name;
+    g.survPrimary = g.gunOffer; g.gunOffer = null;
+    g.arsenal.refit(); g.arsenal.switchWeapon(0);
+    g.hud.popup(`${weaponDef(g.survPrimary, true).name} EQUIPPED (${from} DROPPED)`, 'bonus');
+    Sound.mech(1500, 0.5, 0.1);
+  },
   grantRandomSurvival(g) {
     const open = this.SURVIVAL_POOL.filter(id => (g.survUpg[id] || 0) < this.max(id) && !(id === 'W1' && g.survPrimary === 'dmr'));
     if (!open.length) {   // everything maxed: a refill instead
@@ -125,8 +134,12 @@ const Upg = {
     }
     const id = pick(open), lv = (g.survUpg[id] || 0) + 1, U = UPGRADES[id];
     g.survUpg[id] = lv;
-    if (id === 'G2') g.survPrimary = 'smg';
-    if (id === 'G3') g.survPrimary = 'dmr';
+    // a new gun is an offer: take it (E / USE) before the next wave starts, or keep yours
+    const gun = id === 'G2' ? 'smg' : id === 'G3' ? 'dmr' : null;
+    if (gun) {
+      g.gunOffer = gun;
+      return { title: `NEW GUN: ${WEAPONS[gun].name}`, desc: `${IS_TOUCH ? 'Tap USE' : 'Press E'} before the next wave to swap it for your ${weaponDef(g.survPrimary, true).name}, or ignore it to keep yours.` };
+    }
     const P = g.player, oldMax = P.maxHealth;
     P.maxHealth = this.maxHealth(false); P.speedMult = this.speedMult();
     P.health = Math.min(P.maxHealth, P.health + (P.maxHealth - oldMax));
