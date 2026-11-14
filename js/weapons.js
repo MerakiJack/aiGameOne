@@ -70,22 +70,46 @@ function buildViewModels() {
   // ---- Rifle ----
   {
     const g = new THREE.Group();
-    part(g, box(0.06, 0.085, 0.42), mat.metal, 0, 0, -0.05);
-    part(g, box(0.045, 0.018, 0.42), mat.poly, 0, 0.051, -0.08);
-    part(g, box(0.072, 0.078, 0.3), mat.tan, 0, -0.004, -0.39);
-    for (let i = 0; i < 5; i++) part(g, box(0.074, 0.012, 0.03), mat.poly, 0, 0.03, -0.27 - i * 0.055);
-    part(g, cyl(0.012, 0.22), mat.metal, 0, 0.005, -0.64);
-    part(g, cyl(0.02, 0.07), mat.poly, 0, 0.005, -0.77);
+    const oct = (r, l) => { const c = new THREE.CylinderGeometry(r, r, l, 8); c.rotateX(Math.PI / 2); c.rotateZ(Math.PI / 8); return c; };
+    // receiver: upper + lower, with ejection port and charging handle
+    part(g, box(0.058, 0.05, 0.4), mat.metal, 0, 0.018, -0.06);
+    part(g, box(0.054, 0.045, 0.24), mat.metal, 0, -0.03, -0.02);
+    part(g, box(0.004, 0.026, 0.06), mat.poly, 0.03, 0.02, -0.02);           // ejection port
+    part(g, cyl(0.008, 0.02, 8), mat.metal, 0.034, 0.02, 0.03);              // forward assist
+    part(g, box(0.03, 0.012, 0.03), mat.poly, 0, 0.044, 0.15);              // charging handle
+    part(g, box(0.07, 0.01, 0.03), mat.poly, 0, 0.044, 0.165);
+    // top rail along receiver and handguard
+    part(g, box(0.034, 0.012, 0.62), mat.poly, 0, 0.051, -0.2);
+    for (let i = 0; i < 12; i++) part(g, box(0.038, 0.004, 0.01), mat.poly, 0, 0.059, -0.2 - i * 0.026); // rail ribs (handguard only)
+    // handguard (octagonal, tan) with side rail sections
+    part(g, oct(0.042, 0.3), mat.tan, 0, 0, -0.39);
+    for (const sx of [-1, 1]) for (let i = 0; i < 4; i++) part(g, box(0.006, 0.02, 0.04), mat.poly, sx * 0.042, 0, -0.29 - i * 0.065);
+    // barrel, gas block, muzzle brake
+    part(g, cyl(0.012, 0.24), mat.metal, 0, 0.005, -0.65);
+    part(g, box(0.03, 0.03, 0.025), mat.metal, 0, 0.012, -0.56);
+    const brake = part(g, cyl(0.019, 0.07, 10), mat.poly, 0, 0.005, -0.78);
+    for (let i = 0; i < 3; i++) part(g, box(0.042, 0.006, 0.008), mat.metal, 0, 0.005, -0.76 - i * 0.018);
+    brake.castShadow = false;
+    // curved magazine (two segments) in its own group for the reload animation
     const magG = new THREE.Group(); magG.position.set(0, -0.06, -0.12); g.add(magG);
-    part(magG, box(0.042, 0.17, 0.075), mat.poly, 0, -0.07, -0.01, 0.22);
-    part(g, box(0.04, 0.11, 0.05), mat.poly, 0, -0.09, 0.08, -0.35);
-    part(g, box(0.05, 0.075, 0.22), mat.tan, 0, -0.015, 0.26);
-    part(g, box(0.052, 0.1, 0.03), mat.poly, 0, -0.02, 0.37);
+    part(magG, box(0.04, 0.1, 0.072), mat.poly, 0, -0.04, -0.005, 0.12);
+    part(magG, box(0.04, 0.1, 0.072), mat.poly, 0, -0.13, -0.028, 0.32);
+    part(magG, box(0.044, 0.016, 0.078), mat.poly, 0, -0.185, -0.045, 0.32);
+    // trigger guard, angled grip, stock with buttpad, sling
+    part(g, box(0.012, 0.008, 0.07), mat.poly, 0, -0.065, 0.025);
+    part(g, box(0.038, 0.11, 0.05), mat.poly, 0, -0.095, 0.085, -0.38);
+    part(g, box(0.04, 0.02, 0.05), mat.poly, 0, -0.145, 0.105, -0.38);
+    part(g, cyl(0.016, 0.16, 10), mat.metal, 0, -0.01, 0.2);               // buffer tube
+    part(g, box(0.05, 0.075, 0.17), mat.tan, 0, -0.025, 0.3);
+    part(g, box(0.052, 0.04, 0.12), mat.tan, 0, 0.015, 0.31);               // cheek riser
+    part(g, box(0.056, 0.105, 0.025), mat.poly, 0, -0.03, 0.395);           // buttpad
+    part(g, box(0.008, 0.018, 0.5), mat.sleeve, -0.034, -0.05, -0.05);      // sling
     // red dot optic: open frame so the dot is visible through it
     part(g, box(0.045, 0.02, 0.09), mat.poly, 0, 0.068, -0.05);
     part(g, box(0.006, 0.05, 0.06), mat.poly, -0.021, 0.098, -0.05);
     part(g, box(0.006, 0.05, 0.06), mat.poly, 0.021, 0.098, -0.05);
     part(g, box(0.048, 0.008, 0.06), mat.poly, 0, 0.126, -0.05);
+    part(g, cyl(0.009, 0.015, 8), mat.poly, 0.03, 0.096, -0.05);             // brightness knob
     part(g, new THREE.PlaneGeometry(0.036, 0.045), mat.lens, 0, 0.098, -0.07);
     const dot = part(g, new THREE.SphereGeometry(0.0014, 8, 6), mat.dot, 0, 0.09, -0.075);
     arms(g, [0.0, -0.11, 0.07], [0.0, -0.055, -0.4]);

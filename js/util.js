@@ -48,15 +48,16 @@ function rayBox(o, d, min, max, maxT, outN) {
 }
 
 // Box geometry whose UVs are scaled to world size so textures keep a constant density.
-function boxGeo(w, h, d, texScale = 2) {
-  const g = new THREE.BoxGeometry(w, h, d);
-  const uv = g.attributes.uv;
-  const dims = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
-  for (let f = 0; f < 6; f++) {
-    for (let i = 0; i < 4; i++) {
-      const idx = f * 4 + i;
-      uv.setXY(idx, uv.getX(idx) * dims[f][0] / texScale, uv.getY(idx) * dims[f][1] / texScale);
-    }
+function boxGeo(w, h, d, texScale = 2, hSegs = 1) {
+  const g = new THREE.BoxGeometry(w, h, d, 1, hSegs, 1);
+  const uv = g.attributes.uv, pos = g.attributes.position, nrm = g.attributes.normal;
+  // texture scale in world units: u/v come from the two axes each face spans
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i) + w / 2, y = pos.getY(i) + h / 2, z = pos.getZ(i) + d / 2;
+    const nx = Math.abs(nrm.getX(i)), ny = Math.abs(nrm.getY(i));
+    if (nx > 0.5) uv.setXY(i, z / texScale, y / texScale);
+    else if (ny > 0.5) uv.setXY(i, x / texScale, z / texScale);
+    else uv.setXY(i, x / texScale, y / texScale);
   }
   return g;
 }

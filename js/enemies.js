@@ -55,44 +55,76 @@ class Enemy {
     const root = new THREE.Group();
     const body = new THREE.Group(); root.add(body);
     const bx = (w, h, d) => new THREE.BoxGeometry(w, h, d);
-    const add = (parent, geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m; };
+    const G = Enemy.geo || (Enemy.geo = {
+      // capsules along y (legs, torso) and along z (arms, like the old boxes)
+      thigh: new THREE.CapsuleGeometry(0.085, 0.3, 3, 8),
+      shin: new THREE.CapsuleGeometry(0.07, 0.3, 3, 8),
+      chest: new THREE.CapsuleGeometry(0.17, 0.3, 4, 10),
+      upper: new THREE.CapsuleGeometry(0.058, 0.2, 3, 8).rotateX(Math.PI / 2),
+      fore: new THREE.CapsuleGeometry(0.052, 0.2, 3, 8).rotateX(Math.PI / 2),
+      shoulder: new THREE.SphereGeometry(0.075, 10, 8),
+      hand: new THREE.SphereGeometry(0.048, 8, 6),
+      head: new THREE.SphereGeometry(0.115, 14, 10),
+      neck: new THREE.CylinderGeometry(0.055, 0.06, 0.1, 8),
+      pelvis: new THREE.CylinderGeometry(0.19, 0.18, 0.14, 12),
+      handguard: new THREE.CylinderGeometry(0.03, 0.03, 0.26, 8).rotateX(Math.PI / 2),
+      barrel: new THREE.CylinderGeometry(0.011, 0.011, 0.18, 6).rotateX(Math.PI / 2),
+    });
+    const add = (parent, geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => {
+      const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = true; parent.add(m); return m;
+    };
     // legs
     const legs = [];
     for (const sx of [-1, 1]) {
       const hip = new THREE.Group(); hip.position.set(sx * 0.11, 0.9, 0); body.add(hip);
-      add(hip, bx(0.17, 0.5, 0.2), M.pants[v], 0, -0.25, 0);
-      const knee = new THREE.Group(); knee.position.set(0, -0.48, 0); hip.add(knee);
-      add(knee, bx(0.15, 0.42, 0.17), M.pants[v], 0, -0.2, 0);
-      add(knee, bx(0.16, 0.1, 0.27), M.boot, 0, -0.37, -0.04);
+      add(hip, G.thigh, M.pants[v], 0, -0.22, 0);
+      const knee = new THREE.Group(); knee.position.set(0, -0.47, 0); hip.add(knee);
+      add(knee, bx(0.12, 0.11, 0.05), M.vest, 0, -0.02, -0.075); // knee pad
+      add(knee, G.shin, M.pants[v], 0, -0.2, 0);
+      add(knee, bx(0.13, 0.1, 0.26), M.boot, 0, -0.38, -0.045);
+      add(knee, bx(0.135, 0.03, 0.27), M.gun, 0, -0.44, -0.045); // sole
       legs.push({ hip, knee });
     }
     // torso
     const torso = new THREE.Group(); torso.position.set(0, 0.9, 0); body.add(torso);
-    add(torso, bx(0.44, 0.58, 0.25), M.uniforms[v], 0, 0.3, 0);
-    add(torso, bx(0.48, 0.38, 0.31), M.vest, 0, 0.32, 0);
-    add(torso, bx(0.46, 0.08, 0.27), M.pants[v], 0, 0.02, 0);
+    const pel = add(torso, G.pelvis, M.pants[v], 0, 0.04, 0); pel.scale.set(1, 1, 0.72);
+    add(torso, bx(0.42, 0.05, 0.27), M.boot, 0, 0.1, 0); // belt
+    const chest = add(torso, G.chest, M.uniforms[v], 0, 0.33, 0); chest.scale.set(1.25, 1, 0.78);
+    add(torso, bx(0.45, 0.34, 0.3), M.vest, 0, 0.34, 0);
+    for (const px of [-0.12, 0, 0.12]) add(torso, bx(0.1, 0.12, 0.05), M.vest, px, 0.25, -0.17); // mag pouches
+    add(torso, bx(0.08, 0.1, 0.05), M.vest, 0.17, 0.43, -0.16); // radio pouch
+    add(torso, bx(0.3, 0.3, 0.12), M.pants[v], 0, 0.36, 0.2); // pack
+    add(torso, G.shoulder, M.uniforms[v], 0.24, 0.5, 0);
+    add(torso, G.shoulder, M.uniforms[v], -0.24, 0.5, 0);
     // head
     const head = new THREE.Group(); head.position.set(0, 0.62, 0); torso.add(head);
-    add(head, bx(0.1, 0.08, 0.1), M.skin, 0, 0.03, 0);
-    add(head, bx(0.21, 0.23, 0.23), M.mask, 0, 0.17, 0);
-    add(head, bx(0.17, 0.05, 0.02), M.skin, 0, 0.19, -0.115);
-    const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 8, 0, TAU, 0, Math.PI / 2), M.helmet);
-    helmet.position.set(0, 0.25, 0); helmet.scale.set(1.05, 0.9, 1.1); helmet.castShadow = true;
+    add(head, G.neck, M.skin, 0, 0.03, 0);
+    const skull = add(head, G.head, M.mask, 0, 0.17, 0); skull.scale.set(0.95, 1.08, 1);
+    add(head, bx(0.15, 0.045, 0.04), M.skin, 0, 0.19, -0.095); // eye slit
+    const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.15, 14, 8, 0, TAU, 0, Math.PI / 2), M.helmet);
+    helmet.position.set(0, 0.22, 0); helmet.scale.set(1.05, 0.9, 1.1); helmet.castShadow = true;
     head.add(helmet);
-    // arms holding rifle (aim pose)
+    const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.162, 0.165, 0.025, 14), M.helmet);
+    rim.scale.set(1.05, 1, 1.1); helmet.add(rim);
+    // arms holding the rifle (aim pose); capsules follow the old box layout
     const armR = new THREE.Group(); armR.position.set(0.27, 0.52, 0); torso.add(armR);
-    add(armR, bx(0.12, 0.12, 0.34), M.uniforms[v], 0, -0.08, -0.12).rotation.x = 0.5;
-    add(armR, bx(0.11, 0.11, 0.3), M.uniforms[v], -0.08, -0.16, -0.36);
+    add(armR, G.upper, M.uniforms[v], 0, -0.08, -0.12, 0.5);
+    add(armR, G.fore, M.uniforms[v], -0.08, -0.16, -0.36);
+    add(armR, G.hand, M.boot, -0.1, -0.17, -0.5);
     const armL = new THREE.Group(); armL.position.set(-0.27, 0.52, 0); torso.add(armL);
-    const ua = add(armL, bx(0.12, 0.12, 0.34), M.uniforms[v], 0.02, -0.08, -0.14); ua.rotation.set(0.4, -0.3, 0);
-    add(armL, bx(0.11, 0.11, 0.34), M.uniforms[v], 0.18, -0.12, -0.42).rotation.y = -0.5;
+    add(armL, G.upper, M.uniforms[v], 0.02, -0.08, -0.14, 0.4, -0.3, 0);
+    add(armL, G.fore, M.uniforms[v], 0.18, -0.12, -0.42, 0, -0.5, 0);
+    add(armL, G.hand, M.boot, 0.24, -0.12, -0.54);
     add(armL, bx(0.13, 0.05, 0.13), M.band, 0.02, -0.02, -0.12);
     // rifle
     const gun = new THREE.Group(); gun.position.set(0.14, 0.38, -0.3); torso.add(gun);
-    add(gun, bx(0.06, 0.1, 0.5), M.gun, 0, 0, -0.1);
-    add(gun, bx(0.04, 0.04, 0.28), M.gun, 0, 0.01, -0.48);
-    add(gun, bx(0.04, 0.14, 0.07), M.gun, 0, -0.1, -0.12);
-    add(gun, bx(0.05, 0.08, 0.2), M.gun, 0, -0.02, 0.22);
+    add(gun, bx(0.055, 0.09, 0.3), M.gun, 0, 0, -0.02);               // receiver
+    add(gun, G.handguard, M.gun, 0, 0.005, -0.3);
+    add(gun, G.barrel, M.gun, 0, 0.01, -0.5);
+    add(gun, bx(0.045, 0.14, 0.06), M.gun, 0, -0.1, -0.08, 0.25);       // magazine
+    add(gun, bx(0.035, 0.09, 0.04), M.gun, 0, -0.07, 0.07, -0.3);       // grip
+    add(gun, bx(0.045, 0.07, 0.2), M.gun, 0, -0.015, 0.22);             // stock
+    add(gun, bx(0.035, 0.04, 0.08), M.gun, 0, 0.065, -0.03);            // optic
     const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.01, -0.64); gun.add(muzzle);
 
     this.mesh = root; this.body = body; this.legs = legs; this.torso = torso; this.head = head;
@@ -436,6 +468,9 @@ class Enemy {
     }
     this.recoil = Math.max(0, (this.recoil || 0) - dt * 0.6);
     this.torso.rotation.x = pitch * 0.6 + (this.flinch > 0 ? 0.2 : 0) + this.recoil - walk * 0.08;
+    // a little sway while walking
+    this.torso.rotation.z = Math.sin(this.walkPhase) * 0.035 * walk;
+    this.torso.rotation.y = Math.sin(this.walkPhase) * 0.06 * walk;
     this.mesh.position.copy(this.pos);
     this.mesh.rotation.y = this.yaw;
   }

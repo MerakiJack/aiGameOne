@@ -19,6 +19,7 @@ function makeTextures() {
       for (let j = 0; j < 6; j++) { x += rand(-14, 14); y += rand(4, 16); g.lineTo(x, y); }
       g.stroke();
     }
+    weatherStreaks(g, s, 'rgba(95,72,48,');
   });
   const concrete = canvasTexture(256, (g, s) => {
     noiseFill(g, s, '#9a9890', [
@@ -27,6 +28,7 @@ function makeTextures() {
     ]);
     g.strokeStyle = 'rgba(60,60,55,0.4)'; g.lineWidth = 2;
     g.strokeRect(0, 0, s, s);
+    weatherStreaks(g, s, 'rgba(55,52,46,');
   });
   const wood = canvasTexture(128, (g, s) => {
     g.fillStyle = '#8b6a3e'; g.fillRect(0, 0, s, s);
@@ -77,6 +79,25 @@ function makeTextures() {
   return { sand, plaster, concrete, wood, container, sandbag, asphalt };
 }
 
+// faint vertical rain streaks running down from the top of a texture tile.
+// They're stains, not relief, so normal maps are generated from a copy taken before they're drawn.
+function weatherStreaks(g, s, rgbaPrefix) {
+  const before = document.createElement('canvas'); before.width = before.height = s;
+  before.getContext('2d').drawImage(g.canvas, 0, 0);
+  g.canvas.heightSource = before;
+  for (let i = 0; i < 10; i++) {
+    const x = Math.random() * s, w = rand(2, 7), len = rand(0.3, 1) * s;
+    const gr = g.createLinearGradient(0, 0, 0, len);
+    gr.addColorStop(0, rgbaPrefix + rand(0.05, 0.12).toFixed(2) + ')');
+    gr.addColorStop(1, rgbaPrefix + '0)');
+    g.fillStyle = gr;
+    g.fillRect(x, 0, w, len);
+  }
+}
+
+// Ground grime: darker, warmer near the base of anything standing on the ground.
+const GRIME = { base: [0.6, 0.55, 0.48], height: 1.6 };
+
 function buildLevel(scene) {
   const colliders = [];
   const T = makeTextures();
@@ -105,7 +126,18 @@ function buildLevel(scene) {
   };
 
   function addBox(x, y, z, w, h, d, mat, opts = {}) {
-    const mesh = new THREE.Mesh(boxGeo(w, h, d, opts.tex || 2), mat);
+    const geo = boxGeo(w, h, d, opts.tex || 2, h > 0.8 ? Math.min(12, Math.ceil(h / 0.5)) : 1);
+    // grime: vertex colours darken surfaces near the ground (baked once, no per-frame cost)
+    const pos = geo.attributes.position, col = new Float32Array(pos.count * 3);
+    const tint = rand(0.94, 1.0);
+    for (let i = 0; i < pos.count; i++) {
+      const wy = y + pos.getY(i) + h / 2;
+      const f = smooth(wy / GRIME.height);
+      for (let c = 0; c < 3; c++) col[i * 3 + c] = lerp(GRIME.base[c], 1, f) * tint;
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    mat.vertexColors = true;
+    const mesh = new THREE.Mesh(geo, mat);
     mesh.position.set(x, y + h / 2, z);
     mesh.castShadow = opts.cast !== false;
     mesh.receiveShadow = true;
@@ -202,6 +234,7 @@ function buildLevel(scene) {
   // ---------- Ground, roads ----------
   const groundTex = T.sand.clone(); groundTex.needsUpdate = true; groundTex.repeat.set(160, 160);
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(640, 640), std({ map: groundTex }));
+  ground.material.userData.antiTile = true;
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
   scene.add(ground);
@@ -210,6 +243,7 @@ function buildLevel(scene) {
   function road(x, z, w, d) {
     const tex = T.asphalt.clone(); tex.needsUpdate = true; tex.repeat.set(w / 4, d / 4);
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), std({ map: tex, polygonOffset: true, polygonOffsetFactor: -1 }));
+    m.material.userData.antiTile = true;
     m.rotation.x = -Math.PI / 2; m.position.set(x, 0.01, z); m.receiveShadow = true;
     scene.add(m);
   }
@@ -311,6 +345,7 @@ function buildLevel(scene) {
     return null;
   };
   const duneMat = std({ map: groundTex, color: 0xe8d3ad });
+  duneMat.userData.antiTile = true;
   for (let i = 0; i < 40; i++) {
     const sx = rand(20, 45), sz = rand(15, 35);
     const at = placeOutside((i / 40) * TAU, 85, 190, Math.max(sx, sz), 6);
@@ -330,6 +365,8 @@ function buildLevel(scene) {
     m.rotation.y = rand(0, TAU);
     m.userData.backdrop = Math.hypot(w, d) / 2;
   }
+
+  buildProps(scene, colliders, addCollider, M);
 
   // ---------- Navigation grid ----------
   const nav = new NavGrid(colliders, 50, 1.0);

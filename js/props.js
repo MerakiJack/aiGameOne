@@ -1,0 +1,220 @@
+'use strict';
+// Set dressing: palm trees, power poles with sagging wires, oil barrels, tire stacks and rubble piles.
+// Each kind is merged into one mesh, so the whole set costs a handful of draw calls.
+
+// Merge geometries (each with a transform) into one non-indexed BufferGeometry with position/normal/uv.
+function mergeGeos(list) {
+  let n = 0;
+  const parts = list.map(({ geo, m }) => {
+    const g = (geo.index ? geo.toNonIndexed() : geo.clone());
+    if (m) g.applyMatrix4(m);
+    if (!g.attributes.normal) g.computeVertexNormals();
+    n += g.attributes.position.count;
+    return g;
+  });
+  const pos = new Float32Array(n * 3), nrm = new Float32Array(n * 3), uv = new Float32Array(n * 2);
+  let o = 0;
+  for (const g of parts) {
+    const c = g.attributes.position.count;
+    pos.set(g.attributes.position.array, o * 3);
+    nrm.set(g.attributes.normal.array, o * 3);
+    if (g.attributes.uv) uv.set(g.attributes.uv.array, o * 2);
+    o += c;
+    g.dispose();
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+  out.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  out.computeBoundingSphere();
+  return out;
+}
+
+function buildProps(scene, colliders, addCollider, M) {
+  const mat4 = (x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) =>
+    new THREE.Matrix4().compose(new V3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')), new V3(sx, sy, sz));
+
+  // keep props off roads, out of doorways and away from gameplay spots
+  const keepAway = [[0, 42], [4, 44], [-14, 38]];
+  if (typeof NPCS !== 'undefined') for (const d of Object.values(NPCS)) { keepAway.push(d.pos, d.crate); for (const gp of d.guards || []) keepAway.push(gp); }
+  if (typeof CRATE_SPOTS !== 'undefined') keepAway.push(...CRATE_SPOTS);
+  if (typeof EXTRACT_SPOTS !== 'undefined') keepAway.push(...EXTRACT_SPOTS);
+  if (typeof CACHE_SPOT !== 'undefined') keepAway.push(CACHE_SPOT);
+  const onRoad = (x, z) => (Math.abs(x) < 4.6 && Math.abs(z) < 50) || (Math.abs(z + 6) < 4.2 && Math.abs(x) < 50);
+  function clear(x, z, r) {
+    const inside = Math.abs(x) < 50 && Math.abs(z) < 50;
+    if (inside && onRoad(x, z)) return false;
+    if (inside && keepAway.some(([px, pz]) => Math.hypot(px - x, pz - z) < r + 2.6)) return false;
+    for (const c of colliders) {
+      if (c.max.y < 0.3) continue;
+      const dx = Math.max(c.min.x - x, 0, x - c.max.x), dz = Math.max(c.min.z - z, 0, z - c.max.z);
+      if (Math.hypot(dx, dz) < r) return false;
+    }
+    return true;
+  }
+
+  // ---------------------------------------------------------------- palms
+  const frondTex = canvasTexture(64, (g, s) => {
+    g.clearRect(0, 0, s, s);
+    g.strokeStyle = '#4f6a2c'; g.lineCap = 'round';
+    for (let i = 0; i < 26; i++) {
+      const y = (i / 26) * s;
+      const len = s * 0.48 * Math.sin(Math.PI * (0.15 + 0.85 * i / 26));
+      g.lineWidth = 3;
+      g.strokeStyle = i % 2 ? '#56722f' : '#647f38';
+      g.beginPath(); g.moveTo(s / 2, y); g.lineTo(s / 2 - len, y + 6); g.stroke();
+      g.beginPath(); g.moveTo(s / 2, y); g.lineTo(s / 2 + len, y + 6); g.stroke();
+    }
+    g.strokeStyle = '#7c7244'; g.lineWidth = 3;
+    g.beginPath(); g.moveTo(s / 2, 0); g.lineTo(s / 2, s); g.stroke();
+  });
+  frondTex.wrapS = frondTex.wrapT = THREE.ClampToEdgeWrapping;
+  const trunkTex = canvasTexture(64, (g, s) => {
+    g.fillStyle = '#7a6448'; g.fillRect(0, 0, s, s);
+    for (let y = 0; y < s; y += 8) { g.fillStyle = 'rgba(40,28,16,0.45)'; g.fillRect(0, y, s, 2); g.fillStyle = 'rgba(160,140,110,0.25)'; g.fillRect(0, y + 2, s, 2); }
+  });
+  const trunkMat = new THREE.MeshStandardMaterial({ map: trunkTex, roughness: 0.95 });
+  const frondMat = new THREE.MeshStandardMaterial({ map: frondTex, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.8 });
+  const nutMat = new THREE.MeshStandardMaterial({ color: 0x4a3420, roughness: 0.8 });
+
+  function frondGeo(L) {
+    const g = new THREE.PlaneGeometry(1.1, L, 1, 8);
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const t = (p.getY(i) + L / 2) / L, x = p.getX(i);
+      const w = x * Math.pow(Math.sin(Math.PI * Math.min(1, 0.12 + t)), 0.6);
+      p.setXYZ(i, w, L * (0.35 * t - 0.8 * t * t) - Math.abs(w) * 0.35, L * t * 0.95);
+    }
+    g.computeVertexNormals();
+    return g;
+  }
+  const trunks = [], fronds = [], nuts = [];
+  const palmSpots = [[-12, 30], [12, 24], [-36, 30], [38, 14], [-40, -36], [18, -44], [-24, 4], [26, -18], [42, -30], [-46, 14],
+    [-62, 22], [60, -32], [12, 64], [-32, -64], [66, 40], [-70, -10], [36, 70], [-58, 58]];
+  for (const [px, pz] of palmSpots) {
+    if (!clear(px, pz, 1.2)) continue;
+    const H = rand(6, 8.5), lean = rand(0.6, 2.2), la = rand(0, TAU);
+    const top = (t) => new V3(px + Math.cos(la) * lean * t * t, H * t, pz + Math.sin(la) * lean * t * t);
+    const segs = 6;
+    for (let k = 0; k < segs; k++) {
+      const a = top(k / segs), b = top((k + 1) / segs);
+      const len = a.distanceTo(b);
+      const geo = new THREE.CylinderGeometry(0.2 - 0.06 * (k + 1) / segs, 0.22 - 0.06 * k / segs, len, 8, 1, true);
+      const dir = b.clone().sub(a).normalize();
+      const q = new THREE.Quaternion().setFromUnitVectors(new V3(0, 1, 0), dir);
+      const mid = a.clone().add(b).multiplyScalar(0.5);
+      trunks.push({ geo, m: new THREE.Matrix4().compose(mid, q, new V3(1, 1, 1)) });
+    }
+    const crown = top(1);
+    const nF = randi(9, 12);
+    for (let f = 0; f < nF; f++) {
+      const ang = (f / nF) * TAU + rand(-0.2, 0.2);
+      fronds.push({ geo: frondGeo(rand(2.6, 3.6)), m: mat4(crown.x, crown.y, crown.z, rand(-0.35, 0.15), ang, rand(-0.15, 0.15)) });
+    }
+    for (let c = 0; c < 4; c++) nuts.push({ geo: new THREE.SphereGeometry(0.11, 7, 5), m: mat4(crown.x + rand(-0.2, 0.2), crown.y - 0.2, crown.z + rand(-0.2, 0.2)) });
+    if (Math.abs(px) < 50 && Math.abs(pz) < 50) addCollider(px - 0.25, 0, pz - 0.25, px + 0.25, 2.5, pz + 0.25);
+  }
+
+  // ---------------------------------------------------------------- power poles and wires
+  const poleMat = new THREE.MeshStandardMaterial({ color: 0x6b5a46, roughness: 0.9, map: M.wood.map });
+  const wireMat = new THREE.MeshStandardMaterial({ color: 0x1e1e1e, roughness: 0.6 });
+  const poleParts = [], wireParts = [];
+  const lines = [
+    [[-70, -10.8], [-46, -10.8], [-23, -10.8], [-1.2, -10.8], [21, -10.8], [46, -10.8], [72, -10.8], [96, -10.8]],
+    [[-9, 47], [-9, 70], [-9, 94]],
+  ];
+  const ARM = 7.6;
+  for (const line of lines) {
+    const placed = [];
+    for (const [x, z] of line) {
+      if (!clear(x, z, 0.5)) continue;
+      placed.push([x, z]);
+      poleParts.push({ geo: new THREE.CylinderGeometry(0.1, 0.14, 8.4, 8), m: mat4(x, 4.2, z) });
+      const alongX = line[0][1] === line[1][1];
+      poleParts.push({ geo: new THREE.BoxGeometry(alongX ? 0.12 : 1.8, 0.12, alongX ? 1.8 : 0.12), m: mat4(x, ARM, z) });
+      for (const s of [-0.75, 0.75]) poleParts.push({ geo: new THREE.CylinderGeometry(0.04, 0.05, 0.16, 6), m: mat4(x + (alongX ? 0 : s), ARM + 0.12, z + (alongX ? s : 0)) });
+      if (Math.abs(x) < 50 && Math.abs(z) < 50) addCollider(x - 0.18, 0, z - 0.18, x + 0.18, 8.4, z + 0.18);
+    }
+    for (let i = 0; i + 1 < placed.length; i++) {
+      const [ax, az] = placed[i], [bx, bz] = placed[i + 1];
+      const alongX = az === bz;
+      for (const s of [-0.75, 0.75]) {
+        const pts = [];
+        const span = Math.hypot(bx - ax, bz - az), sag = 0.035 * span;
+        for (let k = 0; k <= 12; k++) {
+          const t = k / 12;
+          pts.push(new V3(ax + (bx - ax) * t + (alongX ? 0 : s), ARM + 0.2 - sag * 4 * t * (1 - t), az + (bz - az) * t + (alongX ? s : 0)));
+        }
+        wireParts.push({ geo: new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, 0.014, 4) });
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------- barrels and tires
+  const barrelMats = [0x2f4f6f, 0x7a4a2a, 0x4d5a32, 0x8a2f22].map(c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.55, metalness: 0.35, map: M.metal.map || null }));
+  const barrelParts = barrelMats.map(() => []);
+  const barrelGroups = [[-18, 10], [16, -14], [-34, -12], [34, 34], [-44, -34], [8, 16], [-28, -20], [40, 4]];
+  for (const [gx, gz] of barrelGroups) {
+    const n = randi(2, 4);
+    for (let i = 0; i < n; i++) {
+      const x = gx + rand(-0.8, 0.8), z = gz + rand(-0.8, 0.8);
+      if (!clear(x, z, 0.4)) continue;
+      const tipped = i === n - 1 && Math.random() < 0.4;
+      const mi = randi(0, barrelMats.length - 1);
+      const geo = new THREE.CylinderGeometry(0.29, 0.29, 0.88, 14);
+      const ribs = new THREE.TorusGeometry(0.29, 0.018, 4, 14); ribs.rotateX(Math.PI / 2);
+      const ry = rand(0, TAU);
+      const m = tipped ? mat4(x, 0.29, z, Math.PI / 2, ry, 0) : mat4(x, 0.44, z, 0, ry, 0);
+      barrelParts[mi].push({ geo, m });
+      for (const ry2 of [-0.2, 0.2]) {
+        const r = ribs.clone(); r.translate(0, ry2, 0);
+        barrelParts[mi].push({ geo: r, m });
+      }
+      if (tipped) addCollider(x - 0.45, 0, z - 0.45, x + 0.45, 0.58, z + 0.45);
+      else addCollider(x - 0.29, 0, z - 0.29, x + 0.29, 0.88, z + 0.29);
+    }
+  }
+  const tireParts = [];
+  for (const [x, z] of [[-26, -38], [26, 40], [40, -8], [-40, 24], [10, -30]]) {
+    if (!clear(x, z, 0.6)) continue;
+    const n = randi(2, 4);
+    for (let i = 0; i < n; i++) {
+      const t = new THREE.TorusGeometry(0.3, 0.13, 8, 16);
+      tireParts.push({ geo: t, m: mat4(x + rand(-0.05, 0.05), 0.13 + i * 0.25, z + rand(-0.05, 0.05), Math.PI / 2, 0, rand(0, TAU)) });
+    }
+    addCollider(x - 0.45, 0, z - 0.45, x + 0.45, 0.13 + n * 0.25, z + 0.45);
+  }
+
+  // ---------------------------------------------------------------- rubble piles
+  const rubbleA = M.plasterB.clone(); rubbleA.vertexColors = false; rubbleA.color.set(0xd8c7a6);
+  const rubbleB = M.concrete.clone(); rubbleB.vertexColors = false;
+  const rubA = [], rubB = [];
+  for (const [x, z] of [[-21, -14.6], [22.4, 15], [-8.6, 26], [36, -43.6], [-45, -39], [45, 17], [-30, 9], [8, -33]]) {
+    if (!clear(x, z, 0.2)) continue;
+    const n = randi(10, 16);
+    for (let i = 0; i < n; i++) {
+      const a = rand(0, TAU), r = rand(0, 1.2) * (1 - i / n * 0.5);
+      const sz = rand(0.18, 0.55);
+      const geo = Math.random() < 0.6 ? new THREE.BoxGeometry(sz, sz * rand(0.4, 0.8), sz * rand(0.6, 1.2)) : new THREE.DodecahedronGeometry(sz * 0.5, 0);
+      (Math.random() < 0.6 ? rubA : rubB).push({ geo, m: mat4(x + Math.cos(a) * r, sz * 0.2 + (1.2 - r) * 0.12, z + Math.sin(a) * r, rand(-0.6, 0.6), rand(0, TAU), rand(-0.6, 0.6)) });
+    }
+  }
+
+  // ---------------------------------------------------------------- add merged meshes
+  const addMerged = (parts, mat, cast = true) => {
+    if (!parts.length) return;
+    const mesh = new THREE.Mesh(mergeGeos(parts), mat);
+    mesh.castShadow = cast; mesh.receiveShadow = true;
+    mesh.userData.prop = true;
+    scene.add(mesh);
+  };
+  addMerged(trunks, trunkMat);
+  addMerged(fronds, frondMat);
+  addMerged(nuts, nutMat);
+  addMerged(poleParts, poleMat);
+  addMerged(wireParts, wireMat, false);
+  barrelParts.forEach((p, i) => addMerged(p, barrelMats[i]));
+  addMerged(tireParts, M.tire);
+  addMerged(rubA, rubbleA);
+  addMerged(rubB, rubbleB);
+}

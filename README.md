@@ -156,6 +156,13 @@ Everything is still generated in code. At startup the game also builds:
 - **Contact shadows:** soft darkening on the ground around walls, containers, cars and barriers.
 - **Sharper sun shadows:** during play, the shadow map covers only the area around you, which roughly doubles shadow detail at the same cost.
 - **Scattered detail:** instanced rocks, and rubble along the base of walls.
+- **Props:** palm trees, power poles with sagging wires, oil barrels, tire stacks and rubble piles (`js/props.js`). Each kind is merged into a single mesh, and the solid ones have collision.
+- **Characters and weapon:** soldiers and survivors are built from rounded parts (helmets, vests with pouches, packs, knee pads) and sway slightly as they walk. The first-person rifle has a railed handguard, a muzzle brake, a curved magazine and a proper stock.
+- **Sky and haze:** drifting procedural clouds, a dusty band along the horizon, and exponential fog, so distance fades into the air.
+- **Weathering:** surfaces darken toward the ground (baked into vertex colours), and plaster and concrete carry faint rain streaks.
+- **Less visible tiling:** ground, roads and dunes blend their texture at two scales with a slow large-scale variation.
+- **Dust in the air:** a few sunlit motes drift around the player.
+- **Colour:** AgX tone mapping, which handles bright sun and highlights more naturally than ACES.
 
 Frame rate is protected automatically: if frames take longer than about 22 ms, the render resolution steps down (to as low as 60%), and it steps back up after a few seconds of headroom. The rocks and rubble don't cast shadows (that was their main cost), and phones and tablets get fewer of them.
 
@@ -168,7 +175,8 @@ js/util.js        math helpers, ray/box intersection, procedural textures
 js/audio.js       synthesized sound effects (Web Audio)
 js/level.js       map construction, colliders, navigation grid + A*
 js/effects.js     particles, decals, tracers, explosions
-js/graphics.js    normal maps, sky lighting, contact shadows, scattered detail, resolution scaling
+js/graphics.js    normal maps, sky lighting, contact shadows, scattered detail, anti-tiling, dust, resolution scaling
+js/props.js       palm trees, power lines, barrels, tires, rubble piles
 js/weapons.js     weapon stats, first-person viewmodels, firing/reload logic
 js/enemies.js     soldier model and AI (raiders patrol in Extraction)
 js/world.js       Extraction rules and saved world: items, jobs, trades, memories, gossip, allowed AI actions
