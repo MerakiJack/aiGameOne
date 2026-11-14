@@ -13,12 +13,14 @@ function mergeGeos(list) {
     return g;
   });
   const pos = new Float32Array(n * 3), nrm = new Float32Array(n * 3), uv = new Float32Array(n * 2);
+  const hasCol = parts.some(g => g.attributes.color), col = hasCol ? new Float32Array(n * 3).fill(1) : null;
   let o = 0;
   for (const g of parts) {
     const c = g.attributes.position.count;
     pos.set(g.attributes.position.array, o * 3);
     nrm.set(g.attributes.normal.array, o * 3);
     if (g.attributes.uv) uv.set(g.attributes.uv.array, o * 2);
+    if (col && g.attributes.color) col.set(g.attributes.color.array, o * 3);
     o += c;
     g.dispose();
   }
@@ -26,6 +28,7 @@ function mergeGeos(list) {
   out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   out.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
   out.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  if (col) out.setAttribute('color', new THREE.BufferAttribute(col, 3));
   out.computeBoundingSphere();
   return out;
 }
@@ -54,37 +57,34 @@ function buildProps(scene, colliders, addCollider, M) {
   }
 
   // ---------------------------------------------------------------- palms
-  const frondTex = canvasTexture(64, (g, s) => {
-    g.clearRect(0, 0, s, s);
-    g.strokeStyle = '#4f6a2c'; g.lineCap = 'round';
-    for (let i = 0; i < 26; i++) {
-      const y = (i / 26) * s;
-      const len = s * 0.48 * Math.sin(Math.PI * (0.15 + 0.85 * i / 26));
-      g.lineWidth = 3;
-      g.strokeStyle = i % 2 ? '#56722f' : '#647f38';
-      g.beginPath(); g.moveTo(s / 2, y); g.lineTo(s / 2 - len, y + 6); g.stroke();
-      g.beginPath(); g.moveTo(s / 2, y); g.lineTo(s / 2 + len, y + 6); g.stroke();
-    }
-    g.strokeStyle = '#7c7244'; g.lineWidth = 3;
-    g.beginPath(); g.moveTo(s / 2, 0); g.lineTo(s / 2, s); g.stroke();
-  });
-  frondTex.wrapS = frondTex.wrapT = THREE.ClampToEdgeWrapping;
   const trunkTex = canvasTexture(64, (g, s) => {
     g.fillStyle = '#7a6448'; g.fillRect(0, 0, s, s);
     for (let y = 0; y < s; y += 8) { g.fillStyle = 'rgba(40,28,16,0.45)'; g.fillRect(0, y, s, 2); g.fillStyle = 'rgba(160,140,110,0.25)'; g.fillRect(0, y + 2, s, 2); }
   });
   const trunkMat = new THREE.MeshStandardMaterial({ map: trunkTex, roughness: 0.95 });
-  const frondMat = new THREE.MeshStandardMaterial({ map: frondTex, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.8 });
+  // fronds are real geometry (no alpha cutout: discarding pixels is slow on phone GPUs)
+  const frondMat = new THREE.MeshStandardMaterial({ color: 0x5d7a34, side: THREE.DoubleSide, roughness: 0.8, vertexColors: true });
   const nutMat = new THREE.MeshStandardMaterial({ color: 0x4a3420, roughness: 0.8 });
 
+  // One frond: a drooping rib with a row of leaflet triangles down each side.
   function frondGeo(L) {
-    const g = new THREE.PlaneGeometry(1.1, L, 1, 8);
-    const p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      const t = (p.getY(i) + L / 2) / L, x = p.getX(i);
-      const w = x * Math.pow(Math.sin(Math.PI * Math.min(1, 0.12 + t)), 0.6);
-      p.setXYZ(i, w, L * (0.35 * t - 0.8 * t * t) - Math.abs(w) * 0.35, L * t * 0.95);
+    const rib = (t) => new V3(0, L * (0.35 * t - 0.8 * t * t), L * t * 0.95);
+    const pos = [], col = [];
+    const N = 11;
+    for (let i = 0; i < N; i++) {
+      const t0 = 0.08 + 0.9 * i / N, t1 = 0.08 + 0.9 * (i + 0.8) / N;
+      const a = rib(t0), b = rib(t1);
+      const w = 0.55 * Math.sin(Math.PI * Math.min(1, t0 + 0.1)) + 0.08;
+      const shade = rand(0.85, 1.1);
+      for (const side of [-1, 1]) {
+        const tip = rib(Math.min(1, t0 + 0.08)).add(new V3(side * w, -0.12 - w * 0.25, 0));
+        pos.push(a.x, a.y, a.z, b.x, b.y, b.z, tip.x, tip.y, tip.z);
+        for (let k = 0; k < 3; k++) col.push(shade * (k === 2 ? 1.1 : 0.9), shade * (k === 2 ? 1.05 : 0.95), shade);
+      }
     }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     g.computeVertexNormals();
     return g;
   }
@@ -111,7 +111,7 @@ function buildProps(scene, colliders, addCollider, M) {
       const ang = (f / nF) * TAU + rand(-0.2, 0.2);
       fronds.push({ geo: frondGeo(rand(2.6, 3.6)), m: mat4(crown.x, crown.y, crown.z, rand(-0.35, 0.15), ang, rand(-0.15, 0.15)) });
     }
-    for (let c = 0; c < 4; c++) nuts.push({ geo: new THREE.SphereGeometry(0.11, 7, 5), m: mat4(crown.x + rand(-0.2, 0.2), crown.y - 0.2, crown.z + rand(-0.2, 0.2)) });
+    for (let c = 0; c < 3; c++) nuts.push({ geo: new THREE.SphereGeometry(0.11, 6, 4), m: mat4(crown.x + rand(-0.2, 0.2), crown.y - 0.2, crown.z + rand(-0.2, 0.2)) });
     if (Math.abs(px) < 50 && Math.abs(pz) < 50) addCollider(px - 0.25, 0, pz - 0.25, px + 0.25, 2.5, pz + 0.25);
   }
 
@@ -179,7 +179,7 @@ function buildProps(scene, colliders, addCollider, M) {
     if (!clear(x, z, 0.6)) continue;
     const n = randi(2, 4);
     for (let i = 0; i < n; i++) {
-      const t = new THREE.TorusGeometry(0.3, 0.13, 8, 16);
+      const t = new THREE.TorusGeometry(0.3, 0.13, 6, 12);
       tireParts.push({ geo: t, m: mat4(x + rand(-0.05, 0.05), 0.13 + i * 0.25, z + rand(-0.05, 0.05), Math.PI / 2, 0, rand(0, TAU)) });
     }
     addCollider(x - 0.45, 0, z - 0.45, x + 0.45, 0.13 + n * 0.25, z + 0.45);
