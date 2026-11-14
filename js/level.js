@@ -299,20 +299,36 @@ function buildLevel(scene) {
   addBox(resupply.x + 1.3, 0, resupply.z, 0.8, 0.6, 0.8, M.ammo, { tex: 1 });
 
   // ---------- Backdrop: dunes, distant ruins ----------
+  // Backdrop pieces have no collision, so keep them clear of the square compound:
+  // the gap between their footprint and the perimeter wall (|x|, |z| = 50) must exceed `gap`.
+  const wallGap = (x, z) => Math.hypot(Math.max(Math.abs(x) - 50, 0), Math.max(Math.abs(z) - 50, 0));
+  const placeOutside = (a0, rMin, rMax, radius, gap) => {
+    for (let k = 0; k < 40; k++) {
+      const a = a0 + rand(-0.05, 0.05), r = rand(rMin, rMax);
+      const x = Math.cos(a) * r, z = Math.sin(a) * r;
+      if (wallGap(x, z) > radius + gap) return [x, z];
+    }
+    return null;
+  };
   const duneMat = std({ map: groundTex, color: 0xe8d3ad });
   for (let i = 0; i < 40; i++) {
-    const a = (i / 40) * TAU + rand(-0.05, 0.05), r = rand(85, 190);
+    const sx = rand(20, 45), sz = rand(15, 35);
+    const at = placeOutside((i / 40) * TAU, 85, 190, Math.max(sx, sz), 6);
+    if (!at) continue;
     const dune = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 8, 0, TAU, 0, Math.PI / 2), duneMat);
-    dune.position.set(Math.cos(a) * r, -0.5, Math.sin(a) * r);
-    dune.scale.set(rand(20, 45), rand(5, 16), rand(15, 35));
+    dune.position.set(at[0], -0.5, at[1]);
+    dune.scale.set(sx, rand(5, 16), sz);
     dune.rotation.y = rand(0, TAU);
+    dune.userData.backdrop = Math.max(sx, sz);
     scene.add(dune);
   }
   for (let i = 0; i < 14; i++) {
-    const a = rand(0, TAU), r = rand(65, 110);
     const w = rand(5, 12), h = rand(4, 14), d = rand(5, 12);
-    const m = addBox(Math.cos(a) * r, 0, Math.sin(a) * r, w, h, d, pick([M.plasterA, M.plasterB, M.concrete]), { collide: false, tex: 3 });
+    const at = placeOutside(rand(0, TAU), 65, 110, Math.hypot(w, d) / 2, 6);
+    if (!at) continue;
+    const m = addBox(at[0], 0, at[1], w, h, d, pick([M.plasterA, M.plasterB, M.concrete]), { collide: false, tex: 3 });
     m.rotation.y = rand(0, TAU);
+    m.userData.backdrop = Math.hypot(w, d) / 2;
   }
 
   // ---------- Navigation grid ----------
