@@ -49,7 +49,7 @@ const Graphics = {
     scene.traverse(o => {
       if (!o.isMesh) return;
       for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
-        if (!m || !m.isMeshStandardMaterial || !m.map || m.normalMap) continue;
+        if (!m || !m.isMeshStandardMaterial || !m.map || m.normalMap || m.userData.noNormal) continue;
         const img = m.map.image;
         if (!img || !img.getContext) continue;
         const heightImg = img.heightSource || img;

@@ -348,7 +348,8 @@ function makeKit(scene, colliders) {
     const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
     const grp = new THREE.Group(); grp.position.set(x, y, z); grp.rotation.y = ry;
     if (board) { const b = new THREE.Mesh(bevelBoxGeo(w + 0.12, h + 0.12, 0.06, 1, 0.02), M.wood); b.castShadow = true; grp.add(b); }
-    const face = new THREE.Mesh(new THREE.PlaneGeometry(w, h), std({ map: tex, transparent: !board, roughness: 0.8 }));
+    const faceMat = std({ map: tex, transparent: !board, roughness: 0.8 }); faceMat.userData.noNormal = true;
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(w, h), faceMat);
     face.position.z = board ? 0.035 : 0.01; grp.add(face);
     scene.add(grp);
   }

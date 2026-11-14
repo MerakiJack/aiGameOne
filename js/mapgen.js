@@ -152,6 +152,11 @@ function generateMap(seed) {
     if (!sideRoom(b, face)) face = pick(['n', 's', 'e', 'w'].filter(sd => sideRoom(b, sd))) || face;
     const spec = { n: [], s: [], e: [], w: [] };
     const wh = b.kind === 'warehouse';
+    // a warehouse's loading doors go on a long wall: turn to whichever long wall best faces the street
+    if (wh && SIDES[face](b).len < 12) {
+      const longs = ['n', 's', 'e', 'w'].filter(sd => SIDES[sd](b).len >= 12 && sideRoom(b, sd));
+      if (longs.length) face = longs.sort((p, q) => (SIDES[q](b).nx * vx + SIDES[q](b).nz * vz) - (SIDES[p](b).nx * vx + SIDES[p](b).nz * vz))[0];
+    }
     const FL = SIDES[face](b).len;
     if (wh) {
       spec[face].push({ at: -FL / 4, w: 3.2, b: 0, top: 2.4 }, { at: FL / 4, w: 3.2, b: 0, top: 2.4 }, { at: 0, w: 2, b: 1.1, top: 2.1 });
