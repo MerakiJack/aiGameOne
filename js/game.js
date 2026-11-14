@@ -809,6 +809,7 @@ class GameApp {
   }
 
   toMenu() {
+    if (document.pointerLockElement) document.exitPointerLock();
     this.state = 'menu';
     this.hideOverlays();
     this.el('hud').classList.remove('on');
