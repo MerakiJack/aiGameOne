@@ -35,7 +35,7 @@ Touch controls:
 | Left side of the screen | Floating stick: drag to move; push it up past the ring to sprint |
 | Right side of the screen | Drag to look |
 | Aim at an enemy | Fires automatically after a short pause on target (hostiles only; the crosshair turns red) |
-| Quick tap on the right side | Fire one shot at whatever you're aiming at (including friendly survivors) |
+| Quick tap on the right side | Fire one shot at whatever you're aiming at. At a survivor who isn't hostile, the first tap asks you to tap again to confirm |
 | **AIM** | Toggle aim down sights |
 | Tap the ammo counter | Reload |
 | **⇄** | Switch weapon |
@@ -79,6 +79,8 @@ Each raid starts at the south gate. Scavenge crates, deal with the survivors, an
 | **Vex** | Boss of the Rust Dogs, a scavenger crew. Stops you at the warehouse: talk, pay, or fight. Picks up dead operators' gear. | North warehouse |
 
 Raiders patrol the streets and are hostile to everyone.
+
+**The Rust Dogs' checkpoint:** if you stand on Rust Dogs ground (within about 11 m of Vex) for 15 seconds without talking to him, they open fire. A countdown shows on screen. Once you've talked to Vex during a raid, the timer stops for good, and what you say decides how it goes.
 
 **How they remember you**
 
@@ -158,6 +160,7 @@ Tick **SHOW STATS** in the main menu to show a readout across the top of the scr
 - **SCALE:** the current automatic resolution scale
 - **DPR:** the pixel ratio in use
 - **CALLS / TRIS:** draw calls and triangles per frame, including shadows and the first-person weapon
+- **CAPPED:** shown when lowering resolution didn't speed frames up, which means something else is limiting the frame rate (on iPhone, usually Low Power Mode)
 
 The setting is saved on the device.
 
@@ -188,7 +191,7 @@ Everything is still generated in code. At startup the game also builds:
 - **Dust in the air:** a few sunlit motes drift around the player.
 - **Colour:** AgX tone mapping, which handles bright sun and highlights more naturally than ACES.
 
-Frame rate is protected automatically: if frames take longer than about 22 ms, the render resolution steps down (to as low as 60%), and it steps back up after a few seconds of headroom. The rocks and rubble don't cast shadows (that was their main cost), and phones and tablets get fewer of them.
+Frame rate is protected automatically: if frames take longer than about 22 ms, the render resolution steps down (to as low as 60%), and it steps back up after a few seconds of headroom. Each step down is a trial: if frames don't actually get faster, the step is undone. After two trials that don't help, the game treats the frame rate as capped and keeps full resolution. This happens, for example, when an iPhone's Low Power Mode limits web pages to 30 fps. The stats bar then shows **CAPPED**. The rocks and rubble don't cast shadows (that was their main cost), and phones and tablets get fewer of them.
 
 ## Project layout
 

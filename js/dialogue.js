@@ -134,6 +134,7 @@ class Dialogue {
   open(sv) {
     const g = this.g, id = sv.npcId;
     this.sv = sv; this.id = id; this.def = NPCS[id];
+    if (id === 'vex') g.raid.talkedVex = true;
     this.history = []; this.shift = 0; this.giveMode = false; this.pendingCard = null; this.ended = false;
     g.state = 'talking';
     if (document.pointerLockElement) document.exitPointerLock();

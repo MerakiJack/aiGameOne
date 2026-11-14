@@ -254,7 +254,7 @@ const Graphics = {
     this.sunOffset = sun.position.clone().normalize().multiplyScalar(110);
     this.followExtent = 0;
     this.basePR = Math.min(devicePixelRatio, 1.5);
-    this.scale = 1; this.ema = 16.7; this.evalT = 0; this.goodT = 0;
+    this.scale = 1; this.ema = 16.7; this.evalT = 0; this.goodT = 0; this.trial = null; this.failed = 0; this.stuckAt = 0;
   },
 
   update(game, dt) {
@@ -274,20 +274,38 @@ const Graphics = {
 
     if (playing && dt > 0 && game.state === 'playing') this.motes(game, dt);
 
-    // dynamic resolution: drop pixel density when frames are slow, restore when there's headroom
+    // dynamic resolution: drop pixel density when frames are slow, restore when there's headroom.
+    // Every drop is a trial: if frames don't actually get faster (for example the browser is capped
+    // at 30 fps by Low Power Mode, so frame time stays 33 ms whatever we render), it's undone, and
+    // after two failed trials we stop lowering resolution unless things get much worse.
     if (dt <= 0 || dt > 0.25) return;
     this.ema += (dt * 1000 - this.ema) * 0.05;
     this.evalT += dt;
     if (this.evalT < 1.5) return;
     this.evalT = 0;
-    let next = this.scale;
-    if (this.ema > 22 && this.scale > 0.6) { next = Math.max(0.6, this.scale - 0.15); this.goodT = 0; }
-    else if (this.ema < 17.5) { this.goodT += 1.5; if (this.goodT >= 6 && this.scale < 1) { next = Math.min(1, this.scale + 0.1); this.goodT = 0; } }
-    else this.goodT = 0;
-    if (next !== this.scale) {
-      this.scale = next;
-      game.renderer.setPixelRatio(this.basePR * next);
+    const setScale = (v) => {
+      this.scale = v;
+      game.renderer.setPixelRatio(this.basePR * v);
       game.renderer.setSize(innerWidth, innerHeight);
+    };
+    if (this.trial) {
+      this.trial.t += 1.5;
+      if (this.trial.t < 3) return;
+      if (this.ema < this.trial.before * 0.9) { this.trial = null; this.failed = 0; return; } // it helped: keep it
+      setScale(this.trial.from);                                                             // it didn't: undo
+      this.failed++; this.stuckAt = this.trial.before; this.trial = null; this.goodT = 0;
+      return;
     }
+    const slow = this.ema > 22 && (this.failed < 2 || this.ema > this.stuckAt * 1.35);
+    if (slow && this.scale > 0.6) {
+      if (this.failed >= 2) this.failed = 0; // got much worse than the cap we found: worth trying again
+      this.trial = { from: this.scale, before: this.ema, t: 0 };
+      setScale(Math.max(0.6, this.scale - 0.15));
+      this.goodT = 0;
+    } else if (this.ema < 17.5 || (this.failed >= 2 && this.ema < this.stuckAt * 1.1)) {
+      // headroom, or we're at a frame-rate cap where resolution makes no difference: sharpen back up
+      this.goodT += 1.5;
+      if (this.goodT >= 6 && this.scale < 1) { setScale(Math.min(1, this.scale + 0.1)); this.goodT = 0; }
+    } else this.goodT = 0;
   },
 };

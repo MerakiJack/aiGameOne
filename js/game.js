@@ -448,6 +448,10 @@ class HUD {
     if (raid) {
       const t = g.interactTarget;
       if (t) pr = `${IS_TOUCH ? 'TAP <b>USE</b>' : 'PRESS <b>E</b>'}: ${esc(t.text)}${t.theft ? ' <span class="warnTxt">(THEFT)</span>' : ''}`;
+      if (raid.checkpointLeft !== null) {
+        const warn = `<span class="warnTxt">RUST DOGS: TALK OR LEAVE (${Math.ceil(raid.checkpointLeft)})</span>`;
+        pr = pr ? `${warn}<br>${pr}` : warn;
+      }
     } else if (Math.hypot(P.pos.x - rs.x, P.pos.z - rs.z) < 2.6) pr = g.resupplyCd > 0 ? `RESUPPLY RECHARGING ${Math.ceil(g.resupplyCd)}s` : (IS_TOUCH ? 'TAP <b>USE</b> TO RESUPPLY' : 'PRESS <b>E</b> TO RESUPPLY');
     if (pr !== this.lastPrompt) { el.prompt.innerHTML = pr; el.prompt.style.opacity = pr ? 1 : 0; this.lastPrompt = pr; }
     // damage indicators
@@ -965,7 +969,7 @@ class GameApp {
   }
 
   // The actor straight down the crosshair, if it's a hostile in line of sight (touch auto-fire).
-  crosshairTarget() {
+  crosshairTarget(includeFriendly = false) {
     const cam = this.camera, o = cam.position;
     const d = GameApp._aim.set(0, 0, -1).applyQuaternion(cam.quaternion);
     const w = this.raycastWorld(o, d, 120);
@@ -974,7 +978,8 @@ class GameApp {
       const h = e.rayHit(o, d, bt);
       if (h && h.t < bt) { bt = h.t; best = e; }
     }
-    if (!best || best.dead || (best instanceof Survivor && !best.hostile)) return null;
+    if (!best || best.dead) return null;
+    if (!includeFriendly && best instanceof Survivor && !best.hostile) return null;
     return best;
   }
 

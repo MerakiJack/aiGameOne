@@ -107,7 +107,7 @@ class TouchControls {
     const l = this.looks.get(e.pointerId);
     if (l) {
       // a quick tap (no drag) on the look side of the screen fires one shot at whatever is aimed at
-      if (e.type === 'pointerup' && l.moved < 12 && performance.now() - l.t < this.tapMs) this.tapShots++;
+      if (e.type === 'pointerup' && l.moved < 12 && performance.now() - l.t < this.tapMs) this.tapFire();
       this.looks.delete(e.pointerId);
     }
   }
@@ -127,6 +127,20 @@ class TouchControls {
       case 'heal': tap('KeyH'); break;
       case 'pause': this.g.pause(); break;
     }
+  }
+
+  // Tap to fire. Aimed at a survivor who isn't hostile, the first tap only asks for
+  // confirmation, so a stray tap while looking around can't start a fight.
+  tapFire() {
+    const g = this.g, now = performance.now();
+    const t = g.state === 'playing' ? g.crosshairTarget(true) : null;
+    if (t instanceof Survivor && !t.hostile && !(this.confirm === t && now - this.confirmAt < 1800)) {
+      this.confirm = t; this.confirmAt = now;
+      g.hud.popup(`TAP AGAIN TO FIRE ON ${t.isGuard ? 'THE RUST DOGS' : t.def.name.toUpperCase()}`, 'warn');
+      return;
+    }
+    this.confirm = null;
+    this.tapShots++;
   }
 
   setAds(on) {

@@ -179,7 +179,7 @@ html.touch #nades { display: none; } /* grenades are keyboard-only */
 /* crosshair turns red while locked on a hostile (touch auto-fire) */
 #crosshair.lock i { background: #ff5040; }
 #tStrike { width: 64px; height: 64px; left: calc(var(--sl) + 24px); top: calc(var(--st) + 150px); }
-#tUse { width: 64px; height: 64px; left: 50%; margin-left: -32px; top: 58%; }
+#tUse { width: 66px; height: 66px; right: calc(var(--sr) + 136px); bottom: calc(var(--sb) + 64px); }
 #tPause { width: 44px; height: 44px; right: calc(var(--sr) + 14px); top: calc(var(--st) + 12px); font-size: 14px; letter-spacing: 0; }
 
 /* HUD rearranged around the thumbs */
@@ -201,7 +201,7 @@ html.touch #nades { height: 14px; margin-top: 2px; }
 html.touch #bannerBig { font-size: 32px; }
 html.touch #bannerSmall { font-size: 14px; }
 html.touch #banner { top: 18%; }
-html.touch #prompt { font-size: 14px; top: 72%; }
+html.touch #prompt { font-size: 14px; top: 60%; white-space: nowrap; text-align: center; }
 html.touch #lowAmmo { font-size: 14px; }
 html.touch .dmg::before { top: -120px; }
 

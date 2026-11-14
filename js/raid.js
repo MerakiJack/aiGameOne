@@ -9,6 +9,7 @@ const CRATE_SPOTS = [
 const EXTRACT_SPOTS = [[-38, -46.5], [46.5, -10], [-46.5, 30], [40, 46]];
 const LOOT_TABLE = [['scrap', 35], ['food', 18], ['fuel', 12], ['medkit', 9], ['radio', 9], ['antibiotics', 6], ['watch', 7]];
 const EXTRACT_TIME = 6;
+const CHECKPOINT_TIME = 15; // seconds you can stand on Rust Dogs ground without talking to Vex
 
 function rollLoot() {
   const tot = LOOT_TABLE.reduce((a, [, w]) => a + w, 0);
@@ -47,7 +48,7 @@ class Raid {
     World.save();
     Object.assign(this, {
       hostile: {}, parley: false, stole: {}, stoleSeen: {}, intelGiven: {}, healed: {}, jobKills: 0, kills: 0, killed: [],
-      extractT: 0, warnT: 0, warned: false, reinforceT: 50, healT: 0, startStash: bagValue(s.stash), time: 0,
+      extractT: 0, warnT: 0, warned: false, talkedVex: false, checkpointLeft: null, reinforceT: 50, healT: 0, startStash: bagValue(s.stash), time: 0,
     });
     this.diff = Math.min(1 + s.day * 0.7, 8);
     g.accuracyMult = 1 + Math.min(s.day - 1, 8) * 0.03;
@@ -239,15 +240,18 @@ class Raid {
       for (let i = 0; i < 2 && alive + i < cap; i++) this.spawnRaider();
     }
 
-    // Rust Dogs checkpoint: talk or leave
+    // Rust Dogs checkpoint: talk or leave. Once you've talked to Vex this raid, the
+    // conversation decides how it goes and standing around no longer counts against you.
     const vex = this.survivorById('vex');
-    if (vex && !this.parley && !this.hostile.dogs && !P.dead) {
+    this.checkpointLeft = null;
+    if (vex && !this.parley && !this.hostile.dogs && !P.dead && !this.talkedVex) {
       const d = Math.hypot(P.pos.x - vex.home.x, P.pos.z - vex.home.z);
       if (d < 26 && !this.warned) { this.warned = true; this.bark('VEX', 'That\'s far enough, operator. Come talk, or turn around.'); }
       if (d < 11) {
         this.warnT += dt;
-        if (this.warnT > 2.5 && this.warnT - dt <= 2.5) this.bark('VEX', 'I\'m not asking twice. Talk.');
-        if (this.warnT > 8) {
+        if (this.warnT > 5 && this.warnT - dt <= 5) this.bark('VEX', 'I\'m not asking twice. Talk.');
+        this.checkpointLeft = Math.max(0, CHECKPOINT_TIME - this.warnT);
+        if (this.warnT > CHECKPOINT_TIME) {
           World.remember('vex', 'The operator barged into our ground and ignored my warnings.', { trust: -15, gossip: 0.5 });
           this.setHostile('dogs', ['VEX', 'Had your chance. Dogs!']);
         }
