@@ -168,14 +168,16 @@ html.touch #touch { display: block; position: absolute; inset: 0; pointer-events
 .tbtn.ctx { display: none; border-color: var(--accent); color: var(--accent); animation: blink .7s infinite alternate; }
 .tbtn.ctx.show { display: flex; }
 
-#tFire { width: 96px; height: 96px; right: calc(var(--sr) + 40px); bottom: calc(var(--sb) + 56px); font-size: 15px; border-color: rgba(255,120,100,0.6); background: rgba(120,20,10,0.3); }
-#tAds { width: 62px; height: 62px; right: calc(var(--sr) + 156px); bottom: calc(var(--sb) + 30px); }
+#tAds { width: 78px; height: 78px; right: calc(var(--sr) + 44px); bottom: calc(var(--sb) + 56px); font-size: 13px; }
 #tJump { width: 54px; height: 54px; right: calc(var(--sr) + 28px); bottom: calc(var(--sb) + 172px); }
 html.touch #nades { display: none; } /* grenades are keyboard-only */
 /* invisible tap target over the weapon/ammo readout: tap to switch weapon */
-#tSwap { width: 190px; height: 64px; border-radius: 10px; left: 50%; margin-left: -95px; bottom: calc(var(--sb) + 2px); background: transparent; border: 0; justify-content: flex-end; padding-right: 8px; }
-#tSwap span { font-size: 18px; color: rgba(255,255,255,0.55); }
-#tSwap.flash { background: rgba(217,180,64,0.18); }
+/* invisible tap target over the weapon/ammo readout: tap to reload */
+#tAmmo { width: 170px; height: 64px; border-radius: 10px; left: 50%; margin-left: -85px; bottom: calc(var(--sb) + 2px); background: transparent; border: 0; }
+#tAmmo.flash { background: rgba(217,180,64,0.18); }
+#tSwitch { width: 44px; height: 44px; left: 50%; margin-left: 96px; bottom: calc(var(--sb) + 12px); font-size: 20px; letter-spacing: 0; }
+/* crosshair turns red while locked on a hostile (touch auto-fire) */
+#crosshair.lock i { background: #ff5040; }
 #tStrike { width: 64px; height: 64px; left: calc(var(--sl) + 24px); top: calc(var(--st) + 150px); }
 #tUse { width: 64px; height: 64px; left: 50%; margin-left: -32px; top: 58%; }
 #tPause { width: 44px; height: 44px; right: calc(var(--sr) + 14px); top: calc(var(--st) + 12px); font-size: 14px; letter-spacing: 0; }
