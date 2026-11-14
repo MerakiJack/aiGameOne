@@ -1,11 +1,11 @@
 'use strict';
 // Offline support: serve from the network when possible (so updates show up
 // right away) and fall back to the cached copy when offline.
-const CACHE = 'iron-vanguard-v3';
+const CACHE = 'iron-vanguard-v4';
 const FILES = [
   './', 'index.html', 'style.css', 'manifest.webmanifest',
   'vendor/three.min.js',
-  'js/util.js', 'js/audio.js', 'js/level.js', 'js/effects.js', 'js/weapons.js', 'js/enemies.js',
+  'js/util.js', 'js/audio.js', 'js/level.js', 'js/effects.js', 'js/graphics.js', 'js/weapons.js', 'js/enemies.js',
   'js/world.js', 'js/survivors.js', 'js/raid.js', 'js/classic.js', 'js/dialogue.js', 'js/touch.js', 'js/game.js',
   'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png',
 ];

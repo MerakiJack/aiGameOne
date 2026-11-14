@@ -407,7 +407,7 @@ class HUD {
     let lowTxt = '';
     if (A.reloading) lowTxt = 'RELOADING';
     else if (w.mag === 0 && w.reserve === 0) lowTxt = 'NO AMMO';
-    else if (w.mag <= Math.ceil(w.def.mag * 0.25)) lowTxt = w.reserve > 0 ? (IS_TOUCH ? 'TAP RELOAD' : 'PRESS R TO RELOAD') : 'LOW AMMO';
+    else if (w.mag <= Math.ceil(w.def.mag * 0.25)) lowTxt = w.reserve > 0 ? (IS_TOUCH ? 'TAP SCREEN TO RELOAD' : 'PRESS R TO RELOAD') : 'LOW AMMO';
     if (lowTxt !== this.lastLow) { el.lowAmmo.textContent = lowTxt; el.lowAmmo.className = lowTxt ? 'show' + (lowTxt === 'RELOADING' ? ' rl' : '') : ''; this.lastLow = lowTxt; }
     // score / wave (or raid status)
     const raid = g.mode === 'raid' ? g.raid : null;
@@ -599,7 +599,8 @@ class GameApp {
     this.sky = sky;
 
     // lights
-    scene.add(new THREE.HemisphereLight(0xcfdcec, 0x8a7656, 1.15));
+    this.hemi = new THREE.HemisphereLight(0xcfdcec, 0x8a7656, 1.15);
+    scene.add(this.hemi);
     const sun = new THREE.DirectionalLight(0xffe0b5, 2.6);
     sun.position.set(55, 45, -70);
     sun.castShadow = true;
@@ -618,6 +619,7 @@ class GameApp {
     this.hud = new HUD(this);
     this.arsenal = new Arsenal(this);
     this.touch = IS_TOUCH ? new TouchControls(this) : null;
+    Graphics.setup(this);
     this.mode = 'survival';
     this.survivors = [];
     World.load();
@@ -1126,6 +1128,7 @@ class GameApp {
     else if (this.state === 'dead') { this.update(dt); }
     else if (this.state === 'menu' || this.state === 'hub') this.menuCamera(dt);
     const frozen = this.state === 'paused' || this.state === 'talking';
+    Graphics.update(this, dt);
     this.effects.update(frozen ? 0 : dt, this.camera, this.renderer.domElement.height);
     if (this.state !== 'menu' && this.state !== 'hub') this.hud.update(frozen ? 0 : dt);
     this.sky.position.copy(this.camera.position);
