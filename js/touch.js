@@ -31,6 +31,7 @@ class TouchControls {
     this.tapMs = 350;         // a touch shorter than this, without dragging, counts as a tap (fire)
     this.autoDelay = 0.25;    // crosshair must rest on a hostile this long before auto-fire starts
     this.autoGrace = 0.12;    // brief flicks off target (recoil) don't break the lock
+    this.confirmMs = 1800;    // second tap within this long confirms firing on a non-hostile NPC
     this.onT = 0; this.offT = 0; this.tapShots = 0;
     this.stick = null;        // { id, x0, y0 }
     this.looks = new Map();   // pointerId -> { x, y }
@@ -134,7 +135,7 @@ class TouchControls {
   tapFire() {
     const g = this.g, now = performance.now();
     const t = g.state === 'playing' ? g.crosshairTarget(true) : null;
-    if (t instanceof Survivor && !t.hostile && !(this.confirm === t && now - this.confirmAt < 1800)) {
+    if (t instanceof Survivor && !t.hostile && !(this.confirm === t && now - this.confirmAt < this.confirmMs)) {
       this.confirm = t; this.confirmAt = now;
       g.hud.popup(`TAP AGAIN TO FIRE ON ${t.isGuard ? 'THE RUST DOGS' : t.def.name.toUpperCase()}`, 'warn');
       return;
