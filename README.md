@@ -80,6 +80,18 @@ Every raid takes place in a newly generated town (see **The town** below). You e
 
 Raiders patrol the streets and are hostile to everyone.
 
+### Raider tiers: the longer you stay, the harder it gets
+
+Reinforcements arrive every minute or so. Who shows up depends on how long you've been in the raid:
+
+| Tier | Arrives from | Look | Toughness | Drops |
+|---|---|---|---|---|
+| **Raider** | Start of the raid | Olive fatigues, open helmet | 100 HP | 40% chance of a pack with 1 item |
+| **Enforcer** | About 2:30 | Grey urban kit, plate carrier, amber goggles | 150 HP, more accurate, hits harder, reacts faster | 75% chance of a pack with 2 items |
+| **Elite** | About 5:00 | Black armour, pauldrons, glowing red visor, radio antenna | 220 HP, the most accurate and fastest | Always a pack with 3 items, weighted to rare loot |
+
+A banner warns you when each tier first moves in. After that, a growing share of each wave is Enforcers and Elites. Tougher kills also score more and show their tier in the kill feed. Survival mode and the survivors don't use tiers. The timings are in `TIER_TIMES` in `js/raid.js`, and the stats are in `ENEMY_TIERS` in `js/enemies.js`.
+
 ## The town
 
 The town is procedurally generated for every Extraction raid and every Survival game. It always sits inside the same 100 × 100 m walled compound.
