@@ -15,7 +15,7 @@ class Survivor extends Enemy {
     this.homeYaw = opts.yaw != null ? opts.yaw : def.yaw;
     this.yaw = this.homeYaw;
     this.hostile = false;
-    this.hp = def.boss && !opts.guard ? 150 : 110;
+    this.hp = def.boss && !opts.guard ? 150 : 110; this.maxHp = this.hp;
     this.accuracy *= def.civilian ? 0.75 : 1;
     this.tagState = '';
     this.makeTag();

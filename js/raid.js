@@ -61,6 +61,7 @@ class Raid {
   // ---------------------------------------------------------------- setup
   start() {
     const g = this.g, s = World.s, nav = g.level.nav;
+    Tutorial.pending = Tutorial.shouldRun();
     this.clear();
     this.active = true;
     this.bag = {};
@@ -130,6 +131,7 @@ class Raid {
 
     for (let i = 0; i < Math.max(2, 3 + Math.min(2, Math.floor(s.day / 3)) + Town.raiderBonus()); i++) this.spawnRaider();
     Missions.onRaidStart(this);
+    Tutorial.begin(this);
   }
 
   spawnCache() {
@@ -335,6 +337,7 @@ class Raid {
     }
 
     Bounty.update(this, dt);
+    Tutorial.update(dt);
 
     // Rust Dogs checkpoint: talk or leave. Once you've talked to Vex this raid, the
     // conversation decides how it goes and standing around no longer counts against you.
@@ -369,6 +372,7 @@ class Raid {
   // ---------------------------------------------------------------- end of raid
   wrapUp() {
     const s = World.s;
+    Tutorial.finish(false); s.tutorialDone = true;
     // unseen theft: they notice something is missing
     for (const owner of Object.keys(this.stole)) {
       if (this.stoleSeen[owner] || !s.npcs[owner].alive) continue;

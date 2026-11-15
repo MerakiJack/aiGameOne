@@ -68,8 +68,11 @@ class Enemy {
     this.huntOffset = new V3(rand(-6, 6), 0, rand(-6, 6));
     // tier scaling
     this.hp = TD.hp; this.reactMult = TD.react; this.nadeMult = TD.nade;
+    this.staggerResist = [1, 0.7, 0.4][tier];
+    this.stagger = 0; this.staggerSide = 0; this.role = null; this.roleT = 0; this.roleTarget = null; this.retreated = false;
     this.accuracy = Math.min(0.78, this.accuracy * TD.acc); this.damage *= TD.dmg;
     this.speed *= TD.speed; this.runSpeed *= TD.speed;
+    this.maxHp = this.hp;
     this.buildModel();
   }
 
@@ -208,6 +211,16 @@ class Enemy {
     this.hp -= amount;
     this.flinch = 0.18;
     this.reaction = Math.max(this.reaction, 0.12);
+    // hit reaction: stagger away from the shot, harder for big hits and headshots
+    const force = clamp(amount / 45 + (head ? 0.5 : 0), 0.25, 1.4) * (this.staggerResist || 1);
+    this.stagger = Math.min(1.2, Math.max(this.stagger, force));
+    if (dir) {
+      // which side the hit came from, in the raider's own frame
+      const lx = dir.x * Math.cos(this.yaw) - dir.z * Math.sin(this.yaw);
+      this.staggerSide = lx >= 0 ? 1 : -1;
+      this.vel.x += dir.x * force * 2.2; this.vel.z += dir.z * force * 2.2;
+      if (force > 0.6) this.reaction = Math.max(this.reaction, 0.3 * force);
+    }
     // being shot reveals the shooter's position
     this.state = 'combat';
     this.lastSeen.copy(this.g.player.pos);
@@ -302,7 +315,28 @@ class Enemy {
     let mvx = 0, mvz = 0, speed = 0;
     let faceYaw = null;
 
-    if (this.state === 'combat' && this.seenT < 4) {
+    // squad roles (js/squad.js) override the usual behaviour for a few seconds
+    if (this.role) {
+      this.roleT -= dt;
+      if (this.roleT <= 0 || this.state !== 'combat') this.role = null;
+    }
+    if (this.role === 'retreat' || this.role === 'flank') {
+      const tgt = this.roleTarget;
+      this.crouchWant = false;
+      this.repathT -= dt;
+      if (this.repathT <= 0 || !this.path) { this.repathT = 1.2; this.setPath(tgt); }
+      const r = this.followPath();
+      if (r) { mvx = r.x; mvz = r.z; speed = this.runSpeed * (this.role === 'retreat' ? 1.05 : 0.9); }
+      if (Math.hypot(tgt.x - this.pos.x, tgt.z - this.pos.z) < 2.5 || (!r && this.path)) { this.role = null; this.path = null; this.strafeT = 0; }
+      if (this.role === 'flank' && this.canSee) { faceYaw = Math.atan2(-dx, -dz); if (dist < 22) this.shootLogic(dt, dist, eye); }
+      if (this.role === 'retreat') this.seenT = Math.min(this.seenT, 3);   // still in the fight when they come back
+    } else if (this.role === 'suppress' && this.seenT < 6) {
+      // hold and keep shooting, even at where the player was last seen
+      this.crouchWant = dist > 12;
+      const lx = this.lastSeen.x - this.pos.x, lz = this.lastSeen.z - this.pos.z;
+      faceYaw = this.canSee ? Math.atan2(-dx, -dz) : Math.atan2(-lx, -lz);
+      this.shootLogic(dt, dist, eye, !this.canSee);
+    } else if (this.state === 'combat' && this.seenT < 4) {
       if (this.canSee) {
         faceYaw = Math.atan2(-dx, -dz);
         this.strafeT -= dt;
@@ -369,6 +403,7 @@ class Enemy {
     }
 
     if (this.flinch > 0) speed *= 0.3;
+    if (this.stagger > 0.35) speed *= 0.25;
     this.crouch = damp(this.crouch, this.crouchWant ? 1 : 0, 8, dt);
     if (this.crouch > 0.5) speed *= 0.4;
 
@@ -422,10 +457,13 @@ class Enemy {
     return { x: dx / d, z: dz / d };
   }
 
-  shootLogic(dt, dist, eye) {
+  setRole(role, target, dur) { this.role = role; this.roleTarget = target; this.roleT = dur; this.path = null; this.repathT = 0; }
+
+  shootLogic(dt, dist, eye, blind = false) {
     if (this.reaction > 0) { this.reaction -= dt; return; }
-    const P = this.g.player;
-    const want = Math.atan2(-(P.pos.x - this.pos.x), -(P.pos.z - this.pos.z));
+    if (this.stagger > 0.35) return;
+    const P = this.g.player, aim = blind ? this.lastSeen : P.pos;
+    const want = Math.atan2(-(aim.x - this.pos.x), -(aim.z - this.pos.z));
     if (Math.abs(angleDiff(this.yaw, want)) > 0.3) return;
     this.shotT -= dt;
     if (this.burstLeft <= 0) {
@@ -436,13 +474,28 @@ class Enemy {
     if (this.shotT <= 0) {
       this.shotT = rand(0.1, 0.13);
       this.burstLeft--;
-      this.fire(dist);
+      this.fire(dist, blind);
     }
   }
 
-  fire(dist) {
+  fire(dist, blind = false) {
     const g = this.g, P = g.player;
     const mz = Enemy._m; this.muzzle.getWorldPosition(mz);
+    if (blind) {
+      // suppressing fire at the last place they saw you: it can't hit, but it chews up your cover
+      const to = new V3(this.lastSeen.x + rand(-1.2, 1.2), rand(0.6, 1.9), this.lastSeen.z + rand(-1.2, 1.2));
+      const dir = to.clone().sub(mz).normalize();
+      const res = g.raycastWorld(mz, dir, 120);
+      const pt = res ? mz.clone().addScaledVector(dir, res.t) : mz.clone().addScaledVector(dir, 60);
+      if (res) { g.effects.impact(pt, res.normal); if (pt.distanceTo(P.pos) < 6) { Sound.impact(0.35); P.shake = Math.max(P.shake, 0.12); } }
+      if (Math.random() < 0.5) g.effects.tracer(mz, pt, 260, 2.5);
+      if (pt.distanceTo(P.pos) < 8 && Math.random() < 0.5) Sound.whiz(rand(-0.6, 0.6));
+      g.effects.muzzleFlash(mz, rand(0.5, 0.75));
+      const sp = Sound.spatial(P.pos, P.yaw, this.pos, 130);
+      Sound.gun('rifle', 0.25 + sp.vol * 0.6, sp.pan, sp.dist > 25);
+      this.revealT = 1.5; this.recoil = 0.06;
+      return;
+    }
     // sometimes the burst goes at an ally who is in the way instead
     const al = typeof allyTargetFor === 'function' && Math.random() < 0.4 ? allyTargetFor(g, this, dist) : null;
     if (al) {
@@ -528,10 +581,13 @@ class Enemy {
       pitch = Math.atan2(P.eyePos.y - (this.pos.y + this.headY()), d);
     }
     this.recoil = Math.max(0, (this.recoil || 0) - dt * 0.6);
-    this.torso.rotation.x = pitch * 0.6 + (this.flinch > 0 ? 0.2 : 0) + this.recoil - walk * 0.08;
-    // a little sway while walking
-    this.torso.rotation.z = Math.sin(this.walkPhase) * 0.035 * walk;
-    this.torso.rotation.y = Math.sin(this.walkPhase) * 0.06 * walk;
+    this.stagger = Math.max(0, (this.stagger || 0) - dt * 3.2);
+    const sg = this.stagger * this.stagger, side = this.staggerSide || 1;
+    this.torso.rotation.x = pitch * 0.6 + (this.flinch > 0 ? 0.2 : 0) + this.recoil - walk * 0.08 + sg * 0.45;
+    // a little sway while walking, plus the twist of a hit
+    this.torso.rotation.z = Math.sin(this.walkPhase) * 0.035 * walk + sg * 0.35 * side;
+    this.torso.rotation.y = Math.sin(this.walkPhase) * 0.06 * walk - sg * 0.5 * side;
+    if (this.head) this.head.rotation.set(-sg * 0.4, 0, sg * 0.3 * side);
     this.mesh.position.copy(this.pos);
     this.mesh.rotation.y = this.yaw;
   }

@@ -83,6 +83,18 @@ const Sound = (() => {
     noise(o, t, s.body[2], { type: 'lowpass', freq: s.body[0] * df * rand(0.9, 1.1), freqEnd: s.body[1], gain: s.body[3] });
     tone(o, t, s.thump[2], { freq: s.thump[0] * rand(0.95, 1.05), freqEnd: s.thump[1], gain: s.thump[3] * (distant ? 0.5 : 1) });
     noise(o, t + 0.01, s.tail[0], { type: 'lowpass', freq: 700, freqEnd: 120, gain: s.tail[1], attack: 0.02 });
+    // slap-back off the buildings: two duller, quieter repeats
+    const e1 = rand(0.1, 0.16), e2 = e1 + rand(0.13, 0.22), k = distant ? 0.5 : 1;
+    noise(o, t + e1, 0.16, { type: 'bandpass', freq: 900 * rand(0.85, 1.15), q: 0.7, gain: s.crack[2] * 0.22 * k, attack: 0.012 });
+    noise(o, t + e2, 0.26, { type: 'lowpass', freq: 520, freqEnd: 160, gain: s.body[3] * 0.16 * k, attack: 0.03 });
+  }
+
+  // a bullet hitting a body: dull thud, sharper on a headshot
+  function flesh(head = false) {
+    if (!ctx) return;
+    const t = ctx.currentTime, o = out(0.5);
+    noise(o, t, 0.07, { type: 'lowpass', freq: head ? 1400 : 700, freqEnd: 180, gain: 0.9 });
+    tone(o, t, 0.06, { freq: head ? 260 : 150, freqEnd: 70, gain: 0.5 });
   }
 
   function explosion(vol = 1, pan = 0) {
@@ -218,5 +230,5 @@ const Sound = (() => {
     return { vol, pan: pan * 0.8, dist: d };
   }
 
-  return { init, setVolume, gun, explosion, hitmarker, headshot, click, mech, step, hurt, whiz, impact, swoosh, thud, clink, beep, jet, horn, reward, heartbeat, spatial };
+  return { init, setVolume, gun, flesh, explosion, hitmarker, headshot, click, mech, step, hurt, whiz, impact, swoosh, thud, clink, beep, jet, horn, reward, heartbeat, spatial };
 })();
