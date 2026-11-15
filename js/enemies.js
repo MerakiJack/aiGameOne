@@ -5,16 +5,18 @@ const EnemyMats = (() => {
   let m = null;
   return () => {
     if (m) return m;
-    const S = (c, r = 0.9) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: 0 });
+    // cloth and webbing share one woven detail texture, tinted per material
+    const fabric = levelAssets().T.fabric, grain = levelAssets().T.grain;
+    const S = (c, r = 0.9, tex = fabric) => { const k = Tex.apply(new THREE.MeshStandardMaterial({ color: c, metalness: 0 }), tex, 1); k.roughness = Math.min(1, r + 0.1); k.userData.keep = true; return k; };
     m = {
       uniforms: [S(0x6a6150), S(0x56604a), S(0x7a6a52)],
       pants: [S(0x4f4838), S(0x434a3a), S(0x5d5040)],
       vest: S(0x3a3b30),
-      skin: S(0x8a6a50),
+      skin: S(0x8a6a50, 0.6, grain),
       mask: S(0x1d1d1d),
-      helmet: S(0x4e5242, 0.7),
-      boot: S(0x1c1a17),
-      gun: new THREE.MeshStandardMaterial({ color: 0x2a2b2d, roughness: 0.5, metalness: 0.2 }),
+      helmet: S(0x4e5242, 0.7, grain),
+      boot: S(0x1c1a17, 0.7, grain),
+      gun: (() => { const k = S(0x2c2e31, 0.5, grain); k.metalness = 0.75; return k; })(),
       band: S(0x8c1d14),
       // tier 1 "Enforcer": urban grey kit, plate carrier, goggles, orange armband
       t1: {
@@ -84,7 +86,7 @@ class Enemy {
     const HE = TM ? TM.helmet : M.helmet, BA = TM ? TM.band : M.band;
     const root = new THREE.Group();
     const body = new THREE.Group(); root.add(body);
-    const bx = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+    const bx = (w, h, d) => roundBoxGeo(w, h, d, Math.min(0.02, Math.min(w, h, d) * 0.3), 0.3);
     const G = Enemy.geo || (Enemy.geo = {
       // capsules along y; arms are built per soldier from shoulder/elbow/hand points
       thigh: new THREE.CapsuleGeometry(0.085, 0.3, 3, 8),

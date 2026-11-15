@@ -26,7 +26,8 @@ class Particles {
     geo.setAttribute('size', this.aSize);
     geo.setAttribute('alpha', this.aAlpha);
     geo.boundingSphere = new THREE.Sphere(new V3(), 1e5);
-    this.uniforms = { uScale: { value: 500 } };
+    // uLight: smoke and dust are lit by the time of day (set by Graphics); sparks and flames are not
+    this.uniforms = { uScale: { value: 500 }, uLight: { value: new THREE.Color(1, 1, 1) } };
     const mat = new THREE.ShaderMaterial({
       uniforms: this.uniforms,
       vertexShader: `
@@ -40,14 +41,15 @@ class Particles {
           gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: `
-        varying vec3 vC; varying float vA;
+        varying vec3 vC; varying float vA; uniform vec3 uLight;
         void main(){
           vec2 c = gl_PointCoord - 0.5;
           float d = length(c);
           if (d > 0.5) discard;
           float a = smoothstep(0.5, 0.0, d) * vA;
-          gl_FragColor = vec4(vC, a);
+          gl_FragColor = vec4(vC * GAIN * uLight, a);
         }`,
+      defines: { GAIN: additive ? '3.5' : '1.0' },   // sparks and flames are brighter than white, so they bloom
       transparent: true,
       depthWrite: false,
       blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
@@ -117,6 +119,7 @@ class Effects {
     const trGeo = new THREE.BoxGeometry(0.018, 0.018, 1);
     trGeo.translate(0, 0, -0.5);
     this.tracerMat = new THREE.MeshBasicMaterial({ color: 0xffd890, transparent: true, opacity: 0.65, blending: THREE.AdditiveBlending, depthWrite: false });
+    this.tracerMat.color.multiplyScalar(5);   // brighter than white: the bloom turns it into a streak of light
     this.tracers = [];
     for (let i = 0; i < 40; i++) {
       const m = new THREE.Mesh(trGeo, this.tracerMat);
@@ -140,6 +143,7 @@ class Effects {
     this.sprites = [];
     for (let i = 0; i < 16; i++) {
       const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+      sp.material.color.setScalar(4);
       sp.visible = false; sp.scale.set(0.6, 0.6, 1);
       scene.add(sp); this.sprites.push({ sp, t: 0 });
     }
