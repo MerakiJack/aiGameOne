@@ -84,6 +84,34 @@ function bevelBoxGeo(w, h, d, texScale = 2, b = 0.05) {
   return g;
 }
 
+// A box with rounded-looking edges: every edge is chamfered by `r` and the normals are blended
+// across the chamfer, so it shades like a soft corner. UVs are world-scale (`texScale` metres per tile).
+// Used for small props, weapons and gear where a razor-sharp box edge looks like a toy.
+const _roundCache = new Map();
+function roundBoxGeo(w, h, d, r = 0.01, texScale = 0.25) {
+  r = Math.min(r, w * 0.45, h * 0.45, d * 0.45);
+  const key = [w, h, d, r, texScale].map(v => v.toFixed(4)).join(',');
+  if (_roundCache.has(key)) return _roundCache.get(key);
+  const g = new THREE.BoxGeometry(w, h, d, 3, 3, 3);
+  const p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv, half = [w / 2, h / 2, d / 2], v = [0, 0, 0], q = [0, 0, 0];
+  for (let i = 0; i < p.count; i++) {
+    v[0] = p.getX(i); v[1] = p.getY(i); v[2] = p.getZ(i);
+    const ax = Math.abs(n.getX(i)) > 0.5 ? 0 : Math.abs(n.getY(i)) > 0.5 ? 1 : 2;
+    let len = 0;
+    for (let a = 0; a < 3; a++) {
+      const outer = Math.abs(v[a]) > half[a] * 0.9, inner = Math.sign(v[a]) * (half[a] - r);
+      q[a] = outer ? Math.sign(v[a]) * r : 0; v[a] = inner; len += q[a] * q[a];
+    }
+    len = Math.sqrt(len) || 1;
+    for (let a = 0; a < 3; a++) { q[a] /= len; v[a] += q[a] * r; }
+    p.setXYZ(i, v[0], v[1], v[2]); n.setXYZ(i, q[0], q[1], q[2]);
+    const U = ax === 0 ? v[2] : v[0], V = ax === 1 ? v[2] : v[1];
+    uv.setXY(i, U / texScale, V / texScale);
+  }
+  _roundCache.set(key, g);
+  return g;
+}
+
 function canvasTexture(size, draw, srgb = true) {
   const c = document.createElement('canvas');
   c.width = c.height = size;

@@ -1,84 +1,6 @@
 'use strict';
 // Builds the map: a walled desert compound with buildings, containers, vehicles and cover.
 
-function makeTextures() {
-  const sand = canvasTexture(256, (g, s) => noiseFill(g, s, '#c8ad80', [
-    { n: 900, colors: ['#b39469', '#d8c096', '#a8895f'], min: 1, max: 4, a: 0.35 },
-    { n: 40, colors: ['#9c7f55', '#d9c49c'], min: 10, max: 30, a: 0.12 },
-  ]));
-  const plaster = canvasTexture(256, (g, s) => {
-    noiseFill(g, s, '#d6c4a2', [
-      { n: 700, colors: ['#c4ad86', '#e2d3b5', '#bba27a'], min: 1, max: 3, a: 0.4 },
-      { n: 30, colors: ['#a88f68', '#c9b38e'], min: 15, max: 45, a: 0.12 },
-    ]);
-    // cracks
-    g.strokeStyle = 'rgba(90,70,50,0.35)'; g.lineWidth = 1;
-    for (let i = 0; i < 6; i++) {
-      let x = Math.random() * s, y = Math.random() * s;
-      g.beginPath(); g.moveTo(x, y);
-      for (let j = 0; j < 6; j++) { x += rand(-14, 14); y += rand(4, 16); g.lineTo(x, y); }
-      g.stroke();
-    }
-    weatherStreaks(g, s, 'rgba(95,72,48,');
-  });
-  const concrete = canvasTexture(256, (g, s) => {
-    noiseFill(g, s, '#9a9890', [
-      { n: 1200, colors: ['#8a877e', '#adaaa2', '#7c7a72'], min: 1, max: 2.5, a: 0.4 },
-      { n: 30, colors: ['#6f6c64', '#b5b2aa'], min: 12, max: 40, a: 0.1 },
-    ]);
-    g.strokeStyle = 'rgba(60,60,55,0.4)'; g.lineWidth = 2;
-    g.strokeRect(0, 0, s, s);
-    weatherStreaks(g, s, 'rgba(55,52,46,');
-  });
-  const wood = canvasTexture(128, (g, s) => {
-    g.fillStyle = '#8b6a3e'; g.fillRect(0, 0, s, s);
-    for (let i = 0; i < 4; i++) {
-      g.fillStyle = i % 2 ? '#7d5d34' : '#937245';
-      g.fillRect(0, i * s / 4, s, s / 4 - 3);
-      g.fillStyle = 'rgba(40,25,10,0.6)';
-      g.fillRect(0, (i + 1) * s / 4 - 3, s, 3);
-      for (let k = 0; k < 30; k++) {
-        g.fillStyle = `rgba(60,40,20,${Math.random() * 0.25})`;
-        g.fillRect(Math.random() * s, i * s / 4 + Math.random() * (s / 4 - 3), rand(10, 50), 1);
-      }
-    }
-    g.strokeStyle = 'rgba(40,25,10,0.8)'; g.lineWidth = 6; g.strokeRect(0, 0, s, s);
-    g.beginPath(); g.moveTo(0, 0); g.lineTo(s, s); g.stroke();
-  });
-  const container = canvasTexture(128, (g, s) => {
-    g.fillStyle = '#ffffff'; g.fillRect(0, 0, s, s);
-    for (let x = 0; x < s; x += 16) {
-      g.fillStyle = 'rgba(0,0,0,0.22)'; g.fillRect(x, 0, 4, s);
-      g.fillStyle = 'rgba(255,255,255,0.4)'; g.fillRect(x + 8, 0, 3, s);
-    }
-    for (let i = 0; i < 200; i++) {
-      g.fillStyle = `rgba(90,50,20,${Math.random() * 0.25})`;
-      g.fillRect(Math.random() * s, Math.random() * s, rand(1, 6), rand(1, 12));
-    }
-  });
-  const sandbag = canvasTexture(128, (g, s) => {
-    g.fillStyle = '#a89470'; g.fillRect(0, 0, s, s);
-    const rows = 4, h = s / rows;
-    for (let r = 0; r < rows; r++) {
-      const off = r % 2 ? s / 4 : 0;
-      for (let c = -1; c < 3; c++) {
-        const x = off + c * s / 2;
-        const gr = g.createLinearGradient(0, r * h, 0, r * h + h);
-        gr.addColorStop(0, '#bba67f'); gr.addColorStop(0.6, '#a08b65'); gr.addColorStop(1, '#6e5e42');
-        g.fillStyle = gr;
-        g.beginPath();
-        g.roundRect ? g.roundRect(x + 2, r * h + 2, s / 2 - 4, h - 4, 10) : g.rect(x + 2, r * h + 2, s / 2 - 4, h - 4);
-        g.fill();
-      }
-    }
-  });
-  const asphalt = canvasTexture(256, (g, s) => noiseFill(g, s, '#5a554d', [
-    { n: 1500, colors: ['#4a463f', '#6a655c', '#3e3a34'], min: 0.8, max: 2.5, a: 0.5 },
-    { n: 25, colors: ['#8f8064', '#3a362f'], min: 15, max: 50, a: 0.15 },
-  ]));
-  return { sand, plaster, concrete, wood, container, sandbag, asphalt };
-}
-
 // Ground height: flat inside the compound walls, rolling (never below 0) beyond them.
 function terrainHeight(x, z) {
   const edge = Math.max(Math.abs(x), Math.abs(z));
@@ -88,59 +10,51 @@ function terrainHeight(x, z) {
   return k * (n * 1.6 + 3.2) * 0.5;
 }
 
-// faint vertical rain streaks running down from the top of a texture tile.
-// They're stains, not relief, so normal maps are generated from a copy taken before they're drawn.
-function weatherStreaks(g, s, rgbaPrefix) {
-  const before = document.createElement('canvas'); before.width = before.height = s;
-  before.getContext('2d').drawImage(g.canvas, 0, 0);
-  g.canvas.heightSource = before;
-  for (let i = 0; i < 10; i++) {
-    const x = Math.random() * s, w = rand(2, 7), len = rand(0.3, 1) * s;
-    const gr = g.createLinearGradient(0, 0, 0, len);
-    gr.addColorStop(0, rgbaPrefix + rand(0.05, 0.12).toFixed(2) + ')');
-    gr.addColorStop(1, rgbaPrefix + '0)');
-    g.fillStyle = gr;
-    g.fillRect(x, 0, w, len);
-  }
-}
-
 // ---------------------------------------------------------------- shared assets
 // Textures and materials are made once and shared by every generated map (marked `keep` so
 // disposing a map never frees them).
 let LevelAssets = null;
 function levelAssets() {
   if (LevelAssets) return LevelAssets;
-  const T = makeTextures();
-  const std = (o) => new THREE.MeshStandardMaterial(Object.assign({ roughness: 0.95, metalness: 0 }, o));
+  const lite = IS_TOUCH;
+  const T = {};
+  for (const [k, size] of [['sand', 1024], ['plaster', 1024], ['concrete', 1024], ['asphalt', 1024], ['wood', 512], ['timber', 512], ['container', 512], ['sandbag', 512], ['paint', 512], ['grain', 512], ['fabric', 512], ['bark', 256]]) T[k] = Tex.get(k, size, lite);
+  // a standard material; a `map` made by Tex brings its normal and roughness maps with it
+  const std = (o, normalScale = 1) => {
+    const m = new THREE.MeshStandardMaterial(Object.assign({ roughness: 0.95, metalness: 0 }, o));
+    if (o.map) Tex.apply(m, o.map, normalScale);
+    return m;
+  };
   const M = {
     sand: std({ map: T.sand }),
-    plasterA: std({ map: T.plaster, color: 0xfff4e0 }),
-    plasterB: std({ map: T.plaster, color: 0xe8d2b0 }),
-    plasterC: std({ map: T.plaster, color: 0xd9e0d6 }),
+    plasterA: std({ map: T.plaster, color: 0xf3ead8 }),
+    plasterB: std({ map: T.plaster, color: 0xdcc6a2 }),
+    plasterC: std({ map: T.plaster, color: 0xcdd5cb }),
     concrete: std({ map: T.concrete }),
     floor: std({ map: T.concrete, color: 0xb8ab95 }),
-    roof: std({ map: T.concrete, color: 0x8f8778 }),
+    roof: std({ map: T.concrete, color: 0x9a9284 }),
     wood: std({ map: T.wood }),
-    contRed: std({ map: T.container, color: 0x9b3b2a, roughness: 0.7, metalness: 0.12 }),
-    contBlue: std({ map: T.container, color: 0x2f5878, roughness: 0.7, metalness: 0.12 }),
-    contGreen: std({ map: T.container, color: 0x4d6a3a, roughness: 0.7, metalness: 0.12 }),
-    contTan: std({ map: T.container, color: 0xa88d5e, roughness: 0.7, metalness: 0.12 }),
+    contRed: std({ map: T.container, color: 0x8e3626 }),
+    contBlue: std({ map: T.container, color: 0x2c5271 }),
+    contGreen: std({ map: T.container, color: 0x466236 }),
+    contTan: std({ map: T.container, color: 0x9d8458 }),
     sandbag: std({ map: T.sandbag }),
     asphalt: std({ map: T.asphalt }),
-    carBody: std({ color: 0x6d6f6a, roughness: 0.6, metalness: 0.4 }),
-    carRust: std({ color: 0x6b4430, roughness: 0.9, metalness: 0.2 }),
-    tire: std({ color: 0x1c1c1c }),
-    glass: std({ color: 0x1d2328, roughness: 0.2, metalness: 0.6 }),
-    metal: std({ color: 0x555a5c, roughness: 0.5, metalness: 0.25 }),
-    ammo: std({ color: 0x4b5a32, roughness: 0.7 }),
-    trim: std({ map: T.plaster, color: 0xc4b291 }),
-    shutters: [0x4f7e8f, 0x6d8a4a, 0x8a4a3a, 0x3f5f7f].map(c => std({ map: T.wood, color: c, roughness: 0.85 })),
-    tank: std({ color: 0x3a6e9a, roughness: 0.55 }),
-    whiteMetal: std({ color: 0xd8d6cf, roughness: 0.5, metalness: 0.2 }),
-    darkMetal: std({ color: 0x2e3133, roughness: 0.6, metalness: 0.3 }),
+    carBody: std({ map: T.paint, color: 0x6f716c }),
+    carRust: std({ map: T.paint, color: 0x7a4c34 }),
+    tire: std({ map: T.grain, color: 0x1a1a1a }, 2),
+    glass: std({ color: 0x10161a, roughness: 0.06, metalness: 0.9 }),
+    metal: std({ map: T.grain, color: 0x5a5f61 }),
+    ammo: std({ map: T.paint, color: 0x4b5a32 }),
+    trim: std({ map: T.plaster, color: 0xbfae8e }),
+    shutters: [0x4f7e8f, 0x6d8a4a, 0x8a4a3a, 0x3f5f7f].map(c => std({ map: T.timber, color: c })),
+    tank: std({ map: T.paint, color: 0x3a6e9a }),
+    whiteMetal: std({ map: T.paint, color: 0xd8d6cf }),
+    darkMetal: std({ map: T.grain, color: 0x2e3133 }),
     lamp: new THREE.MeshStandardMaterial({ color: 0xfff2c8, emissive: 0x6a5a30, roughness: 0.3 }),
     tail: new THREE.MeshStandardMaterial({ color: 0x8a1a12, emissive: 0x2a0503, roughness: 0.4 }),
   };
+  M.carBody.metalness = 0.35; M.metal.metalness = 0.6; M.darkMetal.metalness = 0.5; M.whiteMetal.metalness = 0.2;
   // striped cloth for awnings (wind animates it later)
   const clothMats = [['#b8452f', '#e8dcc0'], ['#2f6a8a', '#e8dcc0'], ['#4f7a3a', '#efe2c4'], ['#c9a03a', '#5a4632']].map(cols => {
     const tex = canvasTexture(64, (g, s) => {
@@ -152,8 +66,8 @@ function levelAssets() {
     return m;
   });
 
-  const groundTex = T.sand.clone(); groundTex.needsUpdate = true; groundTex.repeat.set(160, 160);
-  const roadMat = std({ map: T.asphalt, polygonOffset: true, polygonOffsetFactor: -1 });
+  const groundTex = Tex.link(T.sand.clone(), T.sand); groundTex.userData.keep = true; groundTex.needsUpdate = true; groundTex.repeat.set(160, 160);
+  const roadMat = std({ map: T.asphalt, polygonOffset: true, polygonOffsetFactor: -1, transparent: true, depthWrite: false, vertexColors: true });
   roadMat.userData.antiTile = true;
   const duneMat = std({ map: groundTex, color: 0xe8d3ad });
   duneMat.userData.antiTile = true;
@@ -169,7 +83,7 @@ function makeKit(scene, colliders) {
   const { T, M, std, clothMats, roadMat } = levelAssets();
   function addBox(x, y, z, w, h, d, mat, opts = {}) {
     // chamfered edges on anything big enough to show them; tiny or flat pieces stay sharp
-    const geo = !opts.sharp && Math.min(w, h, d) >= 0.12 ? bevelBoxGeo(w, h, d, opts.tex || 2) : boxGeo(w, h, d, opts.tex || 2);
+    const geo = !opts.sharp && Math.min(w, h, d) >= 0.12 ? bevelBoxGeo(w, h, d, opts.tex || 3) : boxGeo(w, h, d, opts.tex || 3);
     mat.userData.grime = true; // darkened near the ground in the shader (Graphics.grime)
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.set(x, y + h / 2, z);
@@ -389,13 +303,24 @@ function makeKit(scene, colliders) {
       for (let i = 0; i < 160; i++) { g.globalAlpha = Math.random() * 0.5; g.fillRect(Math.random() * w, Math.random() * h, 6, 6); }
     },
   };
-  // asphalt with world-scale UVs (4 m per tile), sharing one material
-  function road(rd) {
-    const w = rd.x1 - rd.x0, d = rd.z1 - rd.z0, cx = (rd.x0 + rd.x1) / 2, cz = (rd.z0 + rd.z1) / 2;
-    const geo = new THREE.PlaneGeometry(w, d); geo.rotateX(-Math.PI / 2);
-    const p = geo.attributes.position, uv = geo.attributes.uv;
-    for (let i = 0; i < p.count; i++) uv.setXY(i, (p.getX(i) + cx) / 4, -(p.getZ(i) + cz) / 4);
+  // Asphalt with world-scale UVs (4 m per tile), sharing one material. The edges are ragged and
+  // fade into the sand over about a metre (vertex alpha), instead of ending in a ruler-straight line.
+  // Coverage is worked out against every road, so junctions stay solid.
+  function road(rd, all) {
+    const E = 0.9, w = rd.x1 - rd.x0 + E, d = rd.z1 - rd.z0 + E, cx = (rd.x0 + rd.x1) / 2, cz = (rd.z0 + rd.z1) / 2;
+    const geo = new THREE.PlaneGeometry(w, d, Math.max(2, Math.ceil(w / 1.3)), Math.max(2, Math.ceil(d / 1.3))); geo.rotateX(-Math.PI / 2);
+    const p = geo.attributes.position, uv = geo.attributes.uv, col = new Float32Array(p.count * 4);
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i) + cx, z = p.getZ(i) + cz;
+      uv.setXY(i, x / 4, -z / 4);
+      let inside = -1e9;
+      for (const o of all) inside = Math.max(inside, Math.min(x - o.x0, o.x1 - x, z - o.z0, o.z1 - z));
+      const a = smooth((inside + rand(-0.3, 0.3)) / E + 0.5);
+      col[i * 4] = col[i * 4 + 1] = col[i * 4 + 2] = 1; col[i * 4 + 3] = Math.abs(x) > 49.4 || Math.abs(z) > 49.4 ? 1 : a;
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 4));
     const m = new THREE.Mesh(geo, roadMat); m.position.set(cx, 0.02, cz); m.receiveShadow = true;
+    m.renderOrder = -0.5;   // before every other see-through thing (markers, decals, smoke)
     scene.add(m);
   }
   return { M, T, std, addBox, addCollider, building, crate, container, sandbags, barrier, car, sign, SIGNS, road };
@@ -475,14 +400,14 @@ function buildMap(root, plan, staticColliders) {
   const colliders = staticColliders.slice();
   const K = makeKit(root, colliders);
   const { M, addBox } = K;
-  for (const rd of plan.roads) K.road(rd);
+  for (const rd of plan.roads) K.road(rd, plan.roads);
   for (const b of plan.buildings) K.building(b.cx, b.cz, b.w, b.d, b.h, b.spec, M[b.mat], b.deco);
   for (const c of plan.containers) { K.container(c.x, c.z, c.alongX, M[c.mat]); if (c.stack) K.container(c.x, c.z, c.alongX, M[c.stack], 2.6); }
   for (const c of plan.cars) K.car(c.x, c.z, c.alongX, c.rusty);
   for (const b of plan.barriers) K.barrier(b.x, b.z, b.alongX);
   for (const sb of plan.sandbags) K.sandbags(sb.x, sb.z, sb.alongX, sb.len);
   for (const c of plan.crates) K.crate(c.x, c.z, c.s, c.y);
-  for (const rn of plan.ruins) addBox(rn.x, 0, rn.z, rn.w, rn.h, rn.d, M[rn.mat], { tex: 2 });
+  for (const rn of plan.ruins) addBox(rn.x, 0, rn.z, rn.w, rn.h, rn.d, M[rn.mat]);
   for (const mo of plan.monuments) {
     addBox(mo.x, 0, mo.z, 3.2, 0.6, 3.2, M.concrete);
     addBox(mo.x, 0.6, mo.z, 1.6, 3.2, 1.6, M.concrete, { tex: 1.6 });

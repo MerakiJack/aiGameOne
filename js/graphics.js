@@ -79,7 +79,11 @@ const Graphics = {
     const ground = new THREE.Mesh(new THREE.CircleGeometry(39, 32), new THREE.MeshBasicMaterial({ color: 0xb08e62 }));
     ground.rotation.x = -Math.PI / 2; ground.position.y = -3;
     envScene.add(ground);
+    // the sun disc is left almost out of the sky lighting: the sun light already provides it
+    const disc = game.sky.material.uniforms.disc;
+    disc.value = 0.04;
     const env = pmrem.fromScene(envScene, 0.04).texture;
+    disc.value = 1;
     pmrem.dispose();
     return env;
   },
@@ -88,16 +92,17 @@ const Graphics = {
   // Each raid picks one of these. Sun direction/colour, sky gradient, haze and cloud cover change,
   // and the sky lighting (environment map) is rebuilt to match.
   TIMES: {
-    morning: { label: 'MORNING', sun: [0.75, 0.3, -0.45], sunColor: 0xffd6a8, sunI: 2.2, top: 0x6c9bcc, mid: 0xc9d6e0, bot: 0xe6d6bc, fog: 0xe2d4ba, fogD: 0.0068, hemiSky: 0xd8e2ee, hemiGround: 0x8a7656, hemiI: 0.5, cloud: 0.1 },
-    midday: { label: 'MIDDAY', sun: [0.55, 0.45, -0.7], sunColor: 0xffe0b5, sunI: 2.6, top: 0x5f86b3, mid: 0xa9b9c4, bot: 0xd8c3a0, fog: 0xd8c3a0, fogD: 0.0058, hemiSky: 0xe8dccb, hemiGround: 0x8a7656, hemiI: 0.5, cloud: 0 },
-    golden: { label: 'GOLDEN HOUR', sun: [-0.8, 0.2, 0.55], sunColor: 0xffae6a, sunI: 2.5, top: 0x4c6d9c, mid: 0xe2b48c, bot: 0xefc28e, fog: 0xe6be92, fogD: 0.0065, hemiSky: 0xf0cfa8, hemiGround: 0x7a5a40, hemiI: 0.45, cloud: 0.15 },
-    night: { label: 'NIGHT', night: true, sun: [0.35, 0.7, 0.3], sunColor: 0x9db4e0, sunI: 0.5, top: 0x04060c, mid: 0x0a101c, bot: 0x121824, fog: 0x0a0e16, fogD: 0.014, hemiSky: 0x3a4a66, hemiGround: 0x15130f, hemiI: 0.42, cloud: 0.08 },
-    overcast: { label: 'DUSTY OVERCAST', sun: [0.3, 0.6, 0.4], sunColor: 0xefe6d6, sunI: 1.3, top: 0x9aa4ab, mid: 0xc6c0b3, bot: 0xd2c4a8, fog: 0xcdbfa5, fogD: 0.011, hemiSky: 0xd8d2c6, hemiGround: 0x8a7a62, hemiI: 0.85, cloud: 0.55 },
+    morning: { label: 'MORNING', sun: [0.75, 0.3, -0.45], sunColor: 0xffd3a0, sunI: 2.5, top: 0x4f83c4, mid: 0xb5cbe0, bot: 0xe8d8c0, fog: 0xdfd3c0, fogD: 0.0062, hemiSky: 0xd8e2ee, hemiGround: 0x8a7656, hemiI: 0.4, cloud: 0.3, tint: [0.96, 0.99, 1.05], sat: 1.04 },
+    midday: { label: 'MIDDAY', sun: [0.55, 0.62, -0.56], sunColor: 0xfff0d8, sunI: 3.0, top: 0x3a70b8, mid: 0x95b6d8, bot: 0xd9cbb0, fog: 0xd4c8b0, fogD: 0.0052, hemiSky: 0xdfe6ee, hemiGround: 0x8a7656, hemiI: 0.4, cloud: 0.22, tint: [0.95, 0.99, 1.06], sat: 1.05 },
+    golden: { label: 'GOLDEN HOUR', sun: [-0.8, 0.17, 0.55], sunColor: 0xffa055, sunI: 2.7, top: 0x3d5f98, mid: 0xd9a888, bot: 0xf0bc86, fog: 0xe2b68a, fogD: 0.0062, hemiSky: 0xe8c8a8, hemiGround: 0x7a5a40, hemiI: 0.38, cloud: 0.35, tint: [0.95, 0.98, 1.06], sat: 1.06 },
+    night: { label: 'NIGHT', night: true, sun: [0.35, 0.7, 0.3], sunColor: 0x9db4e0, sunI: 0.5, top: 0x03050b, mid: 0x08101e, bot: 0x111a28, fog: 0x0a0e16, fogD: 0.013, hemiSky: 0x3a4a66, hemiGround: 0x15130f, hemiI: 0.42, cloud: 0.2, tint: [0.82, 0.92, 1.15], sat: 0.85 },
+    overcast: { label: 'DUSTY OVERCAST', sun: [0.3, 0.6, 0.4], sunColor: 0xefe6d6, sunI: 1.2, top: 0x8f9aa3, mid: 0xbdbab2, bot: 0xcfc3aa, fog: 0xc8bca6, fogD: 0.0105, hemiSky: 0xd8d2c6, hemiGround: 0x8a7a62, hemiI: 0.8, cloud: 0.95, tint: [0.97, 0.99, 1.03], sat: 0.9 },
   },
 
   setTimeOfDay(game, name) {
     const T = this.TIMES[name] || this.TIMES.midday;
-    if (this.timeName === name) return T;
+    if (this.timeName === name && this.timeSet) return T;
+    this.timeSet = true;
     this.timeName = name;
     const dir = new V3(...T.sun).normalize();
     this.sunOffset = dir.clone().multiplyScalar(110);
@@ -105,6 +110,15 @@ const Graphics = {
     game.hemi.color.set(T.hemiSky); game.hemi.groundColor.set(T.hemiGround); game.hemi.intensity = T.hemiI;
     const u = game.sky.material.uniforms;
     u.top.value.set(T.top); u.mid.value.set(T.mid); u.bot.value.set(T.bot); u.sunDir.value.copy(dir); u.cloudCover.value = T.cloud;
+    // sun (or moon) colour in the sky, and the lit and shaded sides of the clouds
+    const k = T.night ? 0.12 : T.sunI / 2.6;
+    u.sunColor.value.set(T.sunColor).multiplyScalar(k);
+    u.night.value = T.night ? 1 : 0;
+    u.cloudLit.value.set(T.sunColor).lerp(new THREE.Color(1, 1, 1), 0.45).multiplyScalar(T.night ? 0.1 : 0.55 + 0.4 * k);
+    u.cloudDark.value.set(T.mid).lerp(new THREE.Color(0.55, 0.57, 0.62), 0.5).multiplyScalar(T.night ? 0.5 : 0.8);
+    // dust and smoke take the colour of the light they hang in
+    game.effects.dust.uniforms.uLight.value.set(T.sunColor).multiplyScalar(T.sunI / 3 * 0.8).add(new THREE.Color(T.hemiSky).multiplyScalar(T.hemiI * 0.5));
+    if (Post.on) { Post.mOut.uniforms.tint.value.setRGB(...T.tint); Post.mOut.uniforms.sat.value = T.sat; }
     game.scene.fog.color.set(T.fog); game.scene.fog.density = T.fogD;
     game.scene.background = new THREE.Color(T.fog);
     // first-person weapon lighting follows the sun colour
@@ -178,8 +192,8 @@ const Graphics = {
   // ---------------------------------------------------------------- scattered detail
   scatter(game, lite) {
     const nav = game.level.nav, M = game.level.materials;
-    const rockMat = new THREE.MeshStandardMaterial({ color: 0xd2bf9c, roughness: 0.95, map: M.sand.map, normalMap: M.sand.normalMap });
-    const rubbleMat = new THREE.MeshStandardMaterial({ color: 0xc9b896, roughness: 0.95, map: M.plasterB.map, normalMap: M.plasterB.normalMap });
+    const rockMat = M.concrete.clone(); rockMat.color.set(0xc9b79a); rockMat.userData = { keep: false };
+    const rubbleMat = M.plasterB.clone(); rubbleMat.userData = { keep: false };
     const rockGeo = new THREE.DodecahedronGeometry(1, 0);
     const brickGeo = new THREE.BoxGeometry(1, 0.5, 0.7);
     const nRocks = lite ? 110 : 180, nRubble = lite ? 90 : 160;
@@ -256,7 +270,18 @@ const Graphics = {
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', '#include <common>\nvarying float vGrimeY;\nvarying float vGrimeUp;')
         .replace('#include <color_fragment>', `#include <color_fragment>
-          diffuseColor.rgb *= mix(vec3(0.6, 0.55, 0.48), vec3(1.0), max(smoothstep(0.0, 1.6, vGrimeY), vGrimeUp));`);
+          {
+            // weathering placed in world space, so no two stretches of wall look the same:
+            // uneven fading, rain streaks, and dust thrown up around the base
+            float vert = 1.0 - vGrimeUp;
+            float along = vCloudXZ.x + vCloudXZ.y;
+            float wallN = texture2D(cloudMap, vec2(along, vGrimeY) * 0.045).r;
+            float streakN = texture2D(cloudMap, vec2(along * 0.55, vGrimeY * 0.028)).r;
+            float base = 1.0 - smoothstep(0.0, 0.35 + wallN * 1.7, vGrimeY);
+            vec3 gc = diffuseColor.rgb * mix(1.0, 0.72 + wallN * 0.5, vert * 0.85);
+            gc *= 1.0 - vert * smoothstep(0.5, 0.8, streakN) * 0.2;
+            diffuseColor.rgb = mix(gc, gc * vec3(0.7, 0.62, 0.5) + vec3(0.045, 0.036, 0.022), base * vert * 0.8);
+          }`);
     },
     cloud(sh) {
       sh.uniforms.cloudMap = { value: this.noiseTex };
@@ -429,12 +454,7 @@ const Graphics = {
     const aniso = Math.min(r.capabilities.getMaxAnisotropy(), this.lite ? 4 : 8);
     this.addNormalMaps(game.scene, aniso);
     this.addNormalMaps(game.arsenal.scene, aniso);
-    const env = this.environment(game);
-    game.scene.environment = env;
-    game.arsenal.scene.environment = env;
-    // the sky now provides ambient light, so the flat hemisphere fill can come down
-    game.hemi.intensity = 0.5;
-    game.hemi.color.set(0xe8dccb);
+    this.setTimeOfDay(game, 'midday');
     game.scene.traverse(o => { if (o.isMesh && o.material && o.material.isMeshStandardMaterial) o.material.envMapIntensity = 0.5; });
     this.aniso = aniso;
     this.patchScene(game.scene);
@@ -443,7 +463,6 @@ const Graphics = {
 
     const sun = game.sun;
     this.sunOffset = this.sunOffset || sun.position.clone().normalize().multiplyScalar(110);
-    this.timeName = 'midday';
     this.followExtent = 0;
     this.basePR = Math.min(devicePixelRatio, 1.5);
     this.scale = 1; this.ema = 16.7; this.evalT = 0; this.goodT = 0; this.trial = null; this.failed = 0; this.stuckAt = 0;

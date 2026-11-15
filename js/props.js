@@ -78,20 +78,17 @@ function mergeSceneRange(scene, start) {
 let PropMats = null;
 function propMats(M) {
   if (PropMats) return PropMats;
-  const trunkTex = canvasTexture(64, (g, s) => {
-    g.fillStyle = '#7a6448'; g.fillRect(0, 0, s, s);
-    for (let y = 0; y < s; y += 8) { g.fillStyle = 'rgba(40,28,16,0.45)'; g.fillRect(0, y, s, 2); g.fillStyle = 'rgba(160,140,110,0.25)'; g.fillRect(0, y + 2, s, 2); }
-  });
+  const { T, std } = levelAssets();
   const P = {
-    trunk: new THREE.MeshStandardMaterial({ map: trunkTex, roughness: 0.95 }),
+    trunk: std({ map: T.bark }),
     // fronds are real geometry (no alpha cutout: discarding pixels is slow on phone GPUs)
     frond: new THREE.MeshStandardMaterial({ color: 0x5d7a34, side: THREE.DoubleSide, roughness: 0.8, vertexColors: true }),
     nut: new THREE.MeshStandardMaterial({ color: 0x4a3420, roughness: 0.8 }),
-    pole: new THREE.MeshStandardMaterial({ color: 0x6b5a46, roughness: 0.9, map: M.wood.map }),
+    pole: std({ map: T.timber, color: 0x6a5642 }),
     wire: new THREE.MeshStandardMaterial({ color: 0x1e1e1e, roughness: 0.6 }),
-    barrels: [0x2f4f6f, 0x7a4a2a, 0x4d5a32, 0x8a2f22].map(c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.55, metalness: 0.35 })),
-    drift: new THREE.MeshStandardMaterial({ map: M.sand.map, color: 0xe8e2d4, roughness: 0.95 }),
-    burn: new THREE.MeshStandardMaterial({ color: 0x3a2618, roughness: 0.9, metalness: 0.2, side: THREE.DoubleSide }),
+    barrels: [0x2f4f6f, 0x7a4a2a, 0x4d5a32, 0x8a2f22].map(c => std({ map: T.paint, color: c, metalness: 0.3 })),
+    drift: std({ map: T.sand }),
+    burn: std({ map: T.paint, color: 0x3a2618, side: THREE.DoubleSide }),
     ember: new THREE.MeshBasicMaterial({ color: 0xff8a2a }),
     rubbleA: M.plasterB.clone(), rubbleB: M.concrete.clone(),
   };

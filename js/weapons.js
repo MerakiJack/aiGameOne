@@ -75,39 +75,56 @@ function weaponDef(key, raid) {
 }
 
 function buildViewModels() {
-  const S = (o) => new THREE.MeshStandardMaterial(Object.assign({ roughness: 0.6, metalness: 0.1 }, o));
+  // materials: worn gunmetal, moulded polymer, painted furniture, cloth. Each takes a shared
+  // near-white detail texture (grain or weave) and tints it; `rough` scales the texture's roughness.
+  const { T } = levelAssets();
+  const S = (tex, color, rough, metalness = 0, ns = 1) => {
+    const m = Tex.apply(new THREE.MeshStandardMaterial({ color, metalness }), tex, ns);
+    m.roughness = rough; m.userData.keep = true;
+    return m;
+  };
   const mat = {
-    metal: S({ color: 0x4a4e53, roughness: 0.45, metalness: 0.25 }),
-    poly: S({ color: 0x323436, roughness: 0.7, metalness: 0.15 }),
-    tan: S({ color: 0x7d6a4a, roughness: 0.85, metalness: 0.05 }),
-    sleeve: S({ color: 0x6b6f52, roughness: 1, metalness: 0 }),
-    glove: S({ color: 0x3e3830, roughness: 0.9, metalness: 0 }),
-    wood: S({ color: 0x5e3d22, roughness: 0.7, metalness: 0 }),
+    metal: S(T.grain, 0x2e3033, 0.62, 0.8),
+    poly: S(T.grain, 0x1d1e20, 0.9, 0),
+    tan: S(T.grain, 0x8d7652, 0.95, 0),
+    sleeve: S(T.fabric, 0x60644a, 1, 0),
+    glove: S(T.fabric, 0x2c2925, 0.9, 0),
+    wood: S(T.timber, 0x7a4e2c, 0.75, 0),
     dot: new THREE.MeshBasicMaterial({ color: 0xff2a1a }),
     lens: new THREE.MeshStandardMaterial({ color: 0x88aacc, transparent: true, opacity: 0.12, roughness: 0, metalness: 1 }),
-    brass: S({ color: 0xc8a050, roughness: 0.35, metalness: 0.4 }),
+    brass: S(T.grain, 0xc8a050, 0.45, 0.9),
   };
-  const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
-  const cyl = (r, l, seg = 12) => { const g = new THREE.CylinderGeometry(r, r, l, seg); g.rotateX(Math.PI / 2); return g; };
+  mat.dot.color.multiplyScalar(3);   // bright enough to bloom a little
+  // parts thick enough to show an edge get softened corners; slivers stay plain boxes
+  const box = (w, h, d) => Math.min(w, h, d) >= 0.009 ? roundBoxGeo(w, h, d, Math.min(0.006, Math.min(w, h, d) * 0.28), 0.16) : new THREE.BoxGeometry(w, h, d);
+  const cyl = (r, l, seg = 12) => { const g = new THREE.CylinderGeometry(r, r, l, Math.max(seg, r > 0.015 ? 20 : 12)); g.rotateX(Math.PI / 2); return g; };
   function part(parent, geo, m, x, y, z, rx = 0, ry = 0, rz = 0) {
     const mesh = new THREE.Mesh(geo, m);
     mesh.position.set(x, y, z); mesh.rotation.set(rx, ry, rz);
     parent.add(mesh); return mesh;
   }
-  // forearm from elbow to hand, oriented with lookAt (groups are at identity while building)
+  // forearm from elbow to wrist: a tapered sleeve with a cuff at the wrist
+  const UP = new V3(0, 1, 0);
   function limb(g, from, to, thick, m) {
     const a = new V3(...from), b = new V3(...to);
-    const len = a.distanceTo(b);
-    const mesh = new THREE.Mesh(box(thick, thick, len), m);
-    mesh.position.copy(a).add(b).multiplyScalar(0.5);
+    const len = a.distanceTo(b), q = new THREE.Quaternion().setFromUnitVectors(UP, b.clone().sub(a).normalize());
+    const sleeve = new THREE.CylinderGeometry(thick * 0.5, thick * 0.66, len, 14, 3);
+    const p = sleeve.attributes.position;       // a few soft folds along the sleeve
+    for (let i = 0; i < p.count; i++) { const k = 1 + 0.045 * Math.sin(p.getY(i) / len * 19 + Math.atan2(p.getZ(i), p.getX(i)) * 2); p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); }
+    sleeve.computeVertexNormals();
+    const mesh = new THREE.Mesh(sleeve, m);
+    mesh.position.copy(a).add(b).multiplyScalar(0.5); mesh.quaternion.copy(q);
     g.add(mesh);
-    mesh.lookAt(b);
+    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(thick * 0.54, thick * 0.54, 0.03, 14), mat.glove);
+    cuff.position.copy(b).addScaledVector(b.clone().sub(a).normalize(), -0.012); cuff.quaternion.copy(q);
+    g.add(cuff);
     return mesh;
   }
+  const hand = (w, h, d) => roundBoxGeo(w, h, d, Math.min(w, h, d) * 0.42, 0.1);
   function arms(g, rightHand, leftHand) {
-    part(g, box(0.055, 0.075, 0.09), mat.glove, rightHand[0], rightHand[1], rightHand[2], -0.3);
+    part(g, hand(0.058, 0.078, 0.092), mat.glove, rightHand[0], rightHand[1], rightHand[2], -0.3);
     limb(g, [rightHand[0] + 0.2, rightHand[1] - 0.24, rightHand[2] + 0.34], [rightHand[0] + 0.01, rightHand[1] - 0.02, rightHand[2] + 0.04], 0.085, mat.sleeve);
-    part(g, box(0.065, 0.06, 0.11), mat.glove, leftHand[0], leftHand[1], leftHand[2], 0, 0, 0.3);
+    part(g, hand(0.068, 0.062, 0.112), mat.glove, leftHand[0], leftHand[1], leftHand[2], 0, 0, 0.3);
     limb(g, [leftHand[0] - 0.2, leftHand[1] - 0.26, leftHand[2] + 0.3], [leftHand[0] - 0.01, leftHand[1] - 0.03, leftHand[2] + 0.02], 0.085, mat.sleeve);
   }
   const models = {};
@@ -279,8 +296,8 @@ function buildViewModels() {
     part(g, box(0.032, 0.115, 0.05), mat.poly, 0, -0.055, 0.04, -0.22);
     part(g, box(0.02, 0.006, 0.05), mat.poly, 0, -0.015, -0.005);
     // two-hand grip
-    part(g, box(0.055, 0.07, 0.08), mat.glove, 0.01, -0.06, 0.045, -0.22);
-    part(g, box(0.05, 0.065, 0.07), mat.glove, -0.025, -0.07, 0.03, -0.22, 0, 0.3);
+    part(g, hand(0.055, 0.07, 0.08), mat.glove, 0.01, -0.06, 0.045, -0.22);
+    part(g, hand(0.05, 0.065, 0.07), mat.glove, -0.025, -0.07, 0.03, -0.22, 0, 0.3);
     limb(g, [0.17, -0.3, 0.36], [0.01, -0.07, 0.07], 0.08, mat.sleeve);
     limb(g, [-0.2, -0.3, 0.34], [-0.03, -0.08, 0.06], 0.08, mat.sleeve);
     const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.032, -0.14); g.add(muzzle);
@@ -303,6 +320,7 @@ function buildViewModels() {
     c.fillStyle = gr; c.fillRect(-s / 2, -s / 2, s, s);
   });
   const fm = new THREE.MeshBasicMaterial({ map: flashTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  fm.color.setScalar(4);   // bright enough to bloom
   const flash = new THREE.Group();
   const front = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.22), fm);
   flash.add(front);
@@ -318,7 +336,7 @@ class Arsenal {
     this.g = game;
     this.scene = new THREE.Scene();
     this.cam = new THREE.PerspectiveCamera(64, innerWidth / innerHeight, 0.01, 10);
-    this.scene.add(new THREE.HemisphereLight(0xe8eef4, 0x7a6a50, 1.6));
+    this.scene.add(new THREE.HemisphereLight(0xe8eef4, 0x7a6a50, 0.35));   // the sky (environment map) does most of the fill
     const sun = new THREE.DirectionalLight(0xffe2b8, 2.6); sun.position.set(-0.4, 1, 0.5); this.scene.add(sun);
     this.flashLight = new THREE.PointLight(0xffb060, 0, 2, 2); this.flashLight.position.set(0.1, 0, -0.8);
     this.scene.add(this.flashLight);

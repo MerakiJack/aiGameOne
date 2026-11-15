@@ -587,7 +587,7 @@ class GameApp {
     try { Object.assign(this.settings, JSON.parse(localStorage.getItem('iv_settings') || '{}')); } catch (e) { /* ignore */ }
     try { this.best = +localStorage.getItem('iv_best') || 0; } catch (e) { this.best = 0; }
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    const renderer = new THREE.WebGLRenderer({ antialias: !Post.supported(), powerPreference: 'high-performance' });
     renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
     renderer.setSize(innerWidth, innerHeight);
     renderer.shadowMap.enabled = true;
@@ -597,6 +597,7 @@ class GameApp {
     renderer.toneMappingExposure = 1.0;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.autoClear = false;
+    renderer.info.autoReset = false;
     document.getElementById('game').appendChild(renderer.domElement);
     this.renderer = renderer;
 
@@ -609,31 +610,56 @@ class GameApp {
     this.camera = new THREE.PerspectiveCamera(78, innerWidth / innerHeight, 0.1, 900);
     this.camera.rotation.order = 'YXZ';
 
-    // sky dome
+    // sky dome: a three-colour gradient with a haze band, a real (very bright) sun disc and glow
+    // for the bloom to pick up, sun-lit drifting clouds, and stars at night
     const sky = new THREE.Mesh(new THREE.SphereGeometry(600, 32, 16), new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false,
-      uniforms: { top: { value: new THREE.Color(0x5f86b3) }, mid: { value: new THREE.Color(0xa9b9c4) }, bot: { value: new THREE.Color(horizon) }, sunDir: { value: new V3(0.55, 0.45, -0.7).normalize() }, time: { value: 0 }, cloudCover: { value: 0 } },
-      vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-      fragmentShader: `uniform vec3 top; uniform vec3 mid; uniform vec3 bot; uniform vec3 sunDir; uniform float time; uniform float cloudCover; varying vec3 vP;
-        float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      defines: { OCT: IS_TOUCH ? 3 : 5 },
+      uniforms: {
+        top: { value: new THREE.Color(0x3f74b8) }, mid: { value: new THREE.Color(0x9fbcd8) }, bot: { value: new THREE.Color(horizon) },
+        sunDir: { value: new V3(0.55, 0.45, -0.7).normalize() }, sunColor: { value: new THREE.Color(1, 0.9, 0.75) },
+        cloudLit: { value: new THREE.Color(1.5, 1.45, 1.35) }, cloudDark: { value: new THREE.Color(0.5, 0.55, 0.65) },
+        time: { value: 0 }, cloudCover: { value: 0.25 }, night: { value: 0 }, disc: { value: 1 },
+      },
+      vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+      fragmentShader: `uniform vec3 top; uniform vec3 mid; uniform vec3 bot; uniform vec3 sunDir; uniform vec3 sunColor; uniform vec3 cloudLit; uniform vec3 cloudDark;
+        uniform float time; uniform float cloudCover; uniform float night; uniform float disc; varying vec3 vP;
+        float hash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
         float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
           return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y); }
-        float fbm(vec2 p) { float v = 0.0, a = 0.5; for (int i = 0; i < 4; i++) { v += a * noise(p); p = p * 2.03 + vec2(1.7, 9.2); a *= 0.5; } return v; }
+        float fbm(vec2 p) { float v = 0.0, a = 0.5; for (int i = 0; i < OCT; i++) { v += a * noise(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p + vec2(1.7, 9.2); a *= 0.5; } return v; }
         void main(){
-          float h = vP.y;
-          vec3 c = h > 0.15 ? mix(mid, top, smoothstep(0.15, 0.7, h)) : mix(bot, mid, smoothstep(-0.02, 0.15, h));
-          float s = max(dot(vP, sunDir), 0.0);
-          // thin high clouds projected onto a flat layer, drifting slowly
+          vec3 d = normalize(vP);
+          float h = d.y;
+          vec3 c = mix(bot, mid, smoothstep(-0.04, 0.2, h));
+          c = mix(c, top, smoothstep(0.08, 0.8, h));
+          float s = max(dot(d, sunDir), 0.0);
+          // forward scattering: the sky brightens and warms toward the sun, most of all near the horizon
+          float low = 1.0 - smoothstep(0.0, 0.5, h);
+          c += sunColor * (pow(s, 6.0) * (0.1 + 0.25 * low) + pow(s, 48.0) * 0.3);
+          float dens = 0.0;
           if (h > 0.0) {
-            vec2 uv = vP.xz / (h + 0.12) * 0.9 + vec2(time * 0.004, time * 0.0015);
-            float n = fbm(uv * 1.3);
-            float cover = smoothstep(0.5 - cloudCover * 0.3, 0.8, n) * smoothstep(0.0, 0.2, h);
-            vec3 cc = mix(vec3(0.8, 0.79, 0.78), vec3(1.0, 0.97, 0.92), smoothstep(0.55, 0.9, n)) * (0.88 + 0.2 * s);
-            c = mix(c, cc, cover * 0.7);
+            vec2 uv = d.xz / (h + 0.1) * 0.7 + vec2(time * 0.0035, time * 0.0014);
+            float n = fbm(uv * 1.4);
+            float thr = 0.66 - cloudCover * 0.4;
+            dens = smoothstep(thr, thr + 0.3, n) * smoothstep(0.0, 0.16, h);
+            if (dens > 0.001) {
+              // light the clouds: thinner toward the sun = brighter, thick cores and far sides go grey
+              float n2 = fbm((uv + normalize(sunDir.xz + 1e-4) * 0.22) * 1.4);
+              float lit = clamp(0.55 + (n - n2) * 3.0 - dens * 0.25, 0.0, 1.0);
+              vec3 cc = mix(cloudDark, cloudLit, lit) + sunColor * pow(s, 10.0) * 0.5 * (1.0 - dens * 0.6);
+              c = mix(c, cc, dens * 0.92);
+            }
           }
           // dusty haze band along the horizon
-          c = mix(c, bot * 1.03, (1.0 - smoothstep(0.0, 0.14, abs(h))) * 0.4);
-          c += vec3(1.0, 0.85, 0.6) * (pow(s, 600.0) * 2.0 + pow(s, 12.0) * 0.25);
+          c = mix(c, bot * 1.04, (1.0 - smoothstep(0.0, 0.16, abs(h))) * 0.55);
+          // the disc itself: far brighter than white so it blooms; dimmed behind cloud
+          c += sunColor * (smoothstep(0.99955, 0.99975, s) * 45.0 * disc + pow(s, 900.0) * 3.0) * (1.0 - dens * 0.95);
+          if (night > 0.0 && h > 0.0) {
+            vec3 q = d * 260.0; vec3 g = floor(q); vec3 f = fract(q) - 0.5;
+            float st = hash(g.xy + g.z * 17.0);
+            c += vec3(0.9, 0.95, 1.0) * step(0.9965, st) * smoothstep(0.35, 0.0, length(f)) * 2.5 * night * smoothstep(0.02, 0.3, h) * (1.0 - dens) * (0.6 + 0.4 * sin(time * 2.0 + st * 80.0));
+          }
           gl_FragColor = vec4(c, 1.0); }`,
     }));
     sky.renderOrder = -1;
@@ -661,6 +687,7 @@ class GameApp {
     this.hud = new HUD(this);
     this.arsenal = new Arsenal(this);
     this.touch = IS_TOUCH ? new TouchControls(this) : null;
+    Post.init(this);
     Graphics.setup(this);
     this.newMap();
     this.mode = 'survival';
@@ -1316,14 +1343,15 @@ class GameApp {
     this.sky.material.uniforms.time.value += frozen ? 0 : dt;
     // render
     const r = this.renderer;
-    r.clear();
-    r.render(this.scene, this.camera);
-    Stats.countRender(r, true);
-    if (this.state === 'playing' || this.state === 'paused' || this.state === 'talking') {
-      r.clearDepth();
-      r.render(this.arsenal.scene, this.arsenal.cam);
-      Stats.countRender(r, false);
+    const weapon = this.state === 'playing' || this.state === 'paused' || this.state === 'talking';
+    r.info.reset();
+    if (Post.on) Post.render(this, weapon);
+    else {
+      r.clear();
+      r.render(this.scene, this.camera);
+      if (weapon) { r.clearDepth(); r.render(this.arsenal.scene, this.arsenal.cam); }
     }
+    Stats.countRender(r, true);
     this.input.endFrame();
   }
 }

@@ -334,23 +334,24 @@ It only works on hostile enemies you can see: never through walls, and never tow
 
 Everything is still generated in code. At startup the game also builds:
 
-- **Surface relief:** normal maps made from each procedural texture, so sand, plaster cracks, concrete, wood and metal catch the sun.
+- **Surfaces:** every material has a colour map, a normal map and a roughness map generated together at up to 1024 px (`js/textures.js`): rippled sand with stones, stucco with cracks and patches fallen away to brick, cast concrete with pores and form seams, cracked asphalt, planked wood, corrugated container steel with rust, burlap sandbags, palm bark, cloth and gunmetal. Phones use half the resolution. Generating them takes roughly a second at startup.
+- **Post-processing** (`js/post.js`): the frame is drawn into an HDR, multisampled target, then gets ambient occlusion from the depth buffer (skipped on phones), bloom from the bright parts (the sun, flames, tracers, muzzle flashes), tone mapping, a mild film grade tinted per time of day, a vignette and fine grain. Devices that can't render to float textures skip all of this and draw straight to the screen.
 - **Sky lighting:** ambient light and reflections taken from the sky, so shade is lit by the sky and the ground's bounce light, and metal has a sheen.
 - **Contact shadows:** soft darkening on the ground around walls, containers, cars and barriers.
 - **Sharper sun shadows:** during play, the shadow map covers only the area around you, which roughly doubles shadow detail at the same cost.
 - **Scattered detail:** instanced rocks, and rubble along the base of walls.
 - **Props:** palm trees, power poles with sagging wires, oil barrels, tire stacks and rubble piles (`js/props.js`). Each kind is merged into a single mesh, and the solid ones have collision.
-- **Characters and weapon:** soldiers and survivors are built from rounded parts (helmets, vests with pouches, packs, knee pads) and sway slightly as they walk. The first-person rifle has a railed handguard, a muzzle brake, a curved magazine and a proper stock.
-- **Sky and haze:** drifting procedural clouds, a dusty band along the horizon, and exponential fog, so distance fades into the air.
-- **Weathering:** surfaces darken toward the ground (baked into vertex colours), and plaster and concrete carry faint rain streaks.
+- **Characters and weapon:** soldiers and survivors are built from rounded parts (helmets, vests with pouches, packs, knee pads) and sway slightly as they walk. The first-person rifle has a railed handguard, a muzzle brake, a curved magazine and a proper stock. Weapons, gear and gloves use soft-edged parts with worn steel, polymer and cloth materials that reflect the sky.
+- **Sky and haze:** a sun disc bright enough to bloom with a glow around it, drifting clouds lit from the sun's side, stars at night, a dusty band along the horizon, and exponential fog, so distance fades into the air.
+- **Weathering:** walls fade unevenly, carry rain streaks and collect dust around the base. It's placed in world space in the shader, so no two stretches of wall match.
 - **Less visible tiling:** ground, roads and dunes blend their texture at two scales with a slow large-scale variation.
 - **Dust in the air:** a few sunlit motes drift around the player.
-- **Colour:** AgX tone mapping, which handles bright sun and highlights more naturally than ACES.
+- **Colour:** AgX tone mapping, which handles bright sun and highlights more naturally than ACES. Smoke and dust take the colour of the light they hang in.
 - **Bevelled edges:** walls, crates, barriers, sandbags and containers have chamfered edges that catch the light instead of hard 90° corners.
 - **Building detail:** trim around every door and window, painted shutters, striped cloth awnings, rooftop water tanks, AC units and satellite dishes, a TRADING POST sign over Marlow's door, a CLINIC sign for Ines, and Rust Dogs graffiti on the warehouse. Cars have a proper silhouette with glass, bumpers and lights.
 - **Wind and life:** palms sway and their fronds flutter, awnings flap, cloud shadows drift across the ground and walls, sand blows along the ground, dust devils wander through, birds circle overhead, and burning barrels give off flames and smoke.
 - **Time of day:** each raid is randomly morning, midday, golden hour or a dusty overcast day, with its own sun angle and colour, sky, haze, cloud cover and sky lighting. The banner at the start of the raid names it. Survival is always midday.
-- **Ground:** gentle terrain rolls beyond the walls, soft sand drifts pile against wall bases, and roads carry tire tracks with oil stains under parked cars.
+- **Ground:** gentle terrain rolls beyond the walls, soft sand drifts pile against wall bases, and roads carry tire tracks with oil stains under parked cars, and their ragged edges fade into the sand.
 
 Frame rate is protected automatically: if frames take longer than about 22 ms, the render resolution steps down (to as low as 60%), and it steps back up after a few seconds of headroom. Each step down is a trial: if frames don't actually get faster, the step is undone. After two trials that don't help, the game treats the frame rate as capped and keeps full resolution. This happens, for example, when an iPhone's Low Power Mode limits web pages to 30 fps. The stats bar then shows **CAPPED**. The rocks and rubble don't cast shadows (that was their main cost), and phones and tablets get fewer of them.
 
@@ -362,9 +363,11 @@ style.css         HUD and menu styling
 js/util.js        math helpers, ray/box intersection, procedural textures
 js/audio.js       synthesized sound effects (Web Audio)
 js/mapgen.js      procedural town generator (seeded): streets, buildings, factions, cover, loot spots
+js/textures.js    procedural colour, normal and roughness maps for every surface
 js/level.js       builds a generated map (plus the static ground/walls/horizon), colliders, navigation grid + A*
 js/effects.js     particles, decals, tracers, explosions
-js/graphics.js    normal maps, sky lighting, contact shadows, scattered detail, anti-tiling, dust, resolution scaling
+js/graphics.js    sky lighting, time of day, contact shadows, scattered detail, weathering and anti-tiling shaders, dust, resolution scaling
+js/post.js        HDR render target, ambient occlusion, bloom, tone mapping and film grade
 js/props.js       palm trees, power lines, barrels, tires, rubble piles
 js/weapons.js     weapon stats, first-person viewmodels, firing/reload logic
 js/enemies.js     soldier model and AI (raiders patrol in Extraction)
