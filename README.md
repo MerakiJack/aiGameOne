@@ -80,6 +80,22 @@ Every raid takes place in a newly generated town (see **The town** below). You e
 
 Raiders patrol the streets and are hostile to everyone.
 
+### Your first raid
+
+The first raid of a new world is guided. Marlow waits just inside the gate, and a box on screen walks you through five steps: walk to him, talk, search a crate he marks, deal with a single raider, and call for exfil. The town stays quiet until you've done the first four. Tap **SKIP** (or press `T`) to drop straight into a normal raid.
+
+### How raiders fight
+
+Raiders in the same fight work together:
+
+- **Suppress:** the nearest one with eyes on you holds position and keeps firing, even at the cover you ducked behind.
+- **Flank:** others run round to come at you from the side. The kill feed shows their callouts ("Flanking left!").
+- **Fall back:** a badly hurt Raider or Enforcer breaks for cover once. Elites never do.
+- **Flush you out:** stay in one spot for more than about 7 seconds in a fight and a grenade comes your way.
+- **Push:** Elites advance while you reload.
+
+Hits land harder too: raiders stagger and twist away from each shot (Enforcers less, Elites barely), headshots snap them back, gunfire echoes off the buildings, and big hits rock your camera away from the shooter.
+
 ### Jobs the survivors invent
 
 Besides their standing jobs, each survivor can come up with new work. The game works out which jobs are possible right now from six building blocks, and what each pays. The survivor only chooses one, names it and explains why they want it. With AI dialogue the name, the pitch and how generous the pay is come from what that character remembers about you. Classic dialogue uses written lines.
@@ -313,6 +329,8 @@ js/enemies.js     soldier model and AI (raiders patrol in Extraction)
 js/world.js       Extraction rules and saved world: items, jobs, trades, memories, gossip, allowed AI actions
 js/survivors.js   talkable survivors, loot crates, extraction zones
 js/upgrades.js    workshop upgrades: costs, effects and the safehouse WORKSHOP section
+js/squad.js       squad tactics: suppress, flank, fall back, grenades for campers
+js/tutorial.js    guided first raid
 js/missions.js    invented jobs, allies, bounties and faction strength
 js/voice.js       spoken survivor lines (browser speech synthesis)
 js/raid.js        one raid (spawning, looting, theft, checkpoint, extract/death) and the safehouse screen

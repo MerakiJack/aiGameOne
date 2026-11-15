@@ -189,8 +189,10 @@ class Player {
     if (this.dead || this.g.state !== 'playing') return;
     this.health -= amt;
     this.lastHurt = 0;
-    this.shake = Math.max(this.shake, 0.35);
-    this.pitch += rand(0.005, 0.02);
+    // bigger hits rock the camera harder, and tip it away from the shooter
+    this.shake = Math.max(this.shake, clamp(0.25 + amt / 60, 0.3, 0.75));
+    this.pitch += rand(0.005, 0.02) * (1 + amt / 20);
+    if (from) { const side = Math.cos(this.yaw) * (from.x - this.pos.x) - Math.sin(this.yaw) * (from.z - this.pos.z); this.roll += clamp(-side * 0.02, -0.06, 0.06); }
     this.g.hud.damageFrom(from);
     Sound.hurt();
     if (this.health < 30) this.g.streak = 0;
@@ -748,7 +750,8 @@ class GameApp {
     for (const gr of this.grenades) this.scene.remove(gr.mesh);
     for (const p of this.pickups) p.kill();
     this.enemies = []; this.grenades = []; this.pickups = []; this.timers = [];
-    this.effects.reset();
+    this.effects.reset(); Squad.reset(); this.killPunch = 0;
+    Tutorial.active = false; Tutorial.show();
     this.player.reset(this.level.playerStart);
     this.player.yaw = this.level.startYaw || 0;
     this.arsenal.reset();
@@ -952,6 +955,7 @@ class GameApp {
       const fo = best.t < near ? 1 : best.t > far ? minM : lerp(1, minM, (best.t - near) / (far - near));
       const dmg = def.dmg * fo * (best.head ? def.headMult : 1);
       this.effects.blood(pt, dir, best.head);
+      Sound.flesh(best.head);
       const killed = bestE.takeDamage(dmg, best.head, dir, 'bullet');
       this.hud.hitmarker(killed, best.head);
       Sound.hitmarker(killed);
@@ -1062,6 +1066,7 @@ class GameApp {
 
   onKill(e, head, weapon) {
     this.stats.kills++;
+    this.killPunch = head ? 1 : 0.6;   // brief zoom punch on a kill
     if (head) this.stats.headshots++;
     const tier = (typeof ENEMY_TIERS !== 'undefined' && ENEMY_TIERS[e.tier || 0]) || { name: 'HOSTILE', pts: 0 };
     let pts = 100 + tier.pts;
@@ -1223,6 +1228,7 @@ class GameApp {
     this.resupplyCd = Math.max(0, this.resupplyCd - dt);
     this.uavT = Math.max(0, this.uavT - dt);
     this.pathBudget = 1;
+    Squad.update(this, dt);
     for (const e of this.enemies) e.update(dt);
     this.enemies = this.enemies.filter(e => !e.gone);
     for (const sv of this.survivors) sv.update(dt);
@@ -1239,7 +1245,8 @@ class GameApp {
     if (this.state === 'playing') { if (this.mode === 'raid') { if (this.raid.active) this.raid.update(dt); } else this.updateWaves(dt); }
     // FOV
     const A = this.arsenal;
-    const targetFov = lerp(78, A.w.def.adsFov, smooth(A.adsT)) + (P.sprinting ? 6 : 0) + (P.slideT > 0 ? 8 : 0);
+    this.killPunch = Math.max(0, (this.killPunch || 0) - dt * 5);
+    const targetFov = lerp(78, A.w.def.adsFov, smooth(A.adsT)) + (P.sprinting ? 6 : 0) + (P.slideT > 0 ? 8 : 0) - this.killPunch * 2.5;
     this.camera.fov = damp(this.camera.fov, targetFov, 14, dt);
     this.camera.updateProjectionMatrix();
   }

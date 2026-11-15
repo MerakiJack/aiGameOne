@@ -511,7 +511,7 @@ class Ally extends Survivor {
     super(game, leader, x, z, { guard: true, difficulty: game.raid.diff, yaw: opts.yaw });
     this.ally = true; this.escort = opts.escort || null;
     this.guardTitle = opts.title || 'ALLY';
-    this.hp = this.escort ? 140 : 170;
+    this.hp = this.escort ? 140 : 170; this.maxHp = this.hp;
     this.target = null; this.scanT = 0; this.shootT = rand(0.3, 0.8); this.burst = 0;
     this.tagState = ''; this.drawTag();
   }

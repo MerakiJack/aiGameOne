@@ -1,12 +1,12 @@
 'use strict';
 // Offline support: serve from the network when possible (so updates show up
 // right away) and fall back to the cached copy when offline.
-const CACHE = 'iron-vanguard-v12';
+const CACHE = 'iron-vanguard-v13';
 const FILES = [
   './', 'index.html', 'style.css', 'manifest.webmanifest',
   'vendor/three.min.js',
-  'js/util.js', 'js/audio.js', 'js/mapgen.js', 'js/level.js', 'js/props.js', 'js/effects.js', 'js/graphics.js', 'js/weapons.js', 'js/enemies.js',
-  'js/world.js', 'js/upgrades.js', 'js/survivors.js', 'js/raid.js', 'js/missions.js', 'js/voice.js', 'js/classic.js', 'js/dialogue.js', 'js/touch.js', 'js/aimassist.js', 'js/stats.js', 'js/game.js',
+  'js/util.js', 'js/audio.js', 'js/mapgen.js', 'js/level.js', 'js/props.js', 'js/effects.js', 'js/graphics.js', 'js/weapons.js', 'js/enemies.js', 'js/squad.js',
+  'js/world.js', 'js/upgrades.js', 'js/survivors.js', 'js/raid.js', 'js/missions.js', 'js/tutorial.js', 'js/voice.js', 'js/classic.js', 'js/dialogue.js', 'js/touch.js', 'js/aimassist.js', 'js/stats.js', 'js/game.js',
   'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
 
