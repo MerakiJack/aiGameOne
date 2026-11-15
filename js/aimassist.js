@@ -14,7 +14,7 @@ const AimAssist = {
 
   enabled(g) {
     const s = g.settings.aimAssist;
-    return s === undefined || s === null ? IS_TOUCH : !!s;
+    return s === undefined || s === null ? IS_TOUCH || Pad.active : !!s;
   },
 
   // Find the best target near the crosshair. score < 1 means inside its assist cone.

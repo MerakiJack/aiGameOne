@@ -185,10 +185,12 @@ class Player {
 
   canStand() { return !this.collide(this.pos.x, this.pos.y, this.pos.z, 1.8, 0.3); }
 
-  damage(amt, from) {
+  damage(amt, from, force = false) {
     if (this.dead || this.g.state !== 'playing') return;
+    if (this.g.cheats.god && !force) { this.g.hud.damageFrom(from); return; }   // cheat: hits register but do nothing
     this.health -= amt;
     this.lastHurt = 0;
+    Pad.rumble(clamp(amt / 40, 0.3, 1), 0.4, 180);
     // bigger hits rock the camera harder, and tip it away from the shooter
     this.shake = Math.max(this.shake, clamp(0.25 + amt / 60, 0.3, 0.75));
     this.pitch += rand(0.005, 0.02) * (1 + amt / 20);
@@ -411,7 +413,7 @@ class HUD {
     let lowTxt = '';
     if (A.reloading) lowTxt = 'RELOADING';
     else if (w.mag === 0 && w.reserve === 0) lowTxt = 'NO AMMO';
-    else if (w.mag <= Math.ceil(w.def.mag * 0.25)) lowTxt = w.reserve > 0 ? (IS_TOUCH ? 'TAP AMMO TO RELOAD' : 'PRESS R TO RELOAD') : 'LOW AMMO';
+    else if (w.mag <= Math.ceil(w.def.mag * 0.25)) lowTxt = w.reserve > 0 ? (Pad.active ? 'PRESS X TO RELOAD' : IS_TOUCH ? 'TAP AMMO TO RELOAD' : 'PRESS R TO RELOAD') : 'LOW AMMO';
     if (lowTxt !== this.lastLow) { el.lowAmmo.textContent = lowTxt; el.lowAmmo.className = lowTxt ? 'show' + (lowTxt === 'RELOADING' ? ' rl' : '') : ''; this.lastLow = lowTxt; }
     // score / wave (or raid status)
     const raid = g.mode === 'raid' ? g.raid : null;
@@ -430,7 +432,7 @@ class HUD {
     // streak panel
     const parts = [];
     if (g.uavT > 0) parts.push(`<div class="sk on">UAV ONLINE <b>${Math.ceil(g.uavT)}</b></div>`);
-    if (g.airstrikes > 0) parts.push(`<div class="sk ready">AIRSTRIKE x${g.airstrikes} <b>${IS_TOUCH ? '' : '[F]'}</b></div>`);
+    if (g.airstrikes > 0) parts.push(`<div class="sk ready">AIRSTRIKE x${g.airstrikes} <b>${Pad.active ? '[LB]' : IS_TOUCH ? '' : '[F]'}</b></div>`);
     if (raid) {
       for (const jid of World.activeJobs()) {
         const J = JOBS[jid], st = World.s.jobs[jid];
@@ -441,8 +443,9 @@ class HUD {
       }
       for (const m of Missions.active()) parts.push(`<div class="sk job">${esc(m.title.toUpperCase())} <span>${esc(Missions.progress(m, raid))}</span></div>`);
       if (World.s.bounty) parts.push(`<div class="sk warnTxt">BOUNTY ON YOU <span>${NPCS[World.s.bounty.by].name}</span></div>`);
-      if (raid.bag.medkit && P.health < 70) parts.push(`<div class="sk">MEDKIT x${raid.bag.medkit} <span>${IS_TOUCH ? 'tap HEAL' : '[H]'}</span></div>`);
+      if (raid.bag.medkit && P.health < 70) parts.push(`<div class="sk">MEDKIT x${raid.bag.medkit} <span>${Pad.active ? '[D-PAD UP]' : IS_TOUCH ? 'tap HEAL' : '[H]'}</span></div>`);
     }
+    if (g.cheats.god) parts.push('<div class="sk warnTxt">GOD MODE</div>');
     const nextAt = g.streak < 3 ? 3 : g.streak < 6 ? 6 : Math.ceil((g.streak + 1) / 3) * 3;
     parts.push(`<div class="sk">STREAK ${g.streak} <span>→ ${nextAt % 6 === 0 ? 'AIRSTRIKE' : 'UAV'} @${nextAt}</span></div>`);
     const sh = parts.join('');
@@ -453,13 +456,13 @@ class HUD {
     if (raid) {
       const t = g.interactTarget;
       if (t && t.passive) pr = esc(t.text);
-      else if (t) pr = `${IS_TOUCH ? 'TAP <b>USE</b>' : 'PRESS <b>E</b>'}: ${esc(t.text)}${t.theft ? ' <span class="warnTxt">(THEFT)</span>' : ''}`;
+      else if (t) pr = `${useHint()}: ${esc(t.text)}${t.theft ? ' <span class="warnTxt">(THEFT)</span>' : ''}`;
       if (raid.checkpointLeft !== null) {
         const warn = `<span class="warnTxt">RUST DOGS: TALK OR LEAVE (${Math.ceil(raid.checkpointLeft)})</span>`;
         pr = pr ? `${warn}<br>${pr}` : warn;
       }
-    } else if (g.gunOffer) pr = `NEW GUN: <b>${esc(WEAPONS[g.gunOffer].name)}</b> · ${IS_TOUCH ? 'TAP <b>USE</b>' : 'PRESS <b>E</b>'} TO SWAP FOR YOUR ${esc(A.weapons[0].def.name)} <span class="warnTxt">(UNTIL NEXT WAVE)</span>`;
-    else if (Math.hypot(P.pos.x - rs.x, P.pos.z - rs.z) < 2.6) pr = g.resupplyCd > 0 ? `RESUPPLY RECHARGING ${Math.ceil(g.resupplyCd)}s` : (IS_TOUCH ? 'TAP <b>USE</b> TO RESUPPLY' : 'PRESS <b>E</b> TO RESUPPLY');
+    } else if (g.gunOffer) pr = `NEW GUN: <b>${esc(WEAPONS[g.gunOffer].name)}</b> · ${useHint()} TO SWAP FOR YOUR ${esc(A.weapons[0].def.name)} <span class="warnTxt">(UNTIL NEXT WAVE)</span>`;
+    else if (Math.hypot(P.pos.x - rs.x, P.pos.z - rs.z) < 2.6) pr = g.resupplyCd > 0 ? `RESUPPLY RECHARGING ${Math.ceil(g.resupplyCd)}s` : `${useHint()} TO RESUPPLY`;
     if (pr !== this.lastPrompt) { el.prompt.innerHTML = pr; el.prompt.style.opacity = pr ? 1 : 0; this.lastPrompt = pr; }
     // damage indicators
     for (let i = this.dmgList.length - 1; i >= 0; i--) {
@@ -683,8 +686,10 @@ class GameApp {
   // ---------- setup ----------
   bindUI() {
     const $ = (id) => document.getElementById(id);
-    $('deployBtn').addEventListener('click', () => { Sound.init(); this.toHub(); });
-    $('survivalBtn').addEventListener('click', () => this.deploy('survival'));
+    // leaving the main menu locks the cheats in for that game
+    const lockCheats = () => { this.cheats.god = $('cheatGod').checked; };
+    $('deployBtn').addEventListener('click', () => { lockCheats(); Sound.init(); this.toHub(); });
+    $('survivalBtn').addEventListener('click', () => { lockCheats(); this.deploy('survival'); });
     $('retryBtn').addEventListener('click', () => this.mode === 'raid' ? this.raid.afterDeath() : this.deploy('survival'));
     $('hubDeploy').addEventListener('click', () => this.deploy('raid'));
     // workshop: buy upgrades, pick the main gun, toggle the kitchen meal
@@ -708,7 +713,7 @@ class GameApp {
     $('hubReset').addEventListener('click', () => {
       if (confirm('Start a new world? Your stash, jobs and every survivor\'s memory of you will be erased.')) { World.reset(); this.toHub(); }
     });
-    $('abandonBtn').addEventListener('click', () => { if (this.mode === 'raid' && confirm('Abandon the raid? You lose everything you are carrying.')) { this.hideOverlays(); this.state = 'playing'; this.player.damage(999, this.player.pos); } });
+    $('abandonBtn').addEventListener('click', () => { if (this.mode === 'raid' && confirm('Abandon the raid? You lose everything you are carrying.')) { this.hideOverlays(); this.state = 'playing'; this.player.damage(999, this.player.pos, true); } });
     $('aiCodeSave').addEventListener('click', () => { AI.setCode($('aiCode').value.trim()); AI.check(); });
     $('dlgMode').addEventListener('click', () => AI.setPref(AI.useAI() ? 'classic' : 'ai'));
     $('resumeBtn').addEventListener('click', () => this.resume());
@@ -730,6 +735,13 @@ class GameApp {
       this.settings.showStats = st.checked;
       Stats.apply(this);
       try { localStorage.setItem('iv_settings', JSON.stringify(this.settings)); } catch (e) { /* ignore */ }
+    });
+    // cheats: chosen on the main menu and locked in when a game starts
+    this.cheats = { god: false };
+    $('cheatMats').addEventListener('click', () => {
+      if (this.state !== 'menu') return;
+      const r = Upg.grantRemaining();
+      $('cheatMsg').textContent = bagCount(r.added) ? `Added to your stash: ${bagText(r.added)}.` : bagCount(r.need) ? 'Your stash already covers every remaining upgrade.' : 'Every upgrade is already bought.';
     });
     const vo = $('voices');
     vo.checked = this.settings.voices !== false; Voice.enabled = vo.checked;
@@ -1107,7 +1119,7 @@ class GameApp {
     if (this.mode === 'raid') this.raid.onRaiderKilled(e);
     if (this.streak % 6 === 0) {
       this.airstrikes++;
-      this.hud.banner('AIRSTRIKE READY', IS_TOUCH ? 'Tap STRIKE to mark a target' : 'Press F to mark a target', 2.5);
+      this.hud.banner('AIRSTRIKE READY', Pad.active ? 'Press LB to mark a target' : IS_TOUCH ? 'Tap STRIKE to mark a target' : 'Press F to mark a target', 2.5);
       Sound.reward();
     } else if (this.streak % 3 === 0) {
       this.uavT = 30;
@@ -1291,6 +1303,7 @@ class GameApp {
     const raw = (t - this.last) / 1000;
     const dt = Math.min(0.05, raw);
     this.last = t;
+    Pad.update(this, dt);
     Stats.frame(this, raw);
     if (this.state === 'playing') this.update(dt);
     else if (this.state === 'dead') { this.update(dt); }

@@ -582,6 +582,7 @@ class Arsenal {
     Sound.gun(d.sound, 1, 0);
     if (w.key === 'shotgun') this.pumpT = 0.5;
     if (w.key === 'pistol') this.slideT = 0.07;
+    Pad.rumble(0, clamp(0.25 * d.kick, 0.15, 0.8), 60);
     g.alertEnemies(player.pos, 45);
     g.hud.ammoDirty = true;
     if (w.mag === 0 && w.reserve > 0 && !d.shellReload) setTimeout(() => { if (this.w === w && w.mag === 0) this.startReload(); }, 250);
