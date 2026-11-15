@@ -15,7 +15,7 @@ class Survivor extends Enemy {
     this.homeYaw = opts.yaw != null ? opts.yaw : def.yaw;
     this.yaw = this.homeYaw;
     this.hostile = false;
-    this.hp = def.boss && !opts.guard ? 150 : 110;
+    this.hp = def.boss && !opts.guard ? 150 : 110; this.maxHp = this.hp;
     this.accuracy *= def.civilian ? 0.75 : 1;
     this.tagState = '';
     this.makeTag();
@@ -77,7 +77,7 @@ class Survivor extends Enemy {
     const name = this.isGuard ? FACTIONS[this.faction].name.toUpperCase() : this.def.name.toUpperCase();
     g.strokeText(name, 128, 22); g.fillStyle = col; g.fillText(name, 128, 22);
     g.font = '600 20px Rajdhani, Arial, sans-serif';
-    const sub = this.isGuard ? 'GUARD' : this.def.title.toUpperCase();
+    const sub = this.guardTitle || (this.isGuard ? 'GUARD' : this.def.title.toUpperCase());
     g.strokeText(sub, 128, 50); g.fillStyle = 'rgba(255,255,255,0.8)'; g.fillText(sub, 128, 50);
     this.tagTex.needsUpdate = true;
   }

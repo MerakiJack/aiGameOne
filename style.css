@@ -268,6 +268,7 @@ html.touch #subtitle { bottom: auto; top: calc(var(--st) + 64px); font-size: 14p
 .jobs li { font-size: 14px; line-height: 1.35; margin-bottom: 8px; color: #d6d2c6; }
 .jobs .dl { display: block; color: var(--dim); font-size: 12px; letter-spacing: 1px; }
 .lost { margin-top: 8px; font-size: 14px; color: #ffcf7a; }
+.townState { font-size: 13px; letter-spacing: 1px; color: var(--dim); margin: -4px 0 10px; }
 .workshop { margin-top: 14px; border-top: 1px solid rgba(255,255,255,0.12); padding-top: 4px; }
 .workshop h3 { font-size: 14px; letter-spacing: 4px; color: var(--accent); margin: 12px 0 6px; }
 .loadout { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -377,3 +378,14 @@ html.showStats #topbar { margin-top: 16px; }
 #scopeOv .h { width: 76vmin; height: 1.5px; transform: translate(-50%, -50%); }
 #scopeOv .v { width: 1.5px; height: 76vmin; transform: translate(-50%, -50%); }
 #scopeOv::after { content: ''; position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px 0 0 -2.5px; border-radius: 50%; background: #ff3a2a; }
+
+/* guided first raid */
+#coach { position: absolute; left: calc(var(--sl, 0px) + 16px); top: calc(var(--st, 0px) + 96px); width: min(380px, 40vw); background: rgba(10,12,10,0.78); border-left: 3px solid var(--accent); padding: 8px 14px 10px; display: none; pointer-events: auto; }
+#coach.show { display: block; }
+.coachHead { display: flex; align-items: center; gap: 10px; font-size: 12px; letter-spacing: 3px; color: var(--accent); font-weight: 700; }
+.coachHead span { color: var(--dim); }
+.coachHead button { margin-left: auto; font-size: 11px; letter-spacing: 2px; padding: 2px 8px; background: none; border: 1px solid rgba(255,255,255,0.3); color: var(--dim); cursor: pointer; }
+.coachText { font-size: 16px; line-height: 1.35; margin-top: 3px; }
+.coachText b { color: var(--accent); }
+@media (max-height: 520px) { #coach { top: calc(var(--st, 0px) + 64px); width: min(300px, 36vw); } .coachText { font-size: 13px; } }
+html.touch #coach { left: 50%; transform: translateX(-50%); top: calc(var(--st, 0px) + 62px); width: min(420px, 46vw); background: rgba(10,12,10,0.9); }

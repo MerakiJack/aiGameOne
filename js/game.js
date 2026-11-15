@@ -189,8 +189,10 @@ class Player {
     if (this.dead || this.g.state !== 'playing') return;
     this.health -= amt;
     this.lastHurt = 0;
-    this.shake = Math.max(this.shake, 0.35);
-    this.pitch += rand(0.005, 0.02);
+    // bigger hits rock the camera harder, and tip it away from the shooter
+    this.shake = Math.max(this.shake, clamp(0.25 + amt / 60, 0.3, 0.75));
+    this.pitch += rand(0.005, 0.02) * (1 + amt / 20);
+    if (from) { const side = Math.cos(this.yaw) * (from.x - this.pos.x) - Math.sin(this.yaw) * (from.z - this.pos.z); this.roll += clamp(-side * 0.02, -0.06, 0.06); }
     this.g.hud.damageFrom(from);
     Sound.hurt();
     if (this.health < 30) this.g.streak = 0;
@@ -437,6 +439,8 @@ class HUD {
         else prog = st.killsDone ? 'done, report to Vex' : `${raid.jobKills}/${J.kills} kills`;
         parts.push(`<div class="sk job">${J.title.toUpperCase()} <span>${prog}</span></div>`);
       }
+      for (const m of Missions.active()) parts.push(`<div class="sk job">${esc(m.title.toUpperCase())} <span>${esc(Missions.progress(m, raid))}</span></div>`);
+      if (World.s.bounty) parts.push(`<div class="sk warnTxt">BOUNTY ON YOU <span>${NPCS[World.s.bounty.by].name}</span></div>`);
       if (raid.bag.medkit && P.health < 70) parts.push(`<div class="sk">MEDKIT x${raid.bag.medkit} <span>${IS_TOUCH ? 'tap HEAL' : '[H]'}</span></div>`);
     }
     const nextAt = g.streak < 3 ? 3 : g.streak < 6 ? 6 : Math.ceil((g.streak + 1) / 3) * 3;
@@ -511,10 +515,14 @@ class HUD {
         else if (cr.marked) { c.strokeStyle = '#ffd34a'; c.lineWidth = 3; c.strokeRect(x - 6, y - 6, 12, 12); }
         else if (near && !cr.owner) { c.fillStyle = 'rgba(255,211,74,0.7)'; c.fillRect(x - 3, y - 3, 6, 6); }
       }
+      for (const o of raid.objectives) {
+        const [x, y] = at(o.pos);
+        c.strokeStyle = '#ffc23a'; c.lineWidth = 3; c.beginPath(); c.moveTo(x, y - 9); c.lineTo(x + 9, y); c.lineTo(x, y + 9); c.lineTo(x - 9, y); c.closePath(); c.stroke();
+      }
       for (const sv of g.survivors) {
         if (sv.dead) continue;
         const st = sv.status();
-        c.fillStyle = st === 'hostile' ? '#ff3b2f' : st === 'wary' ? '#ffb347' : '#4fb4ff';
+        c.fillStyle = st === 'hostile' ? '#ff3b2f' : st === 'wary' ? '#ffb347' : sv.ally ? '#7dffb0' : '#4fb4ff';
         const [x, y] = at(sv.pos);
         c.beginPath(); c.arc(x, y, sv.isGuard ? 4 : 6, 0, TAU); c.fill();
       }
@@ -527,8 +535,8 @@ class HUD {
     const uav = g.uavT > 0;
     for (const e of g.enemies) {
       if (e.dead) continue;
-      if (!uav && e.revealT <= 0 && !(e.tier && g.mode === 'raid' && Upg.lvl('S3') >= 2)) continue;
-      c.fillStyle = '#ff3b2f';
+      if (!uav && e.revealT <= 0 && !e.marked && !e.bounty && !(e.tier && g.mode === 'raid' && Upg.lvl('S3') >= 2)) continue;
+      c.fillStyle = e.marked ? '#ffc23a' : e.bounty ? '#ff8a1e' : '#ff3b2f';
       c.beginPath(); c.arc((e.pos.x + 50) * S, (e.pos.z + 50) * S, 5, 0, TAU); c.fill();
     }
     for (const gr of g.grenades) {
@@ -714,6 +722,12 @@ class GameApp {
       Stats.apply(this);
       try { localStorage.setItem('iv_settings', JSON.stringify(this.settings)); } catch (e) { /* ignore */ }
     });
+    const vo = $('voices');
+    vo.checked = this.settings.voices !== false; Voice.enabled = vo.checked;
+    vo.addEventListener('change', () => {
+      this.settings.voices = vo.checked; Voice.enabled = vo.checked; if (!vo.checked) Voice.stop();
+      try { localStorage.setItem('iv_settings', JSON.stringify(this.settings)); } catch (e) { /* ignore */ }
+    });
     const aa = $('aimAssist');
     aa.checked = AimAssist.enabled(this);
     aa.addEventListener('change', () => {
@@ -736,7 +750,8 @@ class GameApp {
     for (const gr of this.grenades) this.scene.remove(gr.mesh);
     for (const p of this.pickups) p.kill();
     this.enemies = []; this.grenades = []; this.pickups = []; this.timers = [];
-    this.effects.reset();
+    this.effects.reset(); Squad.reset(); this.killPunch = 0;
+    Tutorial.active = false; Tutorial.show();
     this.player.reset(this.level.playerStart);
     this.player.yaw = this.level.startYaw || 0;
     this.arsenal.reset();
@@ -752,9 +767,11 @@ class GameApp {
   // pointer lock is requested right away because browsers only grant it during the click.
   deploy(mode) {
     Sound.init();
+    Voice.unlock();
     this.requestLock();
     this.hideOverlays();
     this.el('loading').classList.add('show');
+    this.mapOpts = mode === 'raid' ? { power: Object.assign({}, Town.st()) } : {};
     setTimeout(() => {
       this.newMap();
       this.el('loading').classList.remove('show');
@@ -771,7 +788,7 @@ class GameApp {
     for (let tries = 0; tries < 8; tries++) {
       const sd = (base + tries) >>> 0;
       if (this.level) disposeMap(this.scene, this.level);
-      const plan = withSeed(sd, () => generateMap(sd));
+      const plan = withSeed(sd, () => generateMap(sd, this.mapOpts || {}));
       const root = new THREE.Group();
       this.scene.add(root);
       this.level = withSeed(sd ^ 0x5bd1e995, () => buildMap(root, plan, this.staticLevel.colliders));
@@ -938,6 +955,7 @@ class GameApp {
       const fo = best.t < near ? 1 : best.t > far ? minM : lerp(1, minM, (best.t - near) / (far - near));
       const dmg = def.dmg * fo * (best.head ? def.headMult : 1);
       this.effects.blood(pt, dir, best.head);
+      Sound.flesh(best.head);
       const killed = bestE.takeDamage(dmg, best.head, dir, 'bullet');
       this.hud.hitmarker(killed, best.head);
       Sound.hitmarker(killed);
@@ -1048,6 +1066,7 @@ class GameApp {
 
   onKill(e, head, weapon) {
     this.stats.kills++;
+    this.killPunch = head ? 1 : 0.6;   // brief zoom punch on a kill
     if (head) this.stats.headshots++;
     const tier = (typeof ENEMY_TIERS !== 'undefined' && ENEMY_TIERS[e.tier || 0]) || { name: 'HOSTILE', pts: 0 };
     let pts = 100 + tier.pts;
@@ -1209,6 +1228,7 @@ class GameApp {
     this.resupplyCd = Math.max(0, this.resupplyCd - dt);
     this.uavT = Math.max(0, this.uavT - dt);
     this.pathBudget = 1;
+    Squad.update(this, dt);
     for (const e of this.enemies) e.update(dt);
     this.enemies = this.enemies.filter(e => !e.gone);
     for (const sv of this.survivors) sv.update(dt);
@@ -1225,7 +1245,8 @@ class GameApp {
     if (this.state === 'playing') { if (this.mode === 'raid') { if (this.raid.active) this.raid.update(dt); } else this.updateWaves(dt); }
     // FOV
     const A = this.arsenal;
-    const targetFov = lerp(78, A.w.def.adsFov, smooth(A.adsT)) + (P.sprinting ? 6 : 0) + (P.slideT > 0 ? 8 : 0);
+    this.killPunch = Math.max(0, (this.killPunch || 0) - dt * 5);
+    const targetFov = lerp(78, A.w.def.adsFov, smooth(A.adsT)) + (P.sprinting ? 6 : 0) + (P.slideT > 0 ? 8 : 0) - this.killPunch * 2.5;
     this.camera.fov = damp(this.camera.fov, targetFov, 14, dt);
     this.camera.updateProjectionMatrix();
   }

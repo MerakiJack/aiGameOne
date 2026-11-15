@@ -367,6 +367,12 @@ function makeKit(scene, colliders) {
       g.fillStyle = '#b8262a'; const cx = 62, cy = h / 2; g.fillRect(cx - 12, cy - 38, 24, 76); g.fillRect(cx - 38, cy - 12, 76, 24);
       g.fillStyle = '#3a3a3a'; g.font = font(68); g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText('CLINIC', 120, h / 2 + 4);
     },
+    settlers: (g, w, h) => {
+      g.fillStyle = '#6f8f6a'; g.fillRect(0, 0, w, h);
+      g.strokeStyle = '#efe8da'; g.lineWidth = 6; g.strokeRect(8, 8, w - 16, h - 16);
+      g.fillStyle = '#efe8da'; g.beginPath(); g.moveTo(34, h / 2 + 4); g.lineTo(68, h / 2 - 34); g.lineTo(102, h / 2 + 4); g.fill(); g.fillRect(44, h / 2 + 4, 48, 34);
+      g.font = font(60); g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText('SETTLERS', 124, h / 2 + 4);
+    },
     dogs: (g, w, h) => {
       g.clearRect(0, 0, w, h);
       g.strokeStyle = 'rgba(160,30,20,0.9)'; g.fillStyle = 'rgba(160,30,20,0.9)'; g.lineWidth = 14; g.lineCap = 'round';

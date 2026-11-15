@@ -11,6 +11,7 @@ const ITEMS = {
   radio:       { name: 'Radio Parts',  value: 3 },
   antibiotics: { name: 'Antibiotics',  value: 4 },
   watch:       { name: 'Gold Watch',   value: 5 },
+  package:     { name: 'Sealed Package', value: 0, quest: true },   // mission item
 };
 const BAG_SIZE = 14;
 const itemName = (k, n = 1) => (n > 1 ? `${n}× ` : '') + ITEMS[k].name;
@@ -162,6 +163,8 @@ const World = {
         s.lostGear = null;
       } else news.push('Your pack might still be where you fell. It\'s marked on your map.');
     }
+    // missions, bounties and who holds the town
+    Missions.tick(news); Bounty.tick(news); Town.tick(news, this.lastRaid);
     // generator
     if (typeof Upg !== 'undefined' && Upg.lvl('S5')) { bagAdd(s.stash, 'scrap'); news.push('The generator hummed all night: +1 Scrap.'); }
     if (report) news.unshift(report);
@@ -181,6 +184,7 @@ function permittedActions(game, id) {
   add('none', 'Just talk. No game effect.', () => null);
   add('end_conversation', 'End the conversation and send the player away.', () => ({ end: true }));
   if (hostileFaction) return out;
+  Missions.actions(game, id, add);
   add('turn_hostile', `Attack the player. You and your ${FACTIONS[def.faction].name} will open fire this raid. Only for real threats or betrayal.`, () => ({ hostile: true }));
 
   // jobs
@@ -217,7 +221,7 @@ function permittedActions(game, id) {
   }
   if (id === 'ines' && trust >= -10 && game.player.health < 70 && !raid.healed[id]) {
     add('heal_player', 'Patch up the operator\'s wounds for free, restoring their health.', () => {
-      raid.healed[id] = true; game.player.health = 100; return { toast: 'Ines patched you up' };
+      raid.healed[id] = true; game.player.health = game.player.maxHealth; return { toast: 'Ines patched you up' };
     });
   }
   // the Rust Dogs' checkpoint
@@ -226,7 +230,7 @@ function permittedActions(game, id) {
       add('let_pass', 'Let the player move through Rust Dogs ground unharmed this raid.', () => { raid.parley = true; return { toast: 'The Rust Dogs stand down' }; });
       const tolls = [];
       if ((bag.scrap || 0) >= 2) tolls.push(['scrap', Math.min(4, bag.scrap)]);
-      const best = Object.keys(bag).filter(k => k !== 'scrap' && bag[k] > 0).sort((a, b) => ITEMS[b].value - ITEMS[a].value)[0];
+      const best = Object.keys(bag).filter(k => k !== 'scrap' && bag[k] > 0 && !ITEMS[k].quest).sort((a, b) => ITEMS[b].value - ITEMS[a].value)[0];
       if (best) tolls.push([best, 1]);
       for (const [k, q] of tolls) add(`demand_toll:${k}`, `Demand a toll of ${itemName(k, q)} for safe passage. The player can pay or refuse.`, () => ({ card: { kind: 'toll', item: k, qty: q } }));
     }
@@ -266,6 +270,7 @@ function situationFor(game, id) {
   }
   if (id === 'marlow' && s.cacheRevealed) out.push('You already told the operator about your hidden cache.');
   if (raid.stoleSeen[id]) out.push('You saw the operator rob your supply crate during this raid.');
+  Missions.situation(game, id, out);
   if (!n.met) out.push('You have never met the operator before.');
   return out;
 }
