@@ -115,13 +115,30 @@ const Classic = {
         return { say: L.packBroke };
       });
     }
+    if (c.s.bounty && c.s.bounty.by === c.id) {
+      opt('bounty', '"Call off the bounty."', () => {
+        if (has('lift_bounty')) return { say: 'Fine. It\'s off. Don\'t make me regret it.', action: 'lift_bounty' };
+        if (has('sell_bounty_lift')) return { say: 'Everything has a price. Even forgiveness.', action: 'sell_bounty_lift' };
+        return { say: 'Come back with scrap. Then we\'ll talk.' };
+      });
+    }
+    if (c.trust >= 25) {
+      opt('ally', '"Can you spare someone to watch my back?"', () => has('send_ally')
+        ? { say: 'Take one of mine. Bring them back breathing.', action: 'send_ally' }
+        : { say: c.raid.allySent ? 'You already have one of mine out there.' : 'Not yet. I don\'t know you well enough to risk my people.' });
+    }
     if (c.id === 'ines' && c.P.health < 70) {
       opt('heal', '"Can you patch me up?"', () => has('heal_player') ? { say: L.heal, action: 'heal_player' } : { say: c.raid.healed.ines ? L.healNo : L.healRefuse });
     }
     opt('work', '"Got any work?"', () => {
       const j = has('offer_job');
       if (j) return { say: L.jobs[j.id.split(':')[1]], action: j.id };
-      return { say: World.activeJobs(c.id).length ? L.activeJob : L.noWork };
+      const m = has('offer_mission');
+      if (m) {
+        const cand = Missions.candidates(c.game, c.id).find(x => 'offer_mission:' + x.key === m.id);
+        return { say: (cand && MISSION_LINES[c.id][cand.block]) || 'There is something.', action: m.id };
+      }
+      return { say: World.activeJobs(c.id).length || Missions.active(c.id).length ? L.activeJob : L.noWork };
     });
     const trades = c.actions.filter(a => a.id.startsWith('offer_trade:') && !c.tradesShown.has(a.id));
     if (trades.length) o.push({ key: 'trade', label: c.tradesShown.size ? '"What else can you do?"' : '"Want to trade?"', fn: () => { c.tradesShown.add(trades[0].id); return { say: L.trade, action: trades[0].id }; } });
@@ -138,6 +155,7 @@ const Classic = {
   react(c, eventText) {
     const L = CLASSIC_LINES[c.id];
     if (/refuses to pay/.test(eventText)) return c.trust < -20 ? { say: L.tollRefusedBad, action: 'turn_hostile' } : { say: L.tollRefusedOk, action: 'let_pass' };
+    if (/finished your job/.test(eventText)) return { say: c.id === 'vex' ? 'You did what you said you would. Here\'s your cut.' : L.delivered };
     if (/for your job/.test(eventText)) return { say: L.delivered };
     if (/as a gift/.test(eventText)) return { say: L.gift, action: c.has('give_gift') && c.trust >= 60 ? 'give_gift' : 'none' };
     return { say: L.thanks };

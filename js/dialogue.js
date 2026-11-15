@@ -95,6 +95,7 @@ const LocalBrain = {
     const out = (say, action = 'none', trust_shift = 0) => ({ say: Array.isArray(say) ? pick(say) : say, action: (has(action) || {}).id || 'none', trust_shift, remember: '' });
     if (ctx.opening) return out(ctx.trust <= -15 && ctx.grudge ? L.greetBad : ctx.met ? L.greet : L.greetNew);
     if (/refuses to pay/.test(t)) return ctx.trust < -20 ? out('Then we do this the hard way.', 'turn_hostile') : out('Cheap. Fine. Walk through, but I\'ll remember this.', 'let_pass');
+    if (/finished your job/.test(t)) return out('Done, and done right. Here\'s what I owe you.');
     if (/^\[/.test(t)) return out(ctx.trust >= 0 ? 'Good. That\'s how this works.' : 'Hm. Noted.', 'none');
     if (/\b(kill you|shoot you|threat|die|idiot|stupid|f+u+c*k|shut up)\b/.test(t)) return out(L.hurt, ctx.trust < -30 && has('turn_hostile') ? 'turn_hostile' : 'none', -2);
     if (/\b(bye|leave|later|go now|see you|goodbye)\b/.test(t)) return out(L.bye, 'end_conversation');
@@ -108,7 +109,9 @@ const LocalBrain = {
       if (has('let_pass')) return out('Fine. Just this once.', 'let_pass');
     }
     if (/(cache|secret|hidden|stash)/.test(t) && has('reveal_cache')) return out('You\'ve earned it. I\'ll mark it on your map. Don\'t tell the Dogs.', 'reveal_cache', 1);
-    if (/\b(job|work|help|task|need|anything)\b/.test(t)) { const j = has('offer_job'); return j ? out('There is something.', j.id) : out(L.noJob); }
+    if (/\b(bounty|price on my head|hunters)\b/.test(t)) { if (has('lift_bounty')) return out('Fine. It\'s off.', 'lift_bounty'); if (has('sell_bounty_lift')) return out('Everything has a price. Even forgiveness.', 'sell_bounty_lift'); }
+    if (/\b(watch my back|spare someone|backup|come with|ally|fighter)\b/.test(t)) return has('send_ally') ? out('Take one of mine. Bring them back breathing.', 'send_ally') : out('I can\'t spare anyone for you.');
+    if (/\b(job|work|help|task|need|anything)\b/.test(t)) { const j = has('offer_job') || has('offer_mission'); return j ? out(j.id.startsWith('offer_mission') ? (MISSION_LINES[id][(Missions.candidates(ctx.game, id).find(c => 'offer_mission:' + c.key === j.id) || {}).block] || 'There is something.') : 'There is something.', j.id) : out(L.noJob); }
     if (/\b(trade|buy|sell|swap|price|medkit|med)\b/.test(t)) { const tr = has('offer_trade'); return tr ? out('Here\'s what I can do.', tr.id) : out('You\'ve got nothing I want right now. Come back with something worth trading.'); }
     if (/\b(loot|supplies|where|crate|intel|tip)\b/.test(t) && has('share_intel')) return out('There\'s a crate nobody\'s touched yet. I\'ll mark it for you.', 'share_intel');
     if (/\b(thank|thanks|appreciate)\b/.test(t)) return out(ctx.trust >= 15 ? 'Anytime.' : 'Don\'t mention it.', has('give_gift') && Math.random() < 0.4 ? 'give_gift' : 'none', 1);
@@ -164,6 +167,7 @@ class Dialogue {
     const g = this.g;
     this.el.root.classList.remove('show');
     this.el.input.blur();
+    Voice.stop();
     this.sv = null;
     World.save();
     if (g.state === 'talking') { g.state = 'playing'; g.requestLock(); }
@@ -191,7 +195,7 @@ class Dialogue {
   renderChips() {
     const raid = this.g.raid, s = World.s, chips = [];
     if (this.giveMode) {
-      for (const [k, n] of Object.entries(raid.bag)) if (n > 0) chips.push([`Give ${ITEMS[k].name} (${n})`, () => this.give(k), 'give']);
+      for (const [k, n] of Object.entries(raid.bag)) if (n > 0 && !ITEMS[k].quest) chips.push([`Give ${ITEMS[k].name} (${n})`, () => this.give(k), 'give']);
       if (!chips.length) chips.push(['Your bag is empty', () => {}, 'dim']);
     } else {
       for (const jid of World.activeJobs(this.id)) {
@@ -199,12 +203,17 @@ class Dialogue {
         const ready = J.need ? Object.entries(J.need).every(([k, q]) => (raid.bag[k] || 0) >= q) : s.jobs[jid].killsDone;
         if (ready) chips.push([`Deliver: ${J.title}`, () => this.deliver(jid), 'deliver']);
       }
+      for (const m of Missions.active(this.id)) {
+        if (Missions.ready(m, raid)) chips.push([`Report: ${m.title}`, () => this.report(m), 'deliver']);
+      }
       if (this.classic) {
         for (const o of Classic.options(this.classicCtx(permittedActions(this.g, this.id)))) chips.push([o.label, () => this.choose(o), 'choice']);
       }
       const q = this.classic ? [] : ['Got any work?', 'Want to trade?', 'What do you know about this town?'];
       if (!this.classic) {
         if (this.id === 'vex') q.unshift('I just want to pass through.');
+        if (World.trust(this.id) >= 25) q.push('Can you spare someone to watch my back?');
+        if (s.bounty && s.bounty.by === this.id) q.unshift('Call off the bounty.');
         if (this.id === 'vex' && s.lostGear && s.lostGear.takenBy === 'vex') q.unshift('You have my pack.');
         if (this.id === 'marlow' && World.trust('marlow') >= 25 && !s.cacheRevealed) q.push('Got anything stashed away?');
       }
@@ -222,7 +231,7 @@ class Dialogue {
   classicCtx(actions) {
     const g = this.g, n = World.npc(this.id);
     return {
-      id: this.id, n, trust: n.trust, met: this.metBefore, s: World.s, raid: g.raid, P: g.player, actions,
+      id: this.id, n, trust: n.trust, met: this.metBefore, s: World.s, raid: g.raid, P: g.player, actions, game: g,
       has: p => actions.find(a => a.id === p || a.id.startsWith(p + ':')),
       asked: this.asked, tradesShown: this.tradesShown,
     };
@@ -300,10 +309,11 @@ class Dialogue {
           history: this.history.slice(-12),
           opening: !!ctx.opening,
         });
+        if (res) { res.mission_title = String(res.mission_title || ''); }
       } catch (e) { res = null; }
     }
     if (!this.sv || this.id !== id) return; // closed while waiting
-    if (!res) res = LocalBrain.think(id, text || (this.history.length ? this.history[this.history.length - 1].text : ''), actions, { opening: ctx.opening, met: ctx.met, trust: n.trust, grudge: n.memories.some(m => m.trust < 0) });
+    if (!res) res = LocalBrain.think(id, text || (this.history.length ? this.history[this.history.length - 1].text : ''), actions, { opening: ctx.opening, met: ctx.met, trust: n.trust, grudge: n.memories.some(m => m.trust < 0), game: g });
     typing.remove();
     this.busy = false;
     this.apply(res, actions);
@@ -322,8 +332,9 @@ class Dialogue {
       if (n.notes.length > 10) n.notes.shift();
     }
     this.line('npc', say);
+    Voice.say(id, say, g);
     this.history.push({ who: 'npc', text: say });
-    const r = act.run() || {};
+    const r = act.run(res) || {};
     this.history[this.history.length - 1].action = act.id;
     if (r.toast) { this.line('sys', r.toast, 'good'); g.hud.popup(r.toast.toUpperCase(), 'bonus'); }
     if (r.card) this.showCard(r.card);
@@ -371,6 +382,24 @@ class Dialogue {
         return `You paid ${itemName(card.item, card.qty)}. The Dogs stand down.`;
       };
       onNo = () => { setTimeout(() => this.turn('[The operator refuses to pay the toll]', {}), 50); return 'You refused to pay.'; };
+    } else if (card.kind === 'mission') {
+      const c = card.cand, trust = World.trust(id);
+      const tier = card.tier === 'high' && trust >= 30 ? 'high' : card.tier === 'low' ? 'low' : card.tier ? 'fair' : trust >= 30 ? 'high' : trust < 0 ? 'low' : 'fair';
+      const mult = tier === 'high' ? 1.35 : tier === 'low' ? 0.75 : 1;
+      c.reward = c.reward || Missions.reward(id, c.pts * mult);   // fixed once shown
+      const name = String(card.title || MISSION_TITLES[c.block]).replace(/[<>&"]/g, '').slice(0, 40) || MISSION_TITLES[c.block];
+      title = `<b>JOB: ${esc(name)}</b>${esc(Missions.describe({ giver: id, block: c.block, p: c.p }))}<br>Reward: ${esc(bagText(c.reward))} · ${MISSION_DAYS} days`;
+      onYes = () => { const m = Missions.accept(this.g, id, c, name, tier); this.g.raid.missionCands[id] = []; return `You took the job "${m.title}".`; };
+      onNo = () => 'You turned the job down.';
+    } else if (card.kind === 'bounty') {
+      title = `<b>BOUNTY</b>${esc(this.def.name)} will call off the hunters for ${card.price} scrap.`;
+      yes = 'PAY';
+      onYes = () => {
+        if (!s.bounty || !bagTake(raid.bag, 'scrap', card.price)) return 'You can\'t afford it.';
+        Bounty.lift('paid'); this.g.hud.popup('BOUNTY LIFTED', 'bonus');
+        return `You paid ${card.price} scrap. The bounty is off.`;
+      };
+      onNo = () => 'You kept your scrap. The bounty stands.';
     } else if (card.kind === 'buyback') {
       title = `<b>YOUR PACK</b>${esc(bagText(s.lostGear.items))} for ${card.price} scrap`;
       yes = 'BUY BACK';
@@ -393,6 +422,7 @@ class Dialogue {
     if (J.need) for (const [k, q] of Object.entries(J.need)) if (!bagTake(raid.bag, k, q)) return;
     raid.giveItems(J.reward);
     s.jobs[jid].state = 'done';
+    Town.credit(NPCS[J.giver].faction, 1);
     World.remember(J.giver, `The operator delivered on the "${J.title}" job, as promised.`, { trust: J.trust, gossip: 0.7 });
     this.g.hud.popup('JOB COMPLETE', 'bonus');
     const what = J.need ? `hands over ${bagText(J.need)}` : `reports ${J.kills} raiders dead`;
@@ -402,11 +432,23 @@ class Dialogue {
     this.turn(null, {});
   }
 
+  // hand in a finished mission
+  report(m) {
+    const before = Missions.progress(m, this.g.raid);
+    if (!Missions.complete(this.g, m)) return;
+    this.g.hud.popup('JOB COMPLETE', 'bonus');
+    this.event(`You report "${m.title}" done and receive ${bagText(m.reward)}.`);
+    this.renderHead(); this.renderChips();
+    this.history[this.history.length - 1].text = `[The operator has finished your job "${m.title}" (${Missions.describe(m)}). It is complete and the game already paid them ${bagText(m.reward)}.]`;
+    this.turn(null, {});
+  }
+
   give(k) {
     const raid = this.g.raid;
     if (!bagTake(raid.bag, k)) return;
     const v = ITEMS[k].value;
     World.remember(this.id, `The operator gave me 1 ${ITEMS[k].name} for nothing in return.`, { trust: Math.min(10, 2 + v * 2), gossip: 0.4 });
+    Town.credit(this.def.faction, 0.34);
     this.giveMode = false;
     this.event(`You hand ${this.def.name} 1 ${ITEMS[k].name}.`);
     this.history[this.history.length - 1].text = `[The operator gives you 1 ${ITEMS[k].name} as a gift.]`;

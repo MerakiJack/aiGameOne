@@ -437,6 +437,8 @@ class HUD {
         else prog = st.killsDone ? 'done, report to Vex' : `${raid.jobKills}/${J.kills} kills`;
         parts.push(`<div class="sk job">${J.title.toUpperCase()} <span>${prog}</span></div>`);
       }
+      for (const m of Missions.active()) parts.push(`<div class="sk job">${esc(m.title.toUpperCase())} <span>${esc(Missions.progress(m, raid))}</span></div>`);
+      if (World.s.bounty) parts.push(`<div class="sk warnTxt">BOUNTY ON YOU <span>${NPCS[World.s.bounty.by].name}</span></div>`);
       if (raid.bag.medkit && P.health < 70) parts.push(`<div class="sk">MEDKIT x${raid.bag.medkit} <span>${IS_TOUCH ? 'tap HEAL' : '[H]'}</span></div>`);
     }
     const nextAt = g.streak < 3 ? 3 : g.streak < 6 ? 6 : Math.ceil((g.streak + 1) / 3) * 3;
@@ -511,10 +513,14 @@ class HUD {
         else if (cr.marked) { c.strokeStyle = '#ffd34a'; c.lineWidth = 3; c.strokeRect(x - 6, y - 6, 12, 12); }
         else if (near && !cr.owner) { c.fillStyle = 'rgba(255,211,74,0.7)'; c.fillRect(x - 3, y - 3, 6, 6); }
       }
+      for (const o of raid.objectives) {
+        const [x, y] = at(o.pos);
+        c.strokeStyle = '#ffc23a'; c.lineWidth = 3; c.beginPath(); c.moveTo(x, y - 9); c.lineTo(x + 9, y); c.lineTo(x, y + 9); c.lineTo(x - 9, y); c.closePath(); c.stroke();
+      }
       for (const sv of g.survivors) {
         if (sv.dead) continue;
         const st = sv.status();
-        c.fillStyle = st === 'hostile' ? '#ff3b2f' : st === 'wary' ? '#ffb347' : '#4fb4ff';
+        c.fillStyle = st === 'hostile' ? '#ff3b2f' : st === 'wary' ? '#ffb347' : sv.ally ? '#7dffb0' : '#4fb4ff';
         const [x, y] = at(sv.pos);
         c.beginPath(); c.arc(x, y, sv.isGuard ? 4 : 6, 0, TAU); c.fill();
       }
@@ -527,8 +533,8 @@ class HUD {
     const uav = g.uavT > 0;
     for (const e of g.enemies) {
       if (e.dead) continue;
-      if (!uav && e.revealT <= 0 && !(e.tier && g.mode === 'raid' && Upg.lvl('S3') >= 2)) continue;
-      c.fillStyle = '#ff3b2f';
+      if (!uav && e.revealT <= 0 && !e.marked && !e.bounty && !(e.tier && g.mode === 'raid' && Upg.lvl('S3') >= 2)) continue;
+      c.fillStyle = e.marked ? '#ffc23a' : e.bounty ? '#ff8a1e' : '#ff3b2f';
       c.beginPath(); c.arc((e.pos.x + 50) * S, (e.pos.z + 50) * S, 5, 0, TAU); c.fill();
     }
     for (const gr of g.grenades) {
@@ -714,6 +720,12 @@ class GameApp {
       Stats.apply(this);
       try { localStorage.setItem('iv_settings', JSON.stringify(this.settings)); } catch (e) { /* ignore */ }
     });
+    const vo = $('voices');
+    vo.checked = this.settings.voices !== false; Voice.enabled = vo.checked;
+    vo.addEventListener('change', () => {
+      this.settings.voices = vo.checked; Voice.enabled = vo.checked; if (!vo.checked) Voice.stop();
+      try { localStorage.setItem('iv_settings', JSON.stringify(this.settings)); } catch (e) { /* ignore */ }
+    });
     const aa = $('aimAssist');
     aa.checked = AimAssist.enabled(this);
     aa.addEventListener('change', () => {
@@ -752,9 +764,11 @@ class GameApp {
   // pointer lock is requested right away because browsers only grant it during the click.
   deploy(mode) {
     Sound.init();
+    Voice.unlock();
     this.requestLock();
     this.hideOverlays();
     this.el('loading').classList.add('show');
+    this.mapOpts = mode === 'raid' ? { power: Object.assign({}, Town.st()) } : {};
     setTimeout(() => {
       this.newMap();
       this.el('loading').classList.remove('show');
@@ -771,7 +785,7 @@ class GameApp {
     for (let tries = 0; tries < 8; tries++) {
       const sd = (base + tries) >>> 0;
       if (this.level) disposeMap(this.scene, this.level);
-      const plan = withSeed(sd, () => generateMap(sd));
+      const plan = withSeed(sd, () => generateMap(sd, this.mapOpts || {}));
       const root = new THREE.Group();
       this.scene.add(root);
       this.level = withSeed(sd ^ 0x5bd1e995, () => buildMap(root, plan, this.staticLevel.colliders));

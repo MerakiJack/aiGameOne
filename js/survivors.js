@@ -77,7 +77,7 @@ class Survivor extends Enemy {
     const name = this.isGuard ? FACTIONS[this.faction].name.toUpperCase() : this.def.name.toUpperCase();
     g.strokeText(name, 128, 22); g.fillStyle = col; g.fillText(name, 128, 22);
     g.font = '600 20px Rajdhani, Arial, sans-serif';
-    const sub = this.isGuard ? 'GUARD' : this.def.title.toUpperCase();
+    const sub = this.guardTitle || (this.isGuard ? 'GUARD' : this.def.title.toUpperCase());
     g.strokeText(sub, 128, 50); g.fillStyle = 'rgba(255,255,255,0.8)'; g.fillText(sub, 128, 50);
     this.tagTex.needsUpdate = true;
   }

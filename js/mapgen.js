@@ -40,7 +40,7 @@ const BUILDING_KIT = [
 ];
 const WAREHOUSE = { kind: 'warehouse', w: 20, d: 9, h: 5 };
 
-function generateMap(seed) {
+function generateMap(seed, opts = {}) {
   const L = MAPGEN.limit;
   const rect = (cx, cz, w, d) => ({ x0: cx - w / 2, x1: cx + w / 2, z0: cz - d / 2, z1: cz + d / 2 });
   const hit = (a, b, gap = 0) => a.x0 - gap < b.x1 && a.x1 + gap > b.x0 && a.z0 - gap < b.z1 && a.z1 + gap > b.z0;
@@ -196,10 +196,13 @@ function generateMap(seed) {
     const yaw = Math.atan2(-dp.nx, -dp.nz);               // facing out of the door
     const corners = [[-1, -1], [-1, 1], [1, -1], [1, 1]].map(([a, c]) => [b.cx + a * (b.w / 2 - 1.1), b.cz + c * (b.d / 2 - 1.1)]);
     corners.sort((p, q) => Math.hypot(q[0] - dp.x, q[1] - dp.z) - Math.hypot(p[0] - dp.x, p[1] - dp.z));
-    const st = { pos, yaw, crate: corners[0], door: [dp.x, dp.z], out: [dp.nx, dp.nz] };
-    if (id === 'vex') {
+    const ext = (dp.nx ? b.w : b.d) / 2 + 1.3;           // just outside the wall opposite the door
+    const st = { pos, yaw, crate: corners[0], door: [dp.x, dp.z], out: [dp.nx, dp.nz], back: [b.cx - dp.nx * ext, b.cz - dp.nz * ext] };
+    {
       const ax = dp.nz, az = -dp.nx;                      // along the wall
-      st.guards = [-1, 1].map(k => [dp.x + dp.nx * 3 + ax * 2.6 * k, dp.z + dp.nz * 3 + az * 2.6 * k]);
+      // places to stand outside the door; how many are used depends on the faction's strength
+      st.posts = [-1, 1, -2, 2].map(k => [dp.x + dp.nx * 3 + ax * 2.6 * k, dp.z + dp.nz * 3 + az * 2.6 * k]);
+      if (id === 'vex') st.guards = st.posts.slice(0, 2);
     }
     plan.sites[id] = st;
     return { dp, b };
@@ -209,6 +212,21 @@ function generateMap(seed) {
     if (!b) continue;
     const { dp } = site(b, id);
     plan.signs.push({ kind, x: dp.x + dp.nx * (T / 2 + 0.06), y: Math.min(2.95, b.h - 0.45), z: dp.z + dp.nz * (T / 2 + 0.06), ry: Math.atan2(dp.nx, dp.nz) });
+  }
+  // a growing settlement takes over the houses nearest the clinic
+  plan.outposts = [];
+  const settlers = (opts.power && opts.power.settlers) || 1;
+  if (ines && settlers >= 2) {
+    const near = plan.buildings.filter(b => !b.role && b.kind === 'house' && b.mainDoor)
+      .sort((p, q) => Math.hypot(p.cx - ines.cx, p.cz - ines.cz) - Math.hypot(q.cx - ines.cx, q.cz - ines.cz)).slice(0, settlers - 1);
+    for (const b of near) {
+      b.role = 'settlers';
+      const dp = doorPoint(b, b.face, b.mainDoor.at), ax = dp.nz, az = -dp.nx;
+      plan.signs.push({ kind: 'settlers', x: dp.x + dp.nx * (T / 2 + 0.06), y: Math.min(2.95, b.h - 0.45), z: dp.z + dp.nz * (T / 2 + 0.06), ry: Math.atan2(dp.nx, dp.nz) });
+      const corners = [[-1, -1], [-1, 1], [1, -1], [1, 1]].map(([a, c]) => [b.cx + a * (b.w / 2 - 1.1), b.cz + c * (b.d / 2 - 1.1)]);
+      corners.sort((p, q) => Math.hypot(q[0] - dp.x, q[1] - dp.z) - Math.hypot(p[0] - dp.x, p[1] - dp.z));
+      plan.outposts.push({ faction: 'settlers', leader: 'ines', pos: [dp.x + dp.nx * 2.2 + ax * 1.8, dp.z + dp.nz * 2.2 + az * 1.8], yaw: Math.atan2(-dp.nx, -dp.nz), crate: corners[0] });
+    }
   }
   // the Rust Dogs' emblem on every outside wall of their warehouse
   if (dogs) {
@@ -240,7 +258,7 @@ function generateMap(seed) {
   // ---------------------------------------------------------------- cover in the open
   const items = [];                 // footprints of placed cover
   const doorFronts = plan.doors;
-  const siteSpots = Object.values(plan.sites).flatMap(st => [st.pos, ...(st.guards || [])]);
+  const siteSpots = Object.values(plan.sites).flatMap(st => [st.pos, ...(st.posts || [])]).concat(plan.outposts.map(o => o.pos));
   function free(r, opts = {}) {
     const lim = opts.lim || L;
     if (!within(r, lim)) return false;
@@ -409,7 +427,7 @@ function generateMap(seed) {
 
   // ---------------------------------------------------------------- spots props must keep clear of
   plan.keepAway.push([sx, sz], [plan.resupply.x, plan.resupply.z], ...plan.extracts, ...plan.crateSpots.map(c => [c.x, c.z]),
-    ...plan.doors.map(d => [d.x, d.z]), ...siteSpots, ...Object.values(plan.sites).map(st => st.crate));
+    ...plan.doors.map(d => [d.x, d.z]), ...siteSpots, ...Object.values(plan.sites).map(st => st.crate), ...plan.outposts.map(o => o.crate));
   if (plan.cacheSpot) plan.keepAway.push(plan.cacheSpot);
   plan.depthOf = null; // (functions aren't part of the plan)
   plan.entry = { axis, s, off };

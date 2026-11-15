@@ -80,6 +80,39 @@ Every raid takes place in a newly generated town (see **The town** below). You e
 
 Raiders patrol the streets and are hostile to everyone.
 
+### Jobs the survivors invent
+
+Besides their standing jobs, each survivor can come up with new work. The game works out which jobs are possible right now from six building blocks, and what each pays. The survivor only chooses one, names it and explains why they want it. With AI dialogue the name, the pitch and how generous the pay is come from what that character remembers about you. Classic dialogue uses written lines.
+
+| Job | What you do |
+|---|---|
+| Supply run | Bring the survivor specific items |
+| Thin them out | Kill a number of raiders (sometimes Enforcers or Elites) in one raid |
+| Listening post | Plant a device on the back wall of a rival's building, then report back. If one of the rival's people sees you, they remember it. |
+| Lost shipment | Recover a sealed package from a marked crate deep in town |
+| Cut off the head | Kill a marked raider lieutenant and his escort |
+| Safe passage | One of the survivor's people follows you; call exfil with them beside you, alive |
+
+You can hold one invented job per survivor. They last 3 days, show on the HUD and safehouse screen, and breaking one costs trust that other survivors hear about.
+
+### Allies and bounties
+
+- **Allies:** a survivor who trusts you enough can send one of their people with you for a raid (ask "Can you spare someone to watch my back?"). The ally follows you, shoots raiders and draws some of their fire. If they die, their boss remembers.
+- **Bounties:** a survivor who distrusts you can put a price on your head, and anyone who comes to hate you does it between raids. For the next 3 raids, bounty hunters arrive about a minute in and come straight for you. Kill every hunter to break the contract, pay the survivor to call it off, or wait it out.
+
+### A town that changes
+
+Each group has a strength that follows what you do. Finished jobs and gifts build it up; robbing them or killing their guards wears it down. The safehouse screen shows where each group stands.
+
+- **Settlers:** as they grow they take over the houses nearest the clinic, each with a SETTLERS sign, a settler at the door and supplies inside.
+- **Traders:** Marlow hires guards and keeps better stock.
+- **Rust Dogs:** more guards on the warehouse door.
+- **Raiders:** more of them when nobody thins them out, fewer when you kill 5 or more in a raid. If Vex dies, raiders move into the warehouse.
+
+### Voices
+
+Survivors speak their lines aloud using the device's built-in voices, each with a different voice, pitch and pace. Speech is quieter while you're firing. Turn it off with **VOICES** on the main menu.
+
 ### Survival: an upgrade every wave
 
 In Survival, clearing a wave grants one random upgrade for the rest of that run: body armour, running shoes, any weapon attachment, Mk II/III damage, or a new gun. A new gun (SMG or Marksman rifle) is an offer: press `E` / tap USE before the next wave starts to swap it for your main gun, or ignore it to keep yours. Once everything is maxed, you get a full ammo and frag refill instead. Survival upgrades are separate from your safehouse upgrades and reset every run.
@@ -280,6 +313,8 @@ js/enemies.js     soldier model and AI (raiders patrol in Extraction)
 js/world.js       Extraction rules and saved world: items, jobs, trades, memories, gossip, allowed AI actions
 js/survivors.js   talkable survivors, loot crates, extraction zones
 js/upgrades.js    workshop upgrades: costs, effects and the safehouse WORKSHOP section
+js/missions.js    invented jobs, allies, bounties and faction strength
+js/voice.js       spoken survivor lines (browser speech synthesis)
 js/raid.js        one raid (spawning, looting, theft, checkpoint, extract/death) and the safehouse screen
 js/dialogue.js    conversation UI, AI client, scripted fallback for typed lines
 js/classic.js     Classic (no-AI) dialogue: preset choices and branching lines

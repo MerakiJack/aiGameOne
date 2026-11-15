@@ -443,6 +443,18 @@ class Enemy {
   fire(dist) {
     const g = this.g, P = g.player;
     const mz = Enemy._m; this.muzzle.getWorldPosition(mz);
+    // sometimes the burst goes at an ally who is in the way instead
+    const al = typeof allyTargetFor === 'function' && Math.random() < 0.4 ? allyTargetFor(g, this, dist) : null;
+    if (al) {
+      const to = new V3(al.pos.x + rand(-0.4, 0.4), rand(0.9, 1.5), al.pos.z + rand(-0.4, 0.4));
+      if (Math.random() < 0.4) g.effects.tracer(mz, to, 260, 2.5);
+      g.effects.muzzleFlash(mz, rand(0.5, 0.75));
+      const sp = Sound.spatial(P.pos, P.yaw, this.pos, 130);
+      Sound.gun('rifle', 0.25 + sp.vol * 0.6, sp.pan, sp.dist > 25);
+      this.revealT = 1.5; this.recoil = 0.06;
+      if (Math.random() < this.accuracy * 0.8) al.hurt(this.damage * rand(0.85, 1.15), this.pos);
+      return;
+    }
     let p = this.accuracy * clamp(1.3 - dist / 40, 0.2, 1.15);
     const hs = Math.hypot(P.vel.x, P.vel.z);
     if (hs > 1) p *= 0.75;
