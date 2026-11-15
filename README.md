@@ -66,6 +66,29 @@ If there's no sound, check that the phone's silent switch is off.
 | `H` | Use a medkit (Extraction) |
 | `Esc` / `P` | Pause |
 
+## Controller
+
+Any controller the browser reports with the standard layout works (Xbox, PlayStation, Steam Deck, clip-on phone pads). Press a button and the game switches its prompts to controller buttons. Aim assist turns on by default while you use one.
+
+| Input | Action | Input | Action |
+|---|---|---|---|
+| Left stick | Move (click to sprint) | Right stick | Look (click for melee) |
+| RT | Fire | LT | Aim |
+| A | Jump | B | Crouch / slide |
+| X | Use; reload when there's nothing to use | Y | Switch weapon |
+| RB | Grenade | LB | Airstrike |
+| D-pad up | Medkit | D-pad down | Reload |
+| Start | Pause | Back | Skip the tutorial |
+
+In menus and conversations the d-pad or left stick moves a focus ring, A selects, and B goes back. The controller rumbles when you fire and when you're hit, where the browser supports it. Typing your own lines in AI dialogue still needs a keyboard; the quick replies work with a controller.
+
+## Cheats
+
+The main menu has a **CHEATS** row for testing. Cheats can only be set there, before a game starts. They can't be changed from the pause menu, the safehouse or between Survival waves.
+
+- **GOD MODE:** hits still register on screen but do no damage. It is locked in when you press EXTRACTION or SURVIVAL and lasts until you return to the main menu. "GOD MODE" shows on the HUD. Abandoning a raid still works.
+- **GIVE ALL UPGRADE MATERIALS:** tops your stash up to exactly what every remaining workshop upgrade costs. Pressing it twice adds nothing more.
+
 ## Extraction mode
 
 Every raid takes place in a newly generated town (see **The town** below). You enter at one end of the main street. Scavenge crates, deal with the survivors, and reach one of the two green flares on the far side. Standing on a flare brings up **CALL FOR EXFIL** (`E` / USE). Once you call it, hold position for 15 seconds. Stepping off the flare aborts it, and you have to call again. Calling exfil gets noticed: a squad of raiders heads straight for you, with more and tougher ones later in the raid. Running across a flare without calling does nothing. Whatever you carry when you extract goes into your stash. If you die, your pack stays where you fell, and someone else may pick it up before your next raid.
@@ -358,6 +381,7 @@ js/dialogue.js    conversation UI, AI client, scripted fallback for typed lines
 js/classic.js     Classic (no-AI) dialogue: preset choices and branching lines
 api/npc.js        Vercel function: asks Claude for a line + one allowed action
 api/_personas.js  survivor personalities (server-only)
+js/gamepad.js     controller support (Gamepad API) and menu focus
 js/touch.js       touch controls (stick, look, buttons) for phones and tablets
 js/game.js        input, player controller, HUD, waves, streaks, main loop
 manifest.webmanifest, sw.js, icons/   home-screen web app + offline cache

@@ -101,6 +101,20 @@ const Upg = {
     return true;
   },
 
+  // everything still to pay for every upgrade not yet bought (safehouse upgrades)
+  remainingCost() {
+    const need = {}, st = World.s.upgrades || {};
+    for (const [id, U] of Object.entries(UPGRADES)) for (const L of U.levels.slice(st[id] || 0)) for (const [k, n] of Object.entries(L.cost)) bagAdd(need, k, n);
+    return need;
+  },
+  // cheat: top the stash up to exactly what the remaining upgrades cost
+  grantRemaining() {
+    const need = this.remainingCost(), stash = World.s.stash, added = {};
+    for (const [k, n] of Object.entries(need)) { const short = n - (stash[k] || 0); if (short > 0) { bagAdd(stash, k, short); bagAdd(added, k, short); } }
+    World.save();
+    return { need, added };
+  },
+
   // ---- effects (callers only use these in Extraction) ----
   bagSize() { return BAG_SIZE + 4 * this.lvl('P1'); },
   maxHealth(meal) { return 100 + 15 * this.lvl('P2') + (meal ? 25 : 0); },
@@ -138,7 +152,7 @@ const Upg = {
     const gun = id === 'G2' ? 'smg' : id === 'G3' ? 'dmr' : null;
     if (gun) {
       g.gunOffer = gun;
-      return { title: `NEW GUN: ${WEAPONS[gun].name}`, desc: `${IS_TOUCH ? 'Tap USE' : 'Press E'} before the next wave to swap it for your ${weaponDef(g.survPrimary, true).name}, or ignore it to keep yours.` };
+      return { title: `NEW GUN: ${WEAPONS[gun].name}`, desc: `${Pad.active ? 'Press X' : IS_TOUCH ? 'Tap USE' : 'Press E'} before the next wave to swap it for your ${weaponDef(g.survPrimary, true).name}, or ignore it to keep yours.` };
     }
     const P = g.player, oldMax = P.maxHealth;
     P.maxHealth = this.maxHealth(false); P.speedMult = this.speedMult();

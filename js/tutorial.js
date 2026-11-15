@@ -31,7 +31,14 @@ const Tutorial = {
   },
 
   STEPS() {
-    const T = IS_TOUCH;
+    const T = IS_TOUCH, G = Pad.active;
+    if (G) return [
+      ['Walk to <b>Marlow</b>, the blue dot on your map. Left stick moves, right stick looks.'],
+      ['Press <b>X</b> to talk to Marlow. Pick replies with the d-pad and <b>A</b>. Ask him for work, then say goodbye.'],
+      ['Marlow marked a crate for you: the yellow square on your map. Walk to it and press <b>X</b> to search it.'],
+      ['A raider. <b>LT</b> aims, <b>RT</b> fires, <b>X</b> reloads.'],
+      ['Now get out. Reach a <b>green flare</b> (green circle on your map), press <b>X</b> to call for exfil, and hold your ground until it arrives.'],
+    ];
     return [
       [`Walk to <b>Marlow</b>, the blue dot on your map. ${T ? 'Left stick moves, drag the right side to look.' : 'WASD to move, mouse to look.'}`],
       [`${T ? 'Tap <b>USE</b>' : 'Press <b>E</b>'} to talk to Marlow. Ask him for work, then say goodbye.`],
@@ -46,7 +53,7 @@ const Tutorial = {
     if (!el) return;
     if (!this.active) { el.classList.remove('show'); return; }
     const steps = this.STEPS();
-    el.innerHTML = `<div class="coachHead">FIRST RAID <span>${this.step + 1}/${steps.length}</span><button id="coachSkip">${IS_TOUCH ? 'SKIP' : 'SKIP [T]'}</button></div><div class="coachText">${steps[this.step][0]}</div>`;
+    el.innerHTML = `<div class="coachHead">FIRST RAID <span>${this.step + 1}/${steps.length}</span><button id="coachSkip">${Pad.active ? 'SKIP [BACK]' : IS_TOUCH ? 'SKIP' : 'SKIP [T]'}</button></div><div class="coachText">${steps[this.step][0]}</div>`;
     el.classList.add('show');
     for (const evName of ['click', 'touchend']) document.getElementById('coachSkip').addEventListener(evName, (ev) => { ev.stopPropagation(); ev.preventDefault(); this.finish(true); });
   },
