@@ -80,6 +80,25 @@ Every raid takes place in a newly generated town (see **The town** below). You e
 
 Raiders patrol the streets and are hostile to everyone.
 
+### The harbour, night raids and the way out
+
+The **NEXT RAID** row on the safehouse screen chooses where and when you go.
+
+- **Harbour** (opens after 2 extractions): a second district of cranes, container stacks and warehouses. Sable and her Dockers hold the harbour office. Crates here hold mostly fuel, radio parts, scrap and watches, and tougher raiders arrive sooner.
+- **Night** (opens after 1 extraction): you carry a torch. Fewer raiders are out, but the first ones are Enforcers, tougher ones arrive two minutes sooner, and they see half as far. Crates hold more and rarer loot.
+
+**The radio tower** stands in the harbour yard, and repairing it is how you finish the game:
+
+| Stage | What it takes |
+|---|---|
+| 1. Transmitter | 4 Radio Parts |
+| 2. Generator | 4 Fuel Cans |
+| 3. Antenna | 8 Scrap and 2 Gold Watches |
+| 4. Broadcast | Start it at the tower and stay within 14 m for 2 minutes while raiders converge every 18 seconds. Leaving pauses the clock. |
+| 5. Evacuation | Reach a flare and call for exfil |
+
+Parts are installed from your bag at the tower. When you deploy to the harbour, the parts the current stage needs are taken from your stash and carried with you, so dying on the way loses them. After the evacuation you get an ending screen and can keep playing the same world or start a new one.
+
 ### Your first raid
 
 The first raid of a new world is guided. Marlow waits just inside the gate, and a box on screen walks you through five steps: walk to him, talk, search a crate he marks, deal with a single raider, and call for exfil. The town stays quiet until you've done the first four. Tap **SKIP** (or press `T`) to drop straight into a normal raid.
@@ -331,6 +350,7 @@ js/survivors.js   talkable survivors, loot crates, extraction zones
 js/upgrades.js    workshop upgrades: costs, effects and the safehouse WORKSHOP section
 js/squad.js       squad tactics: suppress, flank, fall back, grenades for campers
 js/tutorial.js    guided first raid
+js/endgame.js     the radio tower: repair stages, broadcast defence, evacuation ending
 js/missions.js    invented jobs, allies, bounties and faction strength
 js/voice.js       spoken survivor lines (browser speech synthesis)
 js/raid.js        one raid (spawning, looting, theft, checkpoint, extract/death) and the safehouse screen

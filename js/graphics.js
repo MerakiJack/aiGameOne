@@ -91,6 +91,7 @@ const Graphics = {
     morning: { label: 'MORNING', sun: [0.75, 0.3, -0.45], sunColor: 0xffd6a8, sunI: 2.2, top: 0x6c9bcc, mid: 0xc9d6e0, bot: 0xe6d6bc, fog: 0xe2d4ba, fogD: 0.0068, hemiSky: 0xd8e2ee, hemiGround: 0x8a7656, hemiI: 0.5, cloud: 0.1 },
     midday: { label: 'MIDDAY', sun: [0.55, 0.45, -0.7], sunColor: 0xffe0b5, sunI: 2.6, top: 0x5f86b3, mid: 0xa9b9c4, bot: 0xd8c3a0, fog: 0xd8c3a0, fogD: 0.0058, hemiSky: 0xe8dccb, hemiGround: 0x8a7656, hemiI: 0.5, cloud: 0 },
     golden: { label: 'GOLDEN HOUR', sun: [-0.8, 0.2, 0.55], sunColor: 0xffae6a, sunI: 2.5, top: 0x4c6d9c, mid: 0xe2b48c, bot: 0xefc28e, fog: 0xe6be92, fogD: 0.0065, hemiSky: 0xf0cfa8, hemiGround: 0x7a5a40, hemiI: 0.45, cloud: 0.15 },
+    night: { label: 'NIGHT', night: true, sun: [0.35, 0.7, 0.3], sunColor: 0x9db4e0, sunI: 0.5, top: 0x04060c, mid: 0x0a101c, bot: 0x121824, fog: 0x0a0e16, fogD: 0.014, hemiSky: 0x3a4a66, hemiGround: 0x15130f, hemiI: 0.42, cloud: 0.08 },
     overcast: { label: 'DUSTY OVERCAST', sun: [0.3, 0.6, 0.4], sunColor: 0xefe6d6, sunI: 1.3, top: 0x9aa4ab, mid: 0xc6c0b3, bot: 0xd2c4a8, fog: 0xcdbfa5, fogD: 0.011, hemiSky: 0xd8d2c6, hemiGround: 0x8a7a62, hemiI: 0.85, cloud: 0.55 },
   },
 

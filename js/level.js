@@ -367,6 +367,11 @@ function makeKit(scene, colliders) {
       g.fillStyle = '#b8262a'; const cx = 62, cy = h / 2; g.fillRect(cx - 12, cy - 38, 24, 76); g.fillRect(cx - 38, cy - 12, 76, 24);
       g.fillStyle = '#3a3a3a'; g.font = font(68); g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText('CLINIC', 120, h / 2 + 4);
     },
+    harbour: (g, w, h) => {
+      g.fillStyle = '#1f3442'; g.fillRect(0, 0, w, h);
+      g.strokeStyle = '#d7dde0'; g.lineWidth = 6; g.strokeRect(8, 8, w - 16, h - 16);
+      g.fillStyle = '#d7dde0'; g.font = font(58); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('HARBOUR OFFICE', w / 2, h / 2 + 4);
+    },
     settlers: (g, w, h) => {
       g.fillStyle = '#6f8f6a'; g.fillRect(0, 0, w, h);
       g.strokeStyle = '#efe8da'; g.lineWidth = 6; g.strokeRect(8, 8, w - 16, h - 16);
@@ -482,7 +487,36 @@ function buildMap(root, plan, staticColliders) {
     addBox(mo.x, 0, mo.z, 3.2, 0.6, 3.2, M.concrete);
     addBox(mo.x, 0.6, mo.z, 1.6, 3.2, 1.6, M.concrete, { tex: 1.6 });
   }
-  for (const sg of plan.signs) K.sign(sg.x, sg.y, sg.z, sg.ry, sg.kind === 'trading' ? 2.6 : 2.2, 0.6, K.SIGNS[sg.kind]);
+  // harbour: gantry cranes and the radio mast
+  if (plan.cranes && plan.cranes.length) {
+    const yel = K.std({ color: 0xc79a1e, roughness: 0.7, metalness: 0.2 }), dark = K.std({ color: 0x2c2d2f, roughness: 0.6, metalness: 0.3 });
+    for (const c of plan.cranes) {
+      const B = (lx, y, lz, w, h, d, m, o) => c.alongX ? addBox(c.x + lx, y, c.z + lz, w, h, d, m, o) : addBox(c.x + lz, y, c.z + lx, d, h, w, m, o);
+      const nc = { collide: false };
+      for (const a of [-1, 1]) for (const k of [-1, 1]) B(a * 6, 0, k * 3, 0.7, 13, 0.7, yel);
+      for (const k of [-1, 1]) B(0, 13, k * 3, 15, 0.8, 0.8, yel, nc);
+      for (const a of [-1, 1]) { B(a * 6, 12.2, 0, 0.6, 0.6, 6, yel, nc); B(a * 6, 5, 0, 0.3, 0.3, 6, yel, nc); }
+      B(1.5, 13.8, 0, 2.4, 1.4, 5, dark, nc);            // trolley and cab
+      B(1.5, 8.6, 0, 0.12, 5.2, 0.12, dark, nc);          // cable
+      B(1.5, 8.2, 0, 2.4, 0.4, 5.6, yel, nc);             // spreader
+    }
+  }
+  let tower = null;
+  if (plan.tower) {
+    const t = plan.tower, steel = K.std({ color: 0x8d8f8c, roughness: 0.55, metalness: 0.45 }), nc = { collide: false, sharp: true };
+    const lamp = new THREE.MeshStandardMaterial({ color: 0x5a0d08, emissive: 0xff2a14, emissiveIntensity: 2.2 });
+    addBox(t.x, 0, t.z, 3.2, 0.4, 3.2, M.concrete);                                   // plinth
+    addBox(t.x + 0.8, 0.4, t.z - 0.6, 1.0, 1.5, 0.7, M.metal);                        // transmitter cabinet
+    for (const a of [-1, 1]) for (const k of [-1, 1]) {                                // legs lean in towards the top
+      for (let i = 0; i < 6; i++) { const s0 = 1.3 - i * 0.18; addBox(t.x + a * s0, 0.4 + i * 3, t.z + k * s0, 0.16, 3.05, 0.16, steel, nc); }
+    }
+    for (let i = 1; i <= 6; i++) { const s0 = 1.3 - i * 0.18 + 0.09, y = 0.4 + i * 3; addBox(t.x, y, t.z - s0, s0 * 2, 0.1, 0.1, steel, nc); addBox(t.x, y, t.z + s0, s0 * 2, 0.1, 0.1, steel, nc); addBox(t.x - s0, y, t.z, 0.1, 0.1, s0 * 2, steel, nc); addBox(t.x + s0, y, t.z, 0.1, 0.1, s0 * 2, steel, nc); }
+    addBox(t.x, 18.4, t.z, 0.6, 0.12, 0.6, steel, nc);
+    addBox(t.x, 18.5, t.z, 0.08, 5, 0.08, steel, nc);                                 // antenna
+    for (const y of [12.4, 18.5, 23.4]) addBox(t.x, y, t.z, 0.26, 0.26, 0.26, lamp, { collide: false, cast: false });
+    tower = new V3(t.x, 0, t.z);
+  }
+  for (const sg of plan.signs) K.sign(sg.x, sg.y, sg.z, sg.ry, sg.kind === 'trading' || sg.kind === 'harbour' ? 2.6 : 2.2, 0.6, K.SIGNS[sg.kind]);
   for (const em of plan.emblems) K.sign(em.x, em.y, em.z, em.ry, em.w || 2.6, em.h || 1.5, K.SIGNS.dogs, false);
   // resupply crate by the entry (Survival)
   const resupply = new V3(plan.resupply.x, 0, plan.resupply.z);
@@ -517,6 +551,7 @@ function buildMap(root, plan, staticColliders) {
     mapCanvas: map, mapScale: S, materials: M,
     playerStart: new V3(plan.start.x, 0, plan.start.z), startYaw: plan.start.yaw,
     sites: plan.sites, extracts: plan.extracts, crateSpots: plan.crateSpots, cacheSpot: plan.cacheSpot,
+    biome: plan.biome || 'town', tower,
   };
 }
 
@@ -528,7 +563,8 @@ function validateLevel(level) {
   const problems = [];
   level.extracts = level.extracts.filter(([x, z]) => okNear(x, z));
   if (level.extracts.length < 2) problems.push('fewer than 2 reachable extraction zones');
-  for (const id of ['marlow', 'ines', 'vex']) {
+  if (level.biome === 'harbour' && (!level.tower || ![[2.4, 0], [-2.4, 0], [0, 2.4], [0, -2.4]].some(([dx, dz]) => ok(level.tower.x + dx, level.tower.z + dz)))) problems.push('radio tower missing or unreachable');
+  for (const id of level.biome === 'harbour' ? ['sable'] : ['marlow', 'ines', 'vex']) {
     const st = level.sites[id];
     if (!st) { problems.push('missing site ' + id); continue; }
     if (!okNear(st.pos[0], st.pos[1])) problems.push(id + ' unreachable');

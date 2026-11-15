@@ -174,5 +174,11 @@ function renderWorkshop() {
   const guns = Object.entries(PRIMARIES).filter(([, u]) => !u || Upg.lvl(u))
     .map(([k]) => `<button class="small ${Upg.primary() === k ? '' : 'ghost'}" data-primary="${k}">${weaponDef(k, true).name}</button>`).join('');
   const meal = Upg.lvl('S4') ? `<label class="meal"><input type="checkbox" data-meal ${s.meal ? 'checked' : ''}> Eat before deploying (1 Canned Food, +25 max health) · ${s.stash.food || 0} in stash</label>` : '';
-  return `<div class="workshop"><h3>LOADOUT</h3><div class="loadout"><span>MAIN GUN</span>${guns}</div>${meal}${groups}</div>`;
+  // where and when to raid
+  const harbourOpen = s.extracted >= 2, nightOpen = s.extracted >= 1, dest = harbourOpen && s.dest === 'harbour' ? 'harbour' : 'town', night = nightOpen && !!s.night;
+  const btn = (attr, val, label, on, open, why) => `<button class="small ${on ? '' : 'ghost'}" ${attr}="${val}" ${open ? '' : `disabled title="${why}"`}>${label}${open ? '' : ' 🔒'}</button>`;
+  const where = `<div class="loadout"><span>DESTINATION</span>${btn('data-dest', 'town', 'AL-QASR TOWN', dest === 'town', true)}${btn('data-dest', 'harbour', 'HARBOUR', dest === 'harbour', harbourOpen, 'Extract twice to find the way to the harbour')}
+    <span style="margin-left:14px">TIME</span>${btn('data-night', '0', 'DAY', !night, true)}${btn('data-night', '1', 'NIGHT', night, nightOpen, 'Extract once first')}</div>
+    <div class="hint" style="margin-top:4px">${dest === 'harbour' ? 'Harbour: Sable\'s Dockers, the radio tower, fuel and parts in the stacks. Tougher raiders. Tower parts come with you from your stash.' : 'Town: Marlow, Ines and the Rust Dogs.'} ${night ? 'Night: fewer raiders but tougher ones, they see less far, and crates hold more.' : ''}${harbourOpen ? '' : ' The harbour opens after 2 extractions.'}</div>`;
+  return `<div class="workshop"><h3>NEXT RAID</h3>${where}<h3>LOADOUT</h3><div class="loadout"><span>MAIN GUN</span>${guns}</div>${meal}${groups}</div>`;
 }

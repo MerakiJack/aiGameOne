@@ -12,6 +12,8 @@ const LOOT_BY_TAG = {
   open: LOOT_TABLE,
 };
 const RARE = { medkit: 1, radio: 1, antibiotics: 1, watch: 1 };
+// the harbour: fuel, parts and valuables in the stacks; little food or medicine
+const LOOT_HARBOUR = [['fuel', 26], ['scrap', 26], ['radio', 20], ['watch', 12], ['medkit', 6], ['antibiotics', 4], ['food', 6]];
 const RAID_CRATES = 13;
 // Raider tiers by time in the raid (seconds): Enforcers start arriving after TIER_TIMES[1],
 // Elites after TIER_TIMES[2]. Their share of each reinforcement grows the longer you stay.
@@ -31,7 +33,8 @@ const CHECKPOINT_TIME = 15; // seconds you can stand on Rust Dogs ground without
 
 // risk 0..1: deeper into town rolls rare items more often
 function rollLoot(tag = 'open', risk = 0.5) {
-  const table = (LOOT_BY_TAG[tag] || LOOT_TABLE).map(([k, w]) => [k, w * (RARE[k] ? 0.7 + risk * 1.1 : 1)]);
+  const harbour = typeof game !== 'undefined' && game && game.level && game.level.biome === 'harbour';
+  const table = (harbour ? LOOT_HARBOUR : LOOT_BY_TAG[tag] || LOOT_TABLE).map(([k, w]) => [k, w * (RARE[k] ? 0.7 + risk * 1.1 : 1)]);
   const tot = table.reduce((a, [, w]) => a + w, 0);
   let r = Math.random() * tot;
   for (const [k, w] of table) { if ((r -= w) <= 0) return k; }
@@ -67,6 +70,10 @@ class Raid {
     this.bag = {};
     const meds = Math.min(Upg.medsCarry(), s.stash.medkit || 0);
     if (meds) { bagTake(s.stash, 'medkit', meds); bagAdd(this.bag, 'medkit', meds); }
+    this.night = !!g.nightRaid; this.harbour = g.level.biome === 'harbour';
+    // later-game conditions bring tougher raiders sooner
+    this.clockBonus = (this.night ? 120 : 0) + (this.harbour ? 90 : 0);
+    Tower.packParts(this);
     // kitchen: a meal before deploying
     this.meal = false;
     if (Upg.lvl('S4') && s.meal && (s.stash.food || 0) > 0) { bagTake(s.stash, 'food'); this.meal = true; }
@@ -74,7 +81,7 @@ class Raid {
     World.save();
     Object.assign(this, {
       hostile: {}, parley: false, stole: {}, stoleSeen: {}, intelGiven: {}, healed: {}, jobKills: 0, kills: 0, killed: [],
-      extractT: 0, warnT: 0, warned: false, talkedVex: false, checkpointLeft: null, reinforceT: 50, tierSeen: 0, tierKills: {}, alarmT: -99, exfilZone: null, allySent: false, extractTime: Upg.extractTime(), healT: 0, startStash: bagValue(s.stash), time: 0,
+      extractT: 0, warnT: 0, warned: false, talkedVex: false, checkpointLeft: null, reinforceT: 50, tierSeen: 0, tierKills: {}, alarmT: -99, exfilZone: null, allySent: false, broadcastT: null, extractTime: Upg.extractTime(), healT: 0, startStash: bagValue(s.stash), time: 0,
     });
     this.diff = Math.min(1 + s.day * 0.7, 8);
     g.accuracyMult = 1 + Math.min(s.day - 1, 8) * 0.03;
@@ -98,7 +105,7 @@ class Raid {
 
     // scavenging crates at this map's loot spots. Deeper into town (risk) means more and rarer loot;
     // what's inside depends on the spot (houses, yards, cars, the warehouse, near the clinic).
-    const risk = (x, z) => clamp(planDepth(L.plan, x, z) / 95, 0, 1);
+    const risk = (x, z) => clamp(planDepth(L.plan, x, z) / 95 + (this.night ? 0.3 : 0), 0, 1);
     const ines = L.sites.ines;
     const spots = L.crateSpots.map(sp => ({ ...sp, tag: ines && Math.hypot(sp.x - ines.pos[0], sp.z - ines.pos[1]) < 14 && sp.tag !== 'warehouse' ? 'clinic' : sp.tag, w: risk(sp.x, sp.z) * 0.6 + Math.random() }))
       .sort((a, b) => b.w - a.w).slice(0, RAID_CRATES).sort(() => Math.random() - 0.5);
@@ -106,7 +113,7 @@ class Raid {
     spots.forEach((sp, i) => {
       const loot = {}, rk = risk(sp.x, sp.z);
       if (must[i]) bagAdd(loot, must[i]);
-      const extra = (must[i] ? 0 : 1) + (rk > 0.55 ? 1 : 0) + (Math.random() < rk * 0.5 ? 1 : 0);
+      const extra = (must[i] ? 0 : 1) + (rk > 0.55 ? 1 : 0) + (Math.random() < rk * 0.5 ? 1 : 0) + (this.night && Math.random() < 0.5 ? 1 : 0);
       for (let k = 0; k < extra; k++) bagAdd(loot, rollLoot(sp.tag, rk));
       if (!bagCount(loot)) bagAdd(loot, rollLoot(sp.tag, rk));
       this.crates.push(new LootCrate(g, sp.x, sp.z, loot, { yaw: rand(0, TAU) }));
@@ -129,7 +136,9 @@ class Raid {
     // radio room: the two richest crates are marked from the start
     if (Upg.lvl('S3')) for (const c of this.intelCandidates().slice(0, 2)) c.marked = true;
 
-    for (let i = 0; i < Math.max(2, 3 + Math.min(2, Math.floor(s.day / 3)) + Town.raiderBonus()); i++) this.spawnRaider();
+    // night: fewer on the streets, but the ones out there are the dangerous kind
+    const n0 = Math.max(2, 3 + Math.min(2, Math.floor(s.day / 3)) + Town.raiderBonus() + (this.harbour ? 1 : 0) - (this.night ? 1 : 0));
+    for (let i = 0; i < n0; i++) this.spawnRaider(this.night && i < 2 ? 1 : this.harbour && i === 0 ? 1 : 0);
     Missions.onRaidStart(this);
     Tutorial.begin(this);
   }
@@ -166,7 +175,7 @@ class Raid {
     const g = this.g, P = g.player;
     const n = 2 + (this.time > TIER_TIMES[1] ? 1 : 0) + (this.time > TIER_TIMES[2] ? 1 : 0);
     for (let i = 0; i < n; i++) {
-      const e = this.spawnRaider(tierFor(this.time), [18, 38]);
+      const e = this.spawnRaider(tierFor(this.time + this.clockBonus), [18, 38]);
       e.state = 'combat'; e.lastSeen.copy(P.pos); e.seenT = 1; e.alertT = 20; e.patrol = false;
     }
     g.hud.banner('FLARE SPOTTED', 'Raiders are converging on the extraction point. Hold on.', 3);
@@ -253,6 +262,7 @@ class Raid {
     for (const o of this.objectives) {   // standing on an objective beats talking from a distance
       if (Math.hypot(P.pos.x - o.pos.x, P.pos.z - o.pos.z) < 1.8) best = { kind: 'plant', o, text: 'PLANT THE DEVICE' };
     }
+    if (!best) best = Tower.target(this);
     // standing on a flare: extraction only starts when you call it in
     if (!best && !this.exfilZone && !P.dead) {
       const z = this.zones.find(z => z.inside(P.pos));
@@ -265,6 +275,8 @@ class Raid {
     if (!t) return;
     if (t.kind === 'talk') { this.g.dialogue.open(t.s); return; }
     if (t.kind === 'plant') { Missions.plant(this, t.o); return; }
+    if (t.kind === 'tower') { Tower.interact(this); return; }
+    if (t.kind === 'towerInfo') return;
     if (t.kind === 'exfil') {
       this.exfilZone = t.z; this.extractT = 0;
       this.g.hud.popup('EXFIL CALLED — HOLD POSITION', 'bonus');
@@ -293,7 +305,7 @@ class Raid {
     this.stoleSeen[owner] = true;
     World.remember(owner, 'The operator robbed my supply crate right in front of me.', { trust: -35, gossip: 1 });
     Town.credit(def.faction, -1);
-    const lines = { marlow: 'Hey! That\'s mine. I won\'t forget this.', ines: 'Those are medicines for sick people! How could you?', vex: 'Hands off the Dogs\' stash. You just made this personal.' };
+    const lines = { marlow: 'Hey! That\'s mine. I won\'t forget this.', ines: 'Those are medicines for sick people! How could you?', vex: 'Hands off the Dogs\' stash. You just made this personal.', sable: 'That\'s crew stores. I saw you, operator.' };
     this.bark(def.name.toUpperCase(), lines[owner]);
     if (def.faction === 'dogs') this.setHostile('dogs');
   }
@@ -321,9 +333,9 @@ class Raid {
     if (this.reinforceT <= 0) {
       this.reinforceT = rand(55, 80);
       const alive = g.enemies.filter(e => !e.dead).length;
-      const cap = 4 + Math.min(4, Math.floor(s.day / 2)) + Town.raiderBonus();
+      const cap = 4 + Math.min(4, Math.floor(s.day / 2)) + Town.raiderBonus() - (this.night ? 1 : 0);
       for (let i = 0; i < 2 && alive + i < cap; i++) {
-        let tier = tierFor(this.time);
+        let tier = tierFor(this.time + this.clockBonus);
         // the first wave after a tier unlocks always brings one, with a warning
         if (this.tierSeen < 2 && this.time >= TIER_TIMES[this.tierSeen + 1] && i === 0) tier = this.tierSeen + 1;
         if (tier > this.tierSeen) {
@@ -337,6 +349,7 @@ class Raid {
     }
 
     Bounty.update(this, dt);
+    Tower.update(this, dt);
     Tutorial.update(dt);
 
     // Rust Dogs checkpoint: talk or leave. Once you've talked to Vex this raid, the
@@ -399,11 +412,13 @@ class Raid {
     for (const [k, n] of Object.entries(this.bag)) bagAdd(s.stash, k, n);
     s.extracted++;
     const escorted = Missions.onExtract(this);
+    const evac = Tower.onExtract(this);
     const report = `Extracted on day ${s.day} with ${bagText(this.bag)} (${this.kills} raider${this.kills === 1 ? '' : 's'} down).` + (escorted.length ? ' ' + escorted.join(' ') : '');
     this.wrapUp();
     World.tick(report);
     Sound.reward();
     g.toHub();
+    if (evac) Tower.showEnding(g);
   }
 
   onDeath() {
@@ -455,12 +470,13 @@ function renderHub(game) {
   const missions = Missions.active().map(m => `<li><b>${esc(m.title)}</b> for ${NPCS[m.giver].name}: ${esc(Missions.describe(m))} <span class="dl">Reward ${esc(bagText(m.reward))} · due day ${m.day + MISSION_DAYS}</span></li>`).join('');
   const pw = Town.st(), PW = ['gone', 'holding on', 'growing', 'strong'];
   const town = `<div class="townState">${s.bounty ? `<b class="warnTxt">Bounty on you from ${NPCS[s.bounty.by].name} (${s.bounty.raids} more raid${s.bounty.raids === 1 ? '' : 's'})</b> · ` : ''}Traders: ${PW[pw.traders]} · Settlers: ${PW[pw.settlers]} · Rust Dogs: ${PW[pw.dogs]} · Raiders: ${['few', 'the usual', 'many', 'everywhere'][pw.raiders]}</div>`;
+  const towerLine = `<div class="townState">Radio tower (harbour): ${esc(Tower.summary())}</div>`;
   const lg = s.lostGear;
   el.innerHTML = `
     <div class="hubTop"><div><div class="eyebrow">SAFEHOUSE</div><h2>DAY ${s.day}</h2></div>
       <div class="hubStats">${s.extracted} extracted · ${s.deaths} K.I.A.<br><span id="aiStatus"></span></div></div>
     <div class="news">${s.news.map(x => `<p>${esc(x)}</p>`).join('')}</div>
-    ${town}
+    ${town}${towerLine}
     <div class="hubGrid">
       <div class="hubCol">
         <h3>STASH <span>value ${bagValue(s.stash)}</span></h3>

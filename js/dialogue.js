@@ -81,6 +81,13 @@ const LocalBrain = {
       noJob: ['We\'re managing, for now.'], small: ['There\'s a kid with a fever in the back. Antibiotics are worth more than gold here.', 'Marlow\'s fair, if you pay. The Dogs... keep your distance.'],
       bye: ['Stay safe out there.'], hurt: ['There\'s no need for that.'],
     },
+    sable: {
+      greetNew: ['You\'re a long way from town. I\'m Sable. This harbour is mine to mind.'],
+      greet: ['Operator. What do you need?', 'Back on my quay. Talk.'],
+      greetBad: ['You\'ve got a nerve, coming back here.'],
+      noJob: ['Nothing I need doing today.'], small: ['That mast in the yard used to talk to ships. Fix it and it might again.', 'When that tower broadcasts, every raider for miles will hear it.'],
+      bye: ['Mind the stacks. They shift.'], hurt: ['Not on my quay.'],
+    },
     vex: {
       greetNew: ['Rust Dogs ground. You\'re either paying, trading, or leaving in a bag.'],
       greet: ['The operator again. Talk.', 'What now?'],

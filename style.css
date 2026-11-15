@@ -389,3 +389,11 @@ html.showStats #topbar { margin-top: 16px; }
 .coachText b { color: var(--accent); }
 @media (max-height: 520px) { #coach { top: calc(var(--st, 0px) + 64px); width: min(300px, 36vw); } .coachText { font-size: 13px; } }
 html.touch #coach { left: 50%; transform: translateX(-50%); top: calc(var(--st, 0px) + 62px); width: min(420px, 46vw); background: rgba(10,12,10,0.9); }
+
+/* evacuation ending */
+.endStats { display: flex; gap: 22px; margin: 14px 0; }
+.endStats div { display: flex; flex-direction: column; }
+.endStats span { font-size: 12px; letter-spacing: 3px; color: var(--dim); }
+.endStats b { font-size: 30px; color: var(--accent); }
+#endingBody p { font-size: 17px; line-height: 1.4; }
+.loadout button[disabled] { opacity: 0.5; cursor: default; }

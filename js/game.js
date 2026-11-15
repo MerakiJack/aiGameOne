@@ -421,7 +421,7 @@ class HUD {
     if (wl !== this.lastWave) { el.wave.textContent = wl; this.lastWave = wl; }
     let et;
     if (raid) {
-      et = raid.exfilZone ? `EXTRACTING ${Math.max(0, raid.extractTime - raid.extractT).toFixed(1)}s` : 'REACH A GREEN FLARE TO EXTRACT';
+      et = raid.exfilZone ? `EXTRACTING ${Math.max(0, raid.extractTime - raid.extractT).toFixed(1)}s` : Tower.status(raid) || 'REACH A GREEN FLARE TO EXTRACT';
     } else {
       const remaining = g.waveState === 'active' ? g.toSpawn + g.enemies.filter(e => !e.dead).length : 0;
       et = g.waveState === 'active' ? `HOSTILES ${remaining}` : `NEXT WAVE ${Math.ceil(g.intermission)}`;
@@ -452,7 +452,8 @@ class HUD {
     const rs = g.level.resupply;
     if (raid) {
       const t = g.interactTarget;
-      if (t) pr = `${IS_TOUCH ? 'TAP <b>USE</b>' : 'PRESS <b>E</b>'}: ${esc(t.text)}${t.theft ? ' <span class="warnTxt">(THEFT)</span>' : ''}`;
+      if (t && t.passive) pr = esc(t.text);
+      else if (t) pr = `${IS_TOUCH ? 'TAP <b>USE</b>' : 'PRESS <b>E</b>'}: ${esc(t.text)}${t.theft ? ' <span class="warnTxt">(THEFT)</span>' : ''}`;
       if (raid.checkpointLeft !== null) {
         const warn = `<span class="warnTxt">RUST DOGS: TALK OR LEAVE (${Math.ceil(raid.checkpointLeft)})</span>`;
         pr = pr ? `${warn}<br>${pr}` : warn;
@@ -514,6 +515,10 @@ class HUD {
         if (cr.isCache || cr.lostGear) { c.fillStyle = '#ffd34a'; c.beginPath(); c.arc(x, y, 7, 0, TAU); c.fill(); c.strokeStyle = '#000'; c.lineWidth = 2; c.stroke(); }
         else if (cr.marked) { c.strokeStyle = '#ffd34a'; c.lineWidth = 3; c.strokeRect(x - 6, y - 6, 12, 12); }
         else if (near && !cr.owner) { c.fillStyle = 'rgba(255,211,74,0.7)'; c.fillRect(x - 3, y - 3, 6, 6); }
+      }
+      if (g.level.tower && Tower.stage() < 5) {
+        const [x, y] = at(g.level.tower);
+        c.fillStyle = '#e8f0ff'; c.beginPath(); c.moveTo(x, y - 11); c.lineTo(x + 8, y + 8); c.lineTo(x - 8, y + 8); c.closePath(); c.fill();
       }
       for (const o of raid.objectives) {
         const [x, y] = at(o.pos);
@@ -684,9 +689,11 @@ class GameApp {
     $('hubDeploy').addEventListener('click', () => this.deploy('raid'));
     // workshop: buy upgrades, pick the main gun, toggle the kitchen meal
     $('hubBody').addEventListener('click', (ev) => {
-      const b = ev.target.closest('[data-buy],[data-primary]');
+      const b = ev.target.closest('[data-buy],[data-primary],[data-dest],[data-night]');
       if (!b) return;
-      if (b.dataset.buy) { if (Upg.buy(b.dataset.buy)) Sound.reward(); }
+      if (b.dataset.dest) { World.s.dest = b.dataset.dest; World.save(); }
+      else if (b.dataset.night) { World.s.night = b.dataset.night === '1'; World.save(); }
+      else if (b.dataset.buy) { if (Upg.buy(b.dataset.buy)) Sound.reward(); }
       else { World.s.primary = b.dataset.primary; World.save(); }
       const y = $('hubBody').closest('.overlay').scrollTop;
       renderHub(this);
@@ -696,6 +703,8 @@ class GameApp {
       if (ev.target.matches('[data-meal]')) { World.s.meal = ev.target.checked; World.save(); }
     });
     $('hubMenu').addEventListener('click', () => this.toMenu());
+    $('endContinue').addEventListener('click', () => this.toHub());
+    $('endNew').addEventListener('click', () => { World.reset(); this.toHub(); });
     $('hubReset').addEventListener('click', () => {
       if (confirm('Start a new world? Your stash, jobs and every survivor\'s memory of you will be erased.')) { World.reset(); this.toHub(); }
     });
@@ -771,7 +780,9 @@ class GameApp {
     this.requestLock();
     this.hideOverlays();
     this.el('loading').classList.add('show');
-    this.mapOpts = mode === 'raid' ? { power: Object.assign({}, Town.st()) } : {};
+    const first = mode === 'raid' && Tutorial.shouldRun();   // the guided first raid is always the town by day
+    this.mapOpts = mode === 'raid' ? { power: Object.assign({}, Town.st()), biome: !first && World.s.dest === 'harbour' && World.s.extracted >= 2 ? 'harbour' : 'town' } : {};
+    this.nightRaid = mode === 'raid' && !first && !!World.s.night && World.s.extracted >= 1;
     setTimeout(() => {
       this.newMap();
       this.el('loading').classList.remove('show');
@@ -802,7 +813,23 @@ class GameApp {
     Graphics.onMap(this);
   }
 
+  // torch on the camera for night raids
+  setFlashlight(on) {
+    if (!this.flash) {
+      if (!on) return;
+      const f = new THREE.SpotLight(0xfff0d0, 0, 55, 0.5, 0.55, 1.4);
+      f.position.set(0.12, -0.1, 0); f.target.position.set(0, -0.02, -1);
+      this.camera.add(f); this.camera.add(f.target);
+      if (!this.camera.parent) this.scene.add(this.camera);
+      this.flash = f;
+    }
+    this.flash.visible = on; this.flash.intensity = on ? 190 : 0;
+  }
+
   start(mode = 'survival') {
+    if (mode !== 'raid') this.nightRaid = false;
+    this.sightMult = this.nightRaid ? 0.5 : 1;
+    this.setFlashlight(!!this.nightRaid);
     Sound.init();
     Sound.setVolume(this.settings.vol * 0.8);
     this.mode = mode;
@@ -818,7 +845,7 @@ class GameApp {
       this.raid.start();
       const P = this.player;
       P.maxHealth = Upg.maxHealth(this.raid.meal); P.health = P.maxHealth; P.speedMult = Upg.speedMult();
-      const tod = Graphics.setTimeOfDay(this, pick(Object.keys(Graphics.TIMES)));
+      const tod = Graphics.setTimeOfDay(this, this.nightRaid ? 'night' : pick(Object.keys(Graphics.TIMES).filter(k => !Graphics.TIMES[k].night)));
       const lg = World.s.lostGear;
       this.hud.banner(`DAY ${World.s.day} · ${tod.label}`, lg && !lg.takenBy ? 'Your lost pack is marked on the map. Scavenge, then reach a green flare.' : 'Scavenge, meet the survivors, then reach a green flare to extract.', 4);
     } else {
@@ -852,7 +879,7 @@ class GameApp {
   }
 
   el(id) { return document.getElementById(id); }
-  hideOverlays() { for (const id of ['menu', 'pause', 'gameover', 'hub']) this.el(id).classList.remove('show'); }
+  hideOverlays() { for (const id of ['menu', 'pause', 'gameover', 'hub', 'ending']) this.el(id).classList.remove('show'); }
 
   requestLock() {
     if (IS_TOUCH) return;

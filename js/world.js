@@ -25,6 +25,7 @@ const FACTIONS = {
   traders: { name: 'Traders' },
   settlers: { name: 'Settlers' },
   dogs: { name: 'Rust Dogs' },
+  dockers: { name: 'Dockers' },
 };
 
 // Static survivor data. Personalities live server-side (api/_personas.js) so the AI prompt
@@ -45,12 +46,20 @@ const NPCS = {
     color: 0x5a3328, cap: 0x8c1d14,
     crateLoot: { scrap: 5, radio: 1, watch: 1 },
   },
+  // lives in the harbour district, not in town
+  sable: {
+    name: 'Sable', title: 'Harbour master', faction: 'dockers', civilian: false, harbour: true,
+    color: 0x2f4a5c, cap: 0xd0a030,
+    crateLoot: { fuel: 2, radio: 1, scrap: 3 },
+  },
 };
 // who talks to whom, and how reliably word travels between them
 const SOCIAL = [
   ['marlow', 'ines', 0.85],
   ['marlow', 'vex', 0.5],
   ['ines', 'vex', 0.25],
+  ['sable', 'marlow', 0.6],
+  ['sable', 'vex', 0.35],
 ];
 
 const JOBS = {
@@ -71,8 +80,11 @@ const TRADES = {
   ines_radio: { npc: 'ines', give: { radio: 1 }, get: { antibiotics: 1 }, minTrust: 10 },
   vex_meds: { npc: 'vex', give: { scrap: 5 }, get: { antibiotics: 1 }, minTrust: -40 },
   vex_watch: { npc: 'vex', give: { watch: 1 }, get: { scrap: 5, food: 1 }, minTrust: -40 },
+  sable_fuel: { npc: 'sable', give: { scrap: 4 }, get: { fuel: 2 }, minTrust: -10 },
+  sable_radio: { npc: 'sable', give: { watch: 1 }, get: { radio: 2 }, minTrust: 0 },
+  sable_meds: { npc: 'sable', give: { fuel: 2 }, get: { medkit: 1 }, minTrust: -20 },
 };
-const GIFTS = { marlow: 'scrap', ines: 'medkit', vex: 'scrap' };
+const GIFTS = { marlow: 'scrap', ines: 'medkit', vex: 'scrap', sable: 'fuel' };
 
 const CACHE_LOOT = { medkit: 2, antibiotics: 1, watch: 1, scrap: 4, radio: 1 };
 
@@ -97,7 +109,15 @@ const World = {
     };
   },
   load() {
-    try { const s = JSON.parse(localStorage.getItem(this.KEY) || 'null'); if (s && s.v === 1) { this.s = s; return; } } catch (e) { /* ignore */ }
+    try {
+      const s = JSON.parse(localStorage.getItem(this.KEY) || 'null');
+      if (s && s.v === 1) {
+        // older saves: add survivors that didn't exist yet
+        const f = this.fresh();
+        for (const id in NPCS) if (!s.npcs[id]) s.npcs[id] = f.npcs[id];
+        this.s = s; return;
+      }
+    } catch (e) { /* ignore */ }
     this.s = this.fresh();
   },
   save() { try { localStorage.setItem(this.KEY, JSON.stringify(this.s)); } catch (e) { /* ignore */ } },
@@ -253,7 +273,7 @@ function situationFor(game, id) {
   out.push(`Day ${s.day}. The operator has done ${s.raids} raids into town.`);
   out.push(`The operator is carrying: ${bagText(raid.bag)}.`);
   out.push('The town shifts between visits: storms bury streets, and people move into whatever buildings are standing. Your own place this time: '
-    + (id === 'vex' ? 'the warehouse on the far side of town, with the Rust Dogs emblem painted on every wall.' : id === 'marlow' ? 'a shop with your TRADING POST sign over the door.' : 'a building with your CLINIC sign over the door.'));
+    + (id === 'sable' ? 'the old harbour office, with a HARBOUR OFFICE sign over the door, among the cranes and container stacks. The broken radio tower stands in your yard.' : id === 'vex' ? 'the warehouse on the far side of town, with the Rust Dogs emblem painted on every wall.' : id === 'marlow' ? 'a shop with your TRADING POST sign over the door.' : 'a building with your CLINIC sign over the door.'));
   const P = game.player;
   out.push(P.health < 40 ? 'The operator looks badly hurt.' : P.health < 80 ? 'The operator is bloodied.' : 'The operator looks healthy.');
   for (const jid of World.activeJobs(id)) {
@@ -271,6 +291,8 @@ function situationFor(game, id) {
   if (id === 'marlow' && s.cacheRevealed) out.push('You already told the operator about your hidden cache.');
   if (raid.stoleSeen[id]) out.push('You saw the operator rob your supply crate during this raid.');
   Missions.situation(game, id, out);
+  out.push('The harbour radio tower: ' + Tower.summary());
+  if (raid.night) out.push('It is night. Few people risk the streets after dark.');
   if (!n.met) out.push('You have never met the operator before.');
   return out;
 }
