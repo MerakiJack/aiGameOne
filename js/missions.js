@@ -9,24 +9,27 @@
 
 const MISSION_DAYS = 3;
 const MISSION_TITLES = { fetch: 'Supply run', kill: 'Thin them out', plant: 'Listening post', recover: 'Lost shipment', eliminate: 'Cut off the head', escort: 'Safe passage' };
-const PLACE_NAMES = { vex: 'the Rust Dogs\' warehouse', marlow: 'the trading post', ines: 'the clinic' };
-const ESCORT_WHO = { marlow: 'runner', ines: 'settler', vex: 'courier' };
-const RECOVER_WHAT = { marlow: 'shipment', ines: 'medicine parcel', vex: 'strongbox' };
+const PLACE_NAMES = { vex: 'the Rust Dogs\' warehouse', marlow: 'the trading post', ines: 'the clinic', sable: 'the harbour office' };
+const ESCORT_WHO = { marlow: 'runner', ines: 'settler', vex: 'courier', sable: 'deckhand' };
+const RECOVER_WHAT = { marlow: 'shipment', ines: 'medicine parcel', vex: 'strongbox', sable: 'manifest case' };
 // what each survivor asks for, and what they pay with: [item, weight]
 const MISSION_FETCH = {
   marlow: [['fuel', 2], ['radio', 1], ['watch', 1], ['scrap', 5]],
   ines: [['antibiotics', 1], ['food', 3], ['medkit', 2], ['antibiotics', 2]],
   vex: [['watch', 1], ['radio', 2], ['fuel', 2]],
+  sable: [['food', 3], ['medkit', 1], ['scrap', 6], ['antibiotics', 1]],
 };
 const MISSION_PAY = {
   marlow: ['scrap', 'scrap', 'fuel', 'watch', 'medkit'],
   ines: ['medkit', 'food', 'antibiotics', 'medkit'],
   vex: ['scrap', 'scrap', 'radio', 'antibiotics'],
+  sable: ['fuel', 'radio', 'scrap', 'fuel', 'watch'],
 };
 const MISSION_BLOCKS_BY = {
   marlow: ['fetch', 'recover', 'plant', 'escort', 'kill'],
   ines: ['fetch', 'escort', 'recover', 'eliminate'],
   vex: ['kill', 'eliminate', 'plant', 'recover', 'fetch'],
+  sable: ['fetch', 'recover', 'kill', 'eliminate', 'escort'],
 };
 // Classic (no-AI) pitch lines
 const MISSION_LINES = {
@@ -49,6 +52,13 @@ const MISSION_LINES = {
     plant: 'Marlow hears things before I do. Put this on his wall, quietly, and report back.',
     recover: 'One of my strongboxes got left behind in a firefight. Fetch it. Don\'t open it.',
     fetch: 'The Dogs need supplies. Bring me what\'s on the list, and you eat with us.',
+  },
+  sable: {
+    fetch: 'My crew can\'t eat diesel. Bring me what\'s on this list and I\'ll pay in fuel and parts.',
+    recover: 'A manifest case went missing between the stacks. It says what\'s in every box here. Find it.',
+    kill: 'Raiders are picking through my yard. Clear some of them out and tell me the count.',
+    eliminate: 'One of them thinks he runs this harbour. Show him he doesn\'t.',
+    escort: 'My deckhand\'s done here. Get them to a flare in one piece.',
   },
 };
 
@@ -311,7 +321,7 @@ const Missions = {
       }
     }
     // lend a fighter
-    const minAlly = { ines: 30, marlow: 40, vex: 25 }[id];
+    const minAlly = { ines: 30, marlow: 40, vex: 25, sable: 30 }[id];
     if (trust >= minAlly && !raid.allySent && Town.power(def.faction) >= 1 && !game.survivors.some(a => a.ally && !a.dead && !a.escort)) {
       add('send_ally', `Send one of your ${FACTIONS[def.faction].name} to follow the operator and fight beside them for the rest of this raid. Only for someone you trust.`, () => {
         raid.allySent = true;
@@ -464,6 +474,9 @@ const Town = {
       guard(op.leader, op.pos, op.yaw, 'SETTLER');
       raid.crates.push(new LootCrate(g, op.crate[0], op.crate[1], { food: 1, medkit: 1 }, { owner: op.leader, label: 'SETTLERS\' SUPPLIES' }));
     }
+    // the Dockers keep two on the harbour office door
+    const sab = L.sites.sable;
+    if (sab && World.npc('sable').alive && sab.posts) for (const p of sab.posts.slice(0, 2)) guard('sable', p, sab.yaw, 'DOCKER');
     // raiders squatting in the Dogs' warehouse
     if (vex && this.raidersHoldWarehouse()) {
       for (const p of (vex.posts || []).slice(0, 3)) { const q = onNav(p[0], p[1]); const e = new Enemy(g, q.x, q.z, raid.diff, World.s.day >= 4 ? 1 : 0); e.patrol = true; g.enemies.push(e); }

@@ -10,6 +10,7 @@ const Voice = {
   CAST: {
     marlow: { want: [/daniel/i, /arthur/i, /george/i, /david/i, /male/i, /en-gb/i], pitch: 0.75, rate: 0.95 },
     ines: { want: [/samantha/i, /karen/i, /moira/i, /zira/i, /female/i, /en-au/i], pitch: 1.15, rate: 1.0 },
+    sable: { want: [/tessa/i, /fiona/i, /victoria/i, /hazel/i, /en-za/i, /en-ie/i, /female/i], pitch: 0.9, rate: 0.92 },
     vex: { want: [/fred/i, /ralph/i, /alex/i, /mark/i, /rishi/i, /en-in/i, /male/i], pitch: 0.55, rate: 0.88 },
   },
   ok() { return this.enabled && typeof speechSynthesis !== 'undefined' && typeof SpeechSynthesisUtterance !== 'undefined'; },

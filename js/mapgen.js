@@ -50,7 +50,9 @@ function generateMap(seed, opts = {}) {
     seed, roads: [], buildings: [], containers: [], cars: [], barriers: [], sandbags: [], crates: [], ruins: [], monuments: [],
     palms: [], powerLine: [], barrelGroups: [], tires: [], fires: [], rubble: [], signs: [], emblems: [], sites: {},
     extracts: [], crateSpots: [], spawnPoints: [], keepAway: [], doors: [],
+    biome: opts.biome === 'harbour' ? 'harbour' : 'town', cranes: [], tower: null,
   };
+  const harbour = plan.biome === 'harbour';
 
   // ---------------------------------------------------------------- streets
   const axis = pick(['x', 'z']);                 // main road runs along this axis
@@ -109,19 +111,22 @@ function generateMap(seed, opts = {}) {
     if (best) { plan.buildings.push(best); placed.push(best.rect); }
     return best;
   }
-  const dogs = placeBuilding(WAREHOUSE, (x, z) => depth(x, z) > 62, (x, z, r) => roadDist(r) * 1.5 + Math.abs(depth(x, z) - 78) * 0.2 + rand(0, 3), 200);
+  const dogs = harbour ? null : placeBuilding(WAREHOUSE, (x, z) => depth(x, z) > 62, (x, z, r) => roadDist(r) * 1.5 + Math.abs(depth(x, z) - 78) * 0.2 + rand(0, 3), 200);
   if (dogs) dogs.role = 'dogs';
   const houses = BUILDING_KIT.filter(k => k.kind === 'house');
-  const marlow = placeBuilding(pick(houses), (x, z) => depth(x, z) > 16 && depth(x, z) < 72, (x, z, r) => roadDist(r) + rand(0, 4));
+  const marlow = harbour ? null : placeBuilding(pick(houses), (x, z) => depth(x, z) > 16 && depth(x, z) < 72, (x, z, r) => roadDist(r) + rand(0, 4));
   if (marlow) marlow.role = 'marlow';
-  const ines = placeBuilding(pick(houses), (x, z) => depth(x, z) > 16 && depth(x, z) < 80 && (!marlow || Math.hypot(x - marlow.cx, z - marlow.cz) > 24),
+  const ines = harbour ? null : placeBuilding(pick(houses), (x, z) => depth(x, z) > 16 && depth(x, z) < 80 && (!marlow || Math.hypot(x - marlow.cx, z - marlow.cz) > 24),
     (x, z, r) => roadDist(r) + rand(0, 4));
   if (ines) ines.role = 'ines';
+  // the harbour has one group, the Dockers, in the old harbour office
+  const sable = harbour ? placeBuilding(pick(houses), (x, z) => depth(x, z) > 22 && depth(x, z) < 62, (x, z, r) => roadDist(r) + rand(0, 4)) : null;
+  if (sable) sable.role = 'sable';
   // ordinary buildings: near the streets, but spread out rather than bunched together
   const spread = (x, z) => Math.min(30, ...plan.buildings.map(b => Math.hypot(b.cx - x, b.cz - z)));
-  const extra = randi(5, 7);
+  const extra = harbour ? randi(4, 6) : randi(5, 7);
   for (let i = 0; i < extra; i++) {
-    const tpl = Math.random() < 0.18 ? WAREHOUSE : pick(BUILDING_KIT);
+    const tpl = Math.random() < (harbour ? 0.6 : 0.18) ? WAREHOUSE : pick(BUILDING_KIT);
     placeBuilding(tpl, (x, z) => depth(x, z) > 10, (x, z, r) => roadDist(r) * 0.35 - spread(x, z) * 0.35 + rand(0, 6), 70);
   }
 
@@ -208,7 +213,7 @@ function generateMap(seed, opts = {}) {
     return { dp, b };
   }
   if (dogs) site(dogs, 'vex');
-  for (const [b, id, kind] of [[marlow, 'marlow', 'trading'], [ines, 'ines', 'clinic']]) {
+  for (const [b, id, kind] of [[marlow, 'marlow', 'trading'], [ines, 'ines', 'clinic'], [sable, 'sable', 'harbour']]) {
     if (!b) continue;
     const { dp } = site(b, id);
     plan.signs.push({ kind, x: dp.x + dp.nx * (T / 2 + 0.06), y: Math.min(2.95, b.h - 0.45), z: dp.z + dp.nz * (T / 2 + 0.06), ry: Math.atan2(dp.nx, dp.nz) });
@@ -280,12 +285,29 @@ function generateMap(seed, opts = {}) {
     return made;
   }
   const mats = ['contRed', 'contBlue', 'contGreen', 'contTan'];
-  scatter(randi(5, 8), () => {
+  if (harbour) {
+    // the radio mast: deep in the yard, with clear ground around it
+    scatter(1, () => {
+      const [x, z] = world(rand(58, 84), rand(-34, 34)), r = rect(x, z, 7, 7);
+      if (!free(r, { bgap: 3 })) return false;
+      take(rect(x, z, 3.2, 3.2)); plan.tower = { x, z };
+      return true;
+    }, 400);
+    // gantry cranes: only the legs are solid, so you can run underneath
+    scatter(2, () => {
+      const alongX = Math.random() < 0.5, x = rand(-L + 8, L - 8), z = rand(-L + 8, L - 8), r = rect(x, z, alongX ? 14 : 8, alongX ? 8 : 14);
+      if (!free(r, { bgap: 2 })) return false;
+      for (const a of [-1, 1]) for (const c of [-1, 1]) take(alongX ? rect(x + a * 6, z + c * 3, 1, 1) : rect(x + c * 3, z + a * 6, 1, 1));
+      plan.cranes.push({ x, z, alongX });
+      return true;
+    }, 120);
+  }
+  scatter(harbour ? randi(15, 20) : randi(5, 8), () => {
     const alongX = Math.random() < 0.5, w = alongX ? 6 : 2.44, d = alongX ? 2.44 : 6;
     const x = rand(-L, L), z = rand(-L, L), r = rect(x, z, w, d);
     if (!free(r)) return false;
     take(r);
-    plan.containers.push({ x, z, alongX, mat: pick(mats), stack: Math.random() < 0.3 ? pick(mats) : null });
+    plan.containers.push({ x, z, alongX, mat: pick(mats), stack: Math.random() < (harbour ? 0.55 : 0.3) ? pick(mats) : null });
     return true;
   });
   // cars parked along street edges, a few off-road
@@ -390,7 +412,7 @@ function generateMap(seed, opts = {}) {
   plan.cacheSpot = cacheBest;
 
   // ---------------------------------------------------------------- props (validated again at build time)
-  for (let k = 0; k < 60 && plan.palms.length < randi(7, 11); k++) {
+  for (let k = 0; k < 60 && plan.palms.length < (harbour ? 2 : randi(7, 11)); k++) {
     const x = rand(-L, L), z = rand(-L, L);
     if (free(rect(x, z, 1.6, 1.6), { gap: 1.2 })) { plan.palms.push([x, z]); take(rect(x, z, 0.6, 0.6)); }
   }
@@ -429,6 +451,7 @@ function generateMap(seed, opts = {}) {
   plan.keepAway.push([sx, sz], [plan.resupply.x, plan.resupply.z], ...plan.extracts, ...plan.crateSpots.map(c => [c.x, c.z]),
     ...plan.doors.map(d => [d.x, d.z]), ...siteSpots, ...Object.values(plan.sites).map(st => st.crate), ...plan.outposts.map(o => o.crate));
   if (plan.cacheSpot) plan.keepAway.push(plan.cacheSpot);
+  if (plan.tower) plan.keepAway.push([plan.tower.x, plan.tower.z], [plan.tower.x + 2.6, plan.tower.z], [plan.tower.x - 2.6, plan.tower.z], [plan.tower.x, plan.tower.z + 2.6], [plan.tower.x, plan.tower.z - 2.6]);
   plan.depthOf = null; // (functions aren't part of the plan)
   plan.entry = { axis, s, off };
   return plan;

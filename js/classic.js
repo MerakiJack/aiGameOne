@@ -58,6 +58,22 @@ const CLASSIC_LINES = {
   },
 };
 
+CLASSIC_LINES.sable = {
+  intro: 'You\'re a long way from town. I\'m Sable. This harbour and everything stacked in it is mine to mind.',
+  tiers: ['Turn around. You\'re not welcome on my quay.', 'You again. Keep your hands where my crew can see them.', 'Operator. What do you need?', 'Good to see you. Kettle\'s on, such as it is.', 'There\'s my favourite scavenger. Come in out of the wind.'],
+  confront: 'I watched you do that. On my own quay. Explain.',
+  heard: 'Word came down from town about you. I\'d like to hear your version.',
+  jobs: {},
+  noWork: 'Nothing I need doing today.', activeJob: 'You\'ve still got a job of mine open.',
+  trade: 'I\'ve got fuel and parts. What have you got?', noTrade: 'You\'re carrying nothing I can use.',
+  lore: ['That mast in the yard used to talk to ships. Fix the transmitter, feed the generator, rewire the antenna, and it might talk again.', 'When the tower broadcasts, every raider for miles will hear it too. You\'ll have to hold it.'],
+  intel: 'There\'s a box in the stacks nobody\'s cracked. I\'ll mark it.',
+  denyYes: 'Alright. Town does love a story.', denyNo: 'I\'ve read enough false manifests to know one.',
+  sorryYes: 'Owned up to. Good. We move on.', sorryNo: 'That doesn\'t square it.',
+  thanks: 'Fair dealing. I like that.', delivered: 'Done properly. Here\'s what I owe you.', gift: 'For the crew? Thank you. Truly.',
+  bye: 'Mind the stacks. They shift.',
+};
+
 const Classic = {
   tier(t) { return t <= -50 ? 0 : t <= -15 ? 1 : t < 15 ? 2 : t < 50 ? 3 : 4; },
 

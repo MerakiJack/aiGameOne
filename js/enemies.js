@@ -175,6 +175,9 @@ class Enemy {
     add(gun, bx(0.045, 0.07, 0.2), M.gun, 0, -0.015, 0.22);             // stock
     add(gun, bx(0.035, 0.04, 0.08), M.gun, 0, 0.065, -0.03);            // optic
     const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.01, -0.64); gun.add(muzzle);
+    // weapon light, only lit on night raids
+    const lamp = new THREE.Mesh(Enemy.lampGeo || (Enemy.lampGeo = new THREE.SphereGeometry(0.035, 8, 6)), Enemy.lampMat || (Enemy.lampMat = new THREE.MeshBasicMaterial({ color: 0xfff1c8 })));
+    lamp.position.set(0.04, -0.03, -0.42); lamp.visible = !!this.g.nightRaid && this.g.mode === 'raid'; gun.add(lamp);
 
     // ~35 parts -> about a dozen draw calls (per animated section, per material)
     if (T === 2) { body.scale.setScalar(1.07); helmet.scale.set(1.12, 1.0, 1.15); }  // bigger and closed helmet
@@ -303,7 +306,7 @@ class Enemy {
       const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
       const dot = (dx * fx + dz * fz) / hd;
       const aware = this.state === 'combat' || dist < 9 || dot > 0.25 || this.alertT > 0;
-      this.canSee = !P.dead && aware && dist < (this.patrol ? 55 : 85) && g.lineClear(eye, pEye);
+      this.canSee = !P.dead && aware && dist < (this.patrol ? 55 : 85) * (g.sightMult || 1) && g.lineClear(eye, pEye);
     }
     if (this.canSee) {
       if (this.seenT > 1.5) this.reaction = rand(0.35, 0.7) * (dist > 30 ? 1.3 : 1) * g.reactionMult * (this.reactMult || 1);

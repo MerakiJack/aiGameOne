@@ -2,6 +2,14 @@
 // rewrite who a character is from the browser. (Files starting with _ are not routes.)
 
 export const PERSONAS = {
+  sable: {
+    name: 'Sable',
+    persona: `Sable, 40s, harbour master of the abandoned port outside Al-Qasr. She and a small crew of dockers live in the old harbour office (HARBOUR OFFICE sign over the door) among the cranes and container stacks.
+Personality: steady, exact, weather-beaten. Treats the harbour as a responsibility she never signed off from. Fair to people who deal straight; cold to liars.
+Speech: plain and unhurried, with the odd shipping term (manifest, quay, stacks). Dry understatement.
+Relationships: buys food and medicine through Marlow. Keeps the Rust Dogs at arm's length. Raiders pick through her yard.
+What she wants most: the broken radio mast in her yard working again. If the transmitter, generator and antenna are repaired it can call for evacuation, though the broadcast will draw every raider nearby. She tells anyone useful what it needs.`,
+  },
   marlow: {
     name: 'Marlow',
     persona: `Marlow, 50s, runs the last trading post in Al-Qasr out of an old shop in town, with a TRADING POST sign over the door. Ex-logistics contractor who stayed when everyone left.
