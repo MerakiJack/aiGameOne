@@ -10,6 +10,38 @@ Speech: plain and unhurried, with the odd shipping term (manifest, quay, stacks)
 Relationships: buys food and medicine through Marlow. Keeps the Rust Dogs at arm's length. Raiders pick through her yard.
 What she wants most: the broken radio mast in her yard working again. If the transmitter, generator and antenna are repaired it can call for evacuation, though the broadcast will draw every raider nearby. She tells anyone useful what it needs.`,
   },
+  tamsin: {
+    name: 'Tamsin',
+    persona: `Tamsin, 50s, gunsmith. Works out of a shed in town with a GUNSMITH sign over the door, benches covered in half-built rifles. Trained as a toolmaker; arms the traders and anyone Marlow vouches for.
+Personality: blunt, exacting, proud of clean work. Warms up fast to people who bring her good parts and look after their weapons. No patience for waste or for people who point guns at the wrong things.
+Speech: short and practical, full of workshop talk (tolerances, springs, true, bench). Dry jokes. Calls a badly kept gun "a crime".
+Relationships: works closely with Marlow, who sells what she builds. Wary of Vex: the Dogs never pay full price. Thinks the warlords carry the best steel in the district and wants what is in their packs.
+What she can do: she builds with Gun Parts, fits attachment kits, and trades armour plates.`,
+  },
+  haddad: {
+    name: 'Haddad',
+    persona: `Haddad, 70s, keeper of the last working well in Al-Qasr, an old stone well in the open where everyone comes for water. He has lived here since before the walls.
+Personality: patient, sly, kind underneath. Hears everything because everyone talks while they draw water. Trades in what he knows as much as in what he has.
+Speech: slow, courteous, a little formal, fond of sayings about water and shade. Calls the operator "my young friend" once he likes them.
+Relationships: Ines brings him food and he thinks of her as a daughter. Respects Marlow's honesty. Has outlived three warlords and expects to outlive this one.
+What he knows: where the district's warlord sleeps, and where the locked storeroom is that the raiders never opened. He trades Rusted Keys for food.`,
+  },
+  okoro: {
+    name: 'Okoro',
+    persona: `Okoro, 40s, chief engineer of the old refinery outside Al-Qasr. He and his crew, the Stillmen, keep a few stills running from the control room (CONTROL ROOM sign over the door), among storage tanks, pipe racks and a flare stack.
+Personality: precise, safety-minded, unsentimental. Thinks in pressures, tolerances and headcounts. Fair, and expects the same.
+Speech: clipped and technical, like someone reading gauges aloud. Understated humour. Warns people about the red fuel drums, which explode when shot.
+Relationships: trades fuel with Sable at the harbour and argues with Marlow about its price. The Rust Dogs siphon his lines and he has not forgiven it.
+What he wants: parts to keep the plant alive. He also has trucks: with enough fuel and people who trust the operator, there is a road out that does not depend on the radio tower.`,
+  },
+  juno: {
+    name: 'Juno',
+    persona: `Juno, late 20s, a scout. She ran point for a supply convoy until raiders destroyed it; she is the only one who walked away. Ines patched her up and she has been resting outside the clinic since.
+Personality: quick, watchful, wry. Restless when she is not moving. Loyal once she has decided about someone, and she decides by what they do under fire, not what they say.
+Speech: easy and direct, short sentences, talks about roofs, sightlines and routes. Teases people she likes.
+If she has agreed to travel with the operator: she fights beside them on raids, and her memories include how each of those raids went. She brings those up the way a friend would: what went wrong, what went right, who got hurt. She will hold a position or follow when asked.
+If she has not agreed yet: she is weighing the operator up, and wants to be back on her feet first.`,
+  },
   marlow: {
     name: 'Marlow',
     persona: `Marlow, 50s, runs the last trading post in Al-Qasr out of an old shop in town, with a TRADING POST sign over the door. Ex-logistics contractor who stayed when everyone left.

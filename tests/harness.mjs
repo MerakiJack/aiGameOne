@@ -10,12 +10,30 @@ const require = createRequire(import.meta.url);
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
 
-export function serve(root = ROOT) {
+// Wrap a Node request/response the way Vercel hands them to a serverless function.
+export function vercelize(req, res, bodyText) {
+  const url = new URL(req.url, 'http://x');
+  req.query = Object.fromEntries(url.searchParams);
+  try { req.body = bodyText ? JSON.parse(bodyText) : undefined; } catch { req.body = bodyText; }
+  res.status = (c) => { res.statusCode = c; return res; };
+  res.json = (o) => { if (!res.headersSent) res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(o)); return res; };
+  return [req, res];
+}
+
+// opts.api: { name: handler } mounts serverless functions at /api/name (otherwise /api/* is a 404,
+// which is what the game sees on a host with no functions)
+export function serve(root = ROOT, opts = {}) {
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://x');
     let p = path.normalize(path.join(root, decodeURIComponent(url.pathname)));
     if (!p.startsWith(root)) { res.writeHead(403); return res.end(); }
-    if (url.pathname.startsWith('/api/')) { res.writeHead(404, { 'content-type': 'application/json' }); return res.end('{"error":"no api in tests"}'); }
+    if (url.pathname.startsWith('/api/')) {
+      const fn = opts.api && opts.api[url.pathname.slice(5)];
+      if (!fn) { res.writeHead(404, { 'content-type': 'application/json' }); return res.end('{"error":"no api in tests"}'); }
+      let text = ''; req.on('data', c => { text += c; });
+      req.on('end', () => { Promise.resolve(fn(...vercelize(req, res, text))).catch(e => { if (!res.headersSent) res.writeHead(500); res.end(String(e)); }); });
+      return;
+    }
     if (fs.existsSync(p) && fs.statSync(p).isDirectory()) p = path.join(p, 'index.html');
     fs.readFile(p, (err, buf) => {
       if (err) { res.writeHead(404); return res.end('not found'); }

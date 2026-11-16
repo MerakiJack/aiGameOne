@@ -19,6 +19,7 @@ const AI = {
     try {
       const r = await fetch('api/npc', { headers: { 'x-game-code': this.code() } });
       const j = r.ok ? await r.json() : null;
+      this.capped = !!(j && j.capped);
       if (j && j.ai) { this.state = j.locked ? 'locked' : 'online'; this.model = j.model || ''; }
       else this.state = 'offline';
     } catch (e) { this.state = 'offline'; }
@@ -30,7 +31,7 @@ const AI = {
   renderStatus() {
     const el = document.getElementById('aiStatus');
     if (!el) return;
-    el.textContent = this.label();
+    el.textContent = this.capped && this.state === 'offline' ? 'AI PAUSED · today\'s budget is spent · scripted dialogue' : this.label();
     el.className = 'ai-' + this.state;
     if (this.state === 'online' && this.pref() === 'classic') el.textContent = 'AI AVAILABLE · classic dialogue selected';
     const box = document.getElementById('aiCodeBox');
@@ -43,20 +44,58 @@ const AI = {
       btn.title = canAI ? 'Switch between AI and classic dialogue' : 'AI dialogue is not set up on this server';
     }
   },
-  async ask(payload) {
+  // The "say" string as far as it has been written, read out of a half-finished JSON reply.
+  partialSay(raw) {
+    const m = /"say"\s*:\s*"/.exec(raw);
+    if (!m) return '';
+    let out = '';
+    for (let i = m.index + m[0].length; i < raw.length; i++) {
+      const c = raw[i];
+      if (c === '"') break;
+      if (c !== '\\') { out += c; continue; }
+      const n = raw[i + 1];
+      if (n === undefined) break;
+      if (n === 'u') { const h = raw.slice(i + 2, i + 6); if (h.length < 4) break; out += String.fromCharCode(parseInt(h, 16)); i += 5; }
+      else { out += ({ n: ' ', t: ' ', r: '', b: '', f: '' }[n] ?? n); i++; }
+    }
+    return out;
+  },
+  // One request to the dialogue function. With `onText`, the reply is streamed and onText is
+  // called with the line so far each time more of it arrives.
+  async ask(payload, onText) {
     const ctl = new AbortController();
-    const to = setTimeout(() => ctl.abort(), 25000);
+    const to = setTimeout(() => ctl.abort(), onText ? 40000 : 25000);
     try {
+      const streaming = !!onText && !payload.kind;
       const r = await fetch('api/npc', {
         method: 'POST', signal: ctl.signal,
         headers: { 'content-type': 'application/json', 'x-game-code': this.code() },
-        body: JSON.stringify(payload),
+        body: JSON.stringify(streaming ? Object.assign({}, payload, { stream: true }) : payload),
       });
       if (r.status === 401) { this.state = 'locked'; this.renderStatus(); throw new Error('locked'); }
+      if (r.status === 429) { const j = await r.json().catch(() => ({})); if (j.capped) { this.capped = true; this.state = 'offline'; this.renderStatus(); } throw new Error('http 429'); }
       if (!r.ok) throw new Error('http ' + r.status);
-      const j = await r.json();
+      if (!streaming || !/event-stream/.test(r.headers.get('content-type') || '') || !r.body) { const j = await r.json(); this.failures = 0; return j; }
+      const reader = r.body.getReader(), dec = new TextDecoder();
+      let buf = '', raw = '', final = null, err = null;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        let k;
+        while ((k = buf.indexOf('\n\n')) >= 0) {
+          const line = buf.slice(0, k); buf = buf.slice(k + 2);
+          if (!line.startsWith('data:')) continue;
+          let ev; try { ev = JSON.parse(line.slice(5)); } catch (e) { continue; }
+          if (ev.reset) { raw = ''; onText(''); }                 // a fallback model took over: start the line again
+          else if (ev.delta) { raw += ev.delta; onText(this.partialSay(raw)); }
+          else if (ev.final) final = ev.final;
+          else if (ev.error) err = ev.error;
+        }
+      }
+      if (!final) throw new Error(err || 'stream ended early');
       this.failures = 0;
-      return j;
+      return final;
     } catch (e) {
       if (++this.failures >= 2 && this.state === 'online') { this.state = 'offline'; this.renderStatus(); }
       throw e;
@@ -348,6 +387,12 @@ class Dialogue {
           actions: actions.map(a => ({ id: a.id, desc: a.desc })),
           history: this.history.slice(-12),
           opening: !!ctx.opening,
+        }, (soFar) => {
+          // the line appears as it is written
+          if (!this.sv || this.id !== id || !soFar) return;
+          typing.classList.remove('typing'); typing.classList.add('streaming');
+          typing.innerHTML = `<b>${this.def.name}</b> ${esc(soFar)}`;
+          this.el.log.scrollTop = this.el.log.scrollHeight;
         });
         if (res) { res.mission_title = String(res.mission_title || ''); }
       } catch (e) { res = null; }
