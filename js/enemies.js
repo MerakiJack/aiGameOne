@@ -644,7 +644,7 @@ class Enemy {
     }
     let p = this.accuracy * clamp(1.3 - dist / 40, 0.2, 1.15);
     // a shotgun is deadly up close and nearly harmless at range
-    const close = this.closeGun ? clamp(1.6 - dist / 9, 0.12, 1.5) : 1;
+    const close = this.closeGun ? clamp(1.5 - dist / 9, 0.12, 1.3) : 1;
     if (this.closeGun) p = clamp(this.accuracy * 1.4 * close, 0.05, 0.9);
     p *= 1 - Math.abs(P.lean) * 0.35;          // leaning out shows less of you
     p *= g.diffMods().acc;

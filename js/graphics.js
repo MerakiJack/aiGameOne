@@ -196,7 +196,7 @@ const Graphics = {
     const rubbleMat = M.plasterB.clone(); rubbleMat.userData = { keep: false };
     const rockGeo = new THREE.DodecahedronGeometry(1, 0);
     const brickGeo = new THREE.BoxGeometry(1, 0.5, 0.7);
-    const nRocks = lite ? 110 : 180, nRubble = lite ? 90 : 160;
+    const dens = this.density || 1, nRocks = Math.round((lite ? 110 : 180) * dens), nRubble = Math.round((lite ? 90 : 160) * dens);
     const rocks = new THREE.InstancedMesh(rockGeo, rockMat, nRocks);
     const rubble = new THREE.InstancedMesh(brickGeo, rubbleMat, nRubble);
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new V3(), s = new V3();

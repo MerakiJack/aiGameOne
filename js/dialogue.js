@@ -115,6 +115,11 @@ const LocalBrain = {
       if (has('demand_toll')) return out('Passage costs. Pay up.', 'demand_toll');
       if (has('let_pass')) return out('Fine. Just this once.', 'let_pass');
     }
+    if (/\b(come with|join me|travel with|with me|scout for)\b/.test(t) && id === 'juno') return has('join_operator') ? out('Alright. I\'m done sitting still. Lead on.', 'join_operator', 1) : out(ctx.trust < 0 ? 'With you? No.' : 'Not yet. Get me back on my feet first.');
+    if (/\b(wait|stay|hold) (here|there|put)\b/.test(t) && has('wait_here')) return out('Holding. Don\'t be long.', 'wait_here');
+    if (/\b(follow|on me|let\'s go|move out)\b/.test(t) && has('follow_me')) return out('Right behind you.', 'follow_me');
+    if (/\b(warlord|boss|butcher|moroz|foreman)\b/.test(t) && has('reveal_warlord')) return out('He does not hide. I will mark where he sleeps.', 'reveal_warlord');
+    if (/\b(storeroom|locked|door|key)\b/.test(t) && has('reveal_storeroom')) return out('A rusted key opens it. Here, I will show you where.', 'reveal_storeroom');
     if (/(cache|secret|hidden|stash)/.test(t) && has('reveal_cache')) return out('You\'ve earned it. I\'ll mark it on your map. Don\'t tell the Dogs.', 'reveal_cache', 1);
     if (/\b(bounty|price on my head|hunters)\b/.test(t)) { if (has('lift_bounty')) return out('Fine. It\'s off.', 'lift_bounty'); if (has('sell_bounty_lift')) return out('Everything has a price. Even forgiveness.', 'sell_bounty_lift'); }
     if (/\b(watch my back|spare someone|backup|come with|ally|fighter)\b/.test(t)) return has('send_ally') ? out('Take one of mine. Bring them back breathing.', 'send_ally') : out('I can\'t spare anyone for you.');
@@ -139,6 +144,29 @@ class Dialogue {
     this.el.leave.addEventListener('click', () => this.close());
     this.el.give.addEventListener('click', () => { this.giveMode = !this.giveMode; this.renderChips(); });
     this.busy = false;
+    this.initMic();
+  }
+
+  // Speak your line instead of typing it (browsers with speech recognition: Chrome, Edge, Safari).
+  // What you say appears in the box as it's heard and is sent when you stop.
+  initMic() {
+    const btn = document.getElementById('talkMic'), SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    this.mic = { btn, on: false, rec: null, ok: !!SR };
+    if (!SR) { btn.style.display = 'none'; return; }
+    btn.addEventListener('click', () => this.toggleMic());
+  }
+  toggleMic() {
+    const m = this.mic, SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!m.ok || this.busy || this.classic) return;
+    if (m.on) { try { m.rec.stop(); } catch (e) { /* ignore */ } return; }
+    const rec = new SR(); m.rec = rec;
+    rec.lang = 'en-US'; rec.interimResults = true; rec.maxAlternatives = 1; rec.continuous = false;
+    let final = '';
+    rec.onstart = () => { m.on = true; m.btn.classList.add('rec'); Voice.stop(); this.el.input.placeholder = 'Listening…'; };
+    rec.onresult = (ev) => { let t = ''; for (const r of ev.results) { t += r[0].transcript; if (r.isFinal) final = t; } this.el.input.value = t.slice(0, 300); };
+    rec.onerror = (ev) => { this.el.input.placeholder = ev.error === 'not-allowed' ? 'Microphone blocked: allow it in your browser, or type' : 'Didn\'t catch that. Say something…'; };
+    rec.onend = () => { m.on = false; m.btn.classList.remove('rec'); if (this.el.input.placeholder === 'Listening…') this.el.input.placeholder = 'Say something…'; if ((final || this.el.input.value).trim() && this.sv) this.submit(); };
+    try { rec.start(); } catch (e) { m.on = false; }
   }
 
   open(sv) {
@@ -159,6 +187,7 @@ class Dialogue {
     this.classic = !AI.useAI();
     this.asked = new Set(); this.tradesShown = new Set();
     this.el.root.classList.toggle('classic', this.classic);
+    if (this.mic && this.mic.ok) this.mic.btn.style.display = this.classic ? 'none' : '';
     this.el.mode.textContent = this.classic ? 'CLASSIC' : 'AI';
     this.el.mode.className = this.classic ? '' : 'on';
     this.renderHead();
@@ -174,6 +203,7 @@ class Dialogue {
     const g = this.g;
     this.el.root.classList.remove('show');
     this.el.input.blur();
+    if (this.mic && this.mic.on) { try { this.mic.rec.abort(); } catch (e) { /* ignore */ } }
     Voice.stop();
     this.sv = null;
     World.save();

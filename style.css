@@ -509,3 +509,8 @@ html.cb #hitmarker.kill i { background: #ff9a1f; }
 #talkMic { padding: 8px 10px; letter-spacing: 0; } #talkMic.rec { background: #e0503b; color: #fff; }
 .coopCode { width: 100%; min-height: 70px; font: 12px monospace; background: rgba(0,0,0,0.45); color: var(--fg); border: 1px solid rgba(255,255,255,0.25); padding: 6px; margin: 6px 0; word-break: break-all; }
 @media (max-width: 900px) { .perkGrid, .invCols { grid-template-columns: 1fr; } #vitals { bottom: 118px; width: 150px; } }
+#boot { background: #0d0e0b; z-index: 50; }
+.bootBox { width: min(420px, 80vw); text-align: center; }
+.bootTrack { height: 6px; margin: 18px 0 10px; background: rgba(255,255,255,0.12); }
+#bootFill { display: block; height: 100%; width: 0; background: var(--accent); transition: width .12s; }
+#bootLabel { font-size: 13px; letter-spacing: 3px; color: var(--dim); }

@@ -124,6 +124,7 @@ const Pad = {
       }
     } else { this.navT = 0; this.moved = false; }
     if (hit(0) && this.focus) this.focus.click();
+    if (hit(3) && root.id === 'talk') { const m = document.getElementById('talkMic'); if (m && m.offsetParent !== null) m.click(); }   // Y: speak your line
     if (hit(1)) {   // back
       if (root.id === 'pause') g.resume();
       else if (root.id === 'settings') SettingsUI.close();

@@ -64,6 +64,18 @@ const Voice = {
       speechSynthesis.speak(u);
     } catch (e) { /* ignore */ }
   },
+  // two survivors talking to each other nearby: never interrupts a line already being spoken
+  overheard(id, text, vol, game) {
+    if (!this.ok() || !text) return;
+    try {
+      const u = new SpeechSynthesisUtterance(String(text).slice(0, 200));
+      const cast = this.CAST[id] || { pitch: 0.9, rate: 1 }, v = this.voiceFor(id);
+      if (v) { u.voice = v; u.lang = v.lang; }
+      u.pitch = cast.pitch; u.rate = cast.rate;
+      u.volume = clamp((game ? game.settings.vol * (game.settings.volVoice ?? 1) : 0.7) * vol, 0, 1);
+      speechSynthesis.speak(u);
+    } catch (e) { /* ignore */ }
+  },
   stop() { try { if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel(); } catch (e) { /* ignore */ } },
 };
 Voice.init();

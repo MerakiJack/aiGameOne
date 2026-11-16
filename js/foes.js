@@ -49,6 +49,9 @@ const Foes = {
     });
   },
 
+  // level of detail: a raider 50 m off and minding his own business doesn't cast a shadow
+  setLod(e, far) { e.lodFar = far; e.mesh.traverse(o => { if (o.isMesh) o.castShadow = !far; }); },
+
   // which specialist turns up. Snipers need somewhere to stand; shields and heavies come later.
   pickArch(g, survival) {
     const day = survival ? g.wave : World.s.day, w = [['rusher', 30], ['sniper', (g.level.roofSpots || []).length ? 22 : 0], ['shield', day >= 3 ? 20 : 6], ['heavy', day >= 4 ? 20 : 4]];
@@ -85,7 +88,7 @@ const Foes = {
       B(e.gun, 0.05, 0.05, 0.42, EnemyMats().gun, 0, 0.02, -0.38);          // a fat barrel: it's a shotgun
       e.hp = e.maxHp = Math.round(e.maxHp * 0.85);
       e.pushes = 4.5; e.pushSpeed = 1.12; e.runSpeed *= 1.1; e.closeGun = true; e.gunSound = 'shotgun';
-      e.shotGap = [0.75, 1.0]; e.burstLen = [1, 2]; e.burstRest = 0.5; e.damage *= 2.6; e.nadeCd = 999;
+      e.shotGap = [0.8, 1.05]; e.burstLen = [1, 2]; e.burstRest = 0.5; e.damage *= 2.1; e.nadeCd = 999;
     } else if (arch === 'heavy') {
       this.recolor(e, M.heavy, M.heavy);
       e.body.scale.setScalar(1.17);

@@ -144,7 +144,7 @@ class GameApp {
     const lockCheats = () => { this.cheats.god = $('cheatGod').checked; };
     $('deployBtn').addEventListener('click', () => { lockCheats(); Sound.init(); this.toHub(); });
     $('survivalBtn').addEventListener('click', () => { lockCheats(); this.deploy('survival'); });
-    $('retryBtn').addEventListener('click', () => this.mode === 'raid' ? this.raid.afterDeath() : this.deploy('survival'));
+    $('retryBtn').addEventListener('click', () => { if (typeof Coop !== 'undefined' && Coop.active) Coop.afterDeath(); else if (this.mode === 'raid') this.raid.afterDeath(); else this.deploy('survival'); });
     $('hubDeploy').addEventListener('click', () => this.deploy('raid'));
     // workshop: buy upgrades, pick the main gun, toggle the kitchen meal
     $('hubBody').addEventListener('click', (ev) => {
@@ -168,10 +168,10 @@ class GameApp {
     });
     $('hubMenu').addEventListener('click', () => this.toMenu());
     $('endContinue').addEventListener('click', () => this.toHub());
-    $('endNew').addEventListener('click', () => { World.reset(); this.toHub(); });
-    $('hubReset').addEventListener('click', () => {
-      if (confirm('Start a new world? Your stash, jobs and every survivor\'s memory of you will be erased.')) { World.reset(); this.toHub(); }
-    });
+    $('endNew').addEventListener('click', () => Screens.openNewWorld({ from: 'ending' }));
+    $('hubReset').addEventListener('click', () => { Screens.worldsFrom = 'hub'; Screens.openNewWorld({ from: 'worlds' }); });
+    $('coopBtn').addEventListener('click', () => Coop.open());
+    $('coopBack').addEventListener('click', () => Coop.close());
     $('abandonBtn').addEventListener('click', () => { if (this.mode === 'raid' && confirm('Abandon the raid? You lose everything you are carrying.')) { this.hideOverlays(); this.state = 'playing'; this.player.damage(999, this.player.pos, true); } });
     $('aiCodeSave').addEventListener('click', () => { AI.setCode($('aiCode').value.trim()); AI.check(); });
     $('dlgMode').addEventListener('click', () => AI.setPref(AI.useAI() ? 'classic' : 'ai'));
@@ -299,7 +299,7 @@ class GameApp {
     if (mode === 'raid') {
       this.arsenal.nades = { frag: 2, smoke: 1, flash: 1 };
       for (const w of this.arsenal.weapons) w.reserve = Math.round(w.def.reserve * 0.55);
-      this.raid.start();
+      if (this.daily) withSeed((this.forceSeed ^ 0x51ed) >>> 0, () => this.raid.start()); else this.raid.start();
       const P = this.player;
       P.maxHealth = Upg.maxHealth(this.raid.meal); P.health = P.maxHealth; P.speedMult = Upg.speedMult();
       const tod = Graphics.setTimeOfDay(this, this.nightRaid ? 'night' : pick(Object.keys(Graphics.TIMES).filter(k => !Graphics.TIMES[k].night)));
@@ -310,6 +310,14 @@ class GameApp {
       this.hud.banner('OPERATION DUSTLINE', 'Hold the compound. Survive the waves.', 3.5);
     }
     this.camera.fov = this.settings.fov;
+    // things that hum: Marlow's generator, the tower once it has power, the control room, the refinery flare
+    const hums = [], L = this.level;
+    if (mode === 'raid') {
+      for (const id of ['marlow', 'okoro']) if (L.sites[id]) hums.push({ x: L.sites[id].crate[0], z: L.sites[id].crate[1] });
+      if (L.tower && Tower.stage() >= 2) hums.push({ x: L.tower.x, z: L.tower.z });
+      if (L.flare) hums.push({ x: L.flare.x, z: L.flare.z, roar: true });
+    }
+    Sound.ambient.state.hums = hums;
     this.el('hud').classList.add('on');
     Bus.emit('start', this, mode);
   }
@@ -882,7 +890,17 @@ class GameApp {
     this.uavT = Math.max(0, this.uavT - dt);
     this.pathBudget = 1;
     Squad.update(this, dt);
-    for (const e of this.enemies) e.update(dt);
+    // far-off raiders who aren't in the fight think at a third of the rate (same total time)
+    this.lodTick = ((this.lodTick || 0) + 1) % 3;
+    for (let i = 0; i < this.enemies.length; i++) {
+      const e = this.enemies[i];
+      if (!e.dead && e.state !== 'combat' && !e.puppet && e.investT <= 0 && (e.sus || 0) < 0.05) {
+        const dx = e.pos.x - P.pos.x, dz = e.pos.z - P.pos.z;
+        if (dx * dx + dz * dz > 2500) { e.lodDt = (e.lodDt || 0) + dt; if ((i + this.lodTick) % 3) { if (!e.lodFar) Foes.setLod(e, true); continue; } e.update(Math.min(0.12, e.lodDt)); e.lodDt = 0; continue; }
+      }
+      if (e.lodFar) Foes.setLod(e, false);
+      e.update(dt);
+    }
     this.enemies = this.enemies.filter(e => !e.gone);
     for (const sv of this.survivors) sv.update(dt);
     for (const g of this.grenades) g.update(dt);
@@ -972,13 +990,28 @@ class GameApp {
 }
 GameApp._n = new V3(); GameApp._d = new V3(); GameApp._aim = new V3(); GameApp._oa = new V3(); GameApp._ob = new V3();
 
+// Boot. The surface textures take about a second to generate, so they are made one per frame
+// behind a progress bar instead of freezing a blank page.
 window.addEventListener('load', () => {
-  try {
-    window.game = new GameApp();
-  } catch (err) {
-    console.error(err);
-    document.getElementById('menuErr').textContent = 'Failed to start WebGL: ' + err.message;
-  }
+  const bar = document.getElementById('bootFill'), box = document.getElementById('boot'), label = document.getElementById('bootLabel');
+  const names = ['sand', 'plaster', 'concrete', 'asphalt', 'wood', 'timber', 'container', 'sandbag', 'paint', 'grain', 'fabric', 'bark'];
+  const sizes = { sand: 1024, plaster: 1024, concrete: 1024, asphalt: 1024, bark: 256 };
+  let i = 0;
+  const finish = () => {
+    try { window.game = new GameApp(); }
+    catch (err) { console.error(err); document.getElementById('menuErr').textContent = 'Failed to start WebGL: ' + err.message; }
+    if (box) box.classList.remove('show');
+  };
+  const stepBoot = () => {
+    if (i < names.length) {
+      try { Tex.get(names[i], sizes[names[i]] || 512, IS_TOUCH); } catch (e) { /* the level builder will report it */ }
+      i++;
+      if (bar) bar.style.width = Math.round(i / (names.length + 1) * 100) + '%';
+      if (label) label.textContent = i < names.length ? 'MIXING THE DUST… ' + names[i].toUpperCase() : 'BUILDING AL-QASR…';
+      setTimeout(stepBoot, 0);
+    } else finish();
+  };
+  if (new URLSearchParams(location.search).has('fastboot') || !box) finish(); else setTimeout(stepBoot, 30);
 });
 
 // Everything the tests and the console need, by name. (Top-level const/class declarations in
