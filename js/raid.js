@@ -352,7 +352,7 @@ class Raid {
     if (door && !door.dead && lk && Math.hypot(P.pos.x - (lk.x + lk.nx), P.pos.z - (lk.z + lk.nz)) < 2 && (!best || best.kind !== 'talk')) {
       best = this.bag.key ? { kind: 'door', text: 'UNLOCK THE STOREROOM (1 RUSTED KEY)' } : { kind: 'info', text: 'STOREROOM: LOCKED. NEEDS A RUSTED KEY', passive: true };
     }
-    const ev = RaidEvents.target(this); if (ev && (!best || best.passive)) best = ev;
+    const ev = RaidEvents.target(this); if (ev && (!best || best.passive || !ev.passive)) best = ev;   // cutting someone loose beats a crate or a chat
     for (const o of this.objectives) {   // standing on an objective beats talking from a distance
       if (Math.hypot(P.pos.x - o.pos.x, P.pos.z - o.pos.z) < 1.8) best = { kind: 'plant', o, text: 'PLANT THE DEVICE' };
     }

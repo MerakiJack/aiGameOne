@@ -263,3 +263,4 @@ function defineCompanion() {
   };
 }
 defineCompanion();
+Bus.on('raidEnd', (g, raid, info) => Companion.onRaidEnd(g, raid, info));

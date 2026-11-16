@@ -21,6 +21,13 @@ const raid = (o = {}) => page.evaluate((o) => {
 }, o);
 const survival = () => page.evaluate(() => { game.cheats.god = true; game.newMap(4242); game.start('survival'); for (const e of game.enemies) e.dispose(); game.enemies = []; game.waveState = 'intermission'; game.intermission = 1e9; });
 
+// each test can run on its own (ONLY=name): make sure there is a page in the mode it needs
+const need = async (mode) => {
+  if (!page) await fresh();
+  const now = await page.evaluate(() => `${game.mode}:${game.state}:${game.player.dead}`);
+  if (now !== `${mode}:playing:false`) { if (mode === 'raid') await raid({ quiet: true }); else await survival(); }
+};
+
 // ---------------------------------------------------------------- settings and input
 test('settings: FOV, invert look, volumes and the colourblind palette apply at once', async () => {
   await fresh(); await survival();
@@ -41,6 +48,7 @@ test('settings: FOV, invert look, volumes and the colourblind palette apply at o
 });
 
 test('settings: a rebound key drives its action and the old key stops', async () => {
+  await need('survival');
   await survival();
   const r = await page.evaluate(() => {
     const { Settings } = IV, fire = (code) => { dispatchEvent(new KeyboardEvent('keydown', { code })); const had = game.input.pressed.has('KeyR'); dispatchEvent(new KeyboardEvent('keyup', { code })); game.input.endFrame(); return had; };
@@ -55,6 +63,7 @@ test('settings: a rebound key drives its action and the old key stops', async ()
 });
 
 test('settings: opens from the pause menu and difficulty changes damage taken', async () => {
+  await need('survival');
   const r = await page.evaluate(() => {
     const { Settings, SettingsUI } = IV, out = {};
     game.pause(); document.getElementById('pauseSettings').click(); out.open = SettingsUI.isOpen() && !document.getElementById('pause').classList.contains('show');
@@ -73,6 +82,7 @@ test('settings: opens from the pause menu and difficulty changes damage taken', 
 
 // ---------------------------------------------------------------- weapons
 test('weapons: every gun fires, ejects brass and reloads; the bolt has to be worked', async () => {
+  await need('survival');
   await survival();
   const r = await page.evaluate(() => {
     const out = {}, A = game.arsenal, P = game.player;
@@ -96,6 +106,7 @@ test('weapons: every gun fires, ejects brass and reloads; the bolt has to be wor
 });
 
 test('weapons: a suppressor cuts how far raiders hear a shot', async () => {
+  await need('survival');
   const r = await page.evaluate(() => {
     const { Enemy, weaponDef } = IV, P = game.player;
     game.survUpg = {}; game.survPrimary = 'rifle';
@@ -112,6 +123,7 @@ test('weapons: a suppressor cuts how far raiders hear a shot', async () => {
 });
 
 test('grenades: types cycle; smoke blocks sight; a flashbang blinds raiders and the player', async () => {
+  await need('survival');
   const r = await page.evaluate(() => {
     const { Enemy, V3 } = IV, P = game.player, A = game.arsenal, out = {};
     A.nades = { frag: 1, smoke: 1, flash: 1 }; A.nadeType = 'frag';
@@ -183,6 +195,7 @@ test('movement: lean shifts the eye, low cover is vaulted, a ladder reaches the 
 
 // ---------------------------------------------------------------- destructibles and keys
 test('world: fuel drums explode and chain, crates break and free the nav grid, a key opens the storeroom', async () => {
+  await need('raid');
   const r = await page.evaluate(() => {
     const { V3, Destruct, WEAPONS } = IV, L = game.level, dyn = L.dyn, out = { drums: dyn.barrels.length, crates: dyn.crates.length };
     // a drum with a clear line to it from 3 m away
@@ -216,6 +229,7 @@ test('world: fuel drums explode and chain, crates break and free the nav grid, a
 
 // ---------------------------------------------------------------- stealth and deaths
 test('stealth: raiders notice by degrees, crouching slows it, a takedown from behind is silent', async () => {
+  await need('raid');
   await raid({ quiet: true });
   const r = await page.evaluate(() => {
     const { Enemy } = IV, P = game.player, out = {};
@@ -244,6 +258,7 @@ test('stealth: raiders notice by degrees, crouching slows it, a takedown from be
 });
 
 test('deaths are simulated: bodies fall the way they were hit, settle, and get thrown by blasts', async () => {
+  await need('raid');
   const r = await page.evaluate(() => {
     const { Enemy, V3 } = IV, sp = game.level.spawnPoints[2], out = {};
     const kill = (dir, cause, head) => { const e = new Enemy(game, sp.x, sp.z, 3, 0); e.yaw = 0; game.enemies.push(e); e.takeDamage(999, head, dir, cause); let peak = 0; for (let i = 0; i < 200; i++) { e.updateDeath(0.02); peak = Math.max(peak, e.body.position.y); } return { ax: e.rag.ax, az: e.rag.az, rest: e.rag.rest, peak, lean: Math.hypot(e.rag.ax, e.rag.az) }; };
@@ -259,6 +274,7 @@ test('deaths are simulated: bodies fall the way they were hit, settle, and get t
 
 // ---------------------------------------------------------------- specialists
 test('specialists: shield stops frontal fire, heavy soaks body shots, rusher closes in, sniper fires from a roof, dogs bite', async () => {
+  await need('raid');
   await raid({ quiet: true });
   const r = await page.evaluate(() => {
     const { Foes, V3, Dog, WEAPONS } = IV, P = game.player, out = {};
