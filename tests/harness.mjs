@@ -1,0 +1,83 @@
+// Shared test harness: a static file server for the repo and a headless Chromium page with the
+// game booted. Used by every test file (run them with `npm test`).
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
+
+export function serve(root = ROOT) {
+  const server = http.createServer((req, res) => {
+    const url = new URL(req.url, 'http://x');
+    let p = path.normalize(path.join(root, decodeURIComponent(url.pathname)));
+    if (!p.startsWith(root)) { res.writeHead(403); return res.end(); }
+    if (url.pathname.startsWith('/api/')) { res.writeHead(404, { 'content-type': 'application/json' }); return res.end('{"error":"no api in tests"}'); }
+    if (fs.existsSync(p) && fs.statSync(p).isDirectory()) p = path.join(p, 'index.html');
+    fs.readFile(p, (err, buf) => {
+      if (err) { res.writeHead(404); return res.end('not found'); }
+      res.writeHead(200, { 'content-type': TYPES[path.extname(p)] || 'application/octet-stream', 'cache-control': 'no-store' });
+      res.end(buf);
+    });
+  });
+  return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve({ server, url: `http://127.0.0.1:${server.address().port}/` })));
+}
+
+export async function launch() {
+  let chromium;
+  try { ({ chromium } = require('playwright')); }
+  catch { ({ chromium } = require(path.join(process.env.NODE_PATH || '/opt/node22/lib/node_modules', 'playwright'))); }
+  const opts = { args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', '--mute-audio'] };
+  if (process.env.CHROME_PATH) opts.executablePath = process.env.CHROME_PATH;
+  return chromium.launch(opts);
+}
+
+// Opens the game and waits for it to boot. Console errors and page errors are collected in
+// page.errors; tests assert that it stays empty.
+export async function openGame(browser, baseUrl, query = '', opts = {}) {
+  const ctx = await browser.newContext({ viewport: { width: 960, height: 540 }, serviceWorkers: 'block', ...opts.context });
+  const page = await ctx.newPage();
+  page.errors = [];
+  page.on('pageerror', e => page.errors.push('pageerror: ' + (e.stack || e.message)));
+  page.on('console', m => {
+    if (m.type() !== 'error') return;
+    const t = m.text();
+    if (/favicon|fonts\.g|net::ERR|Failed to load resource|GPU stall|WebGL: INVALID|GL_INVALID|GL Driver Message/.test(t)) return;
+    page.errors.push('console: ' + t);
+  });
+  await page.addInitScript(() => { try { if (!sessionStorage.getItem('__keep')) localStorage.clear(); } catch (e) { /* ignore */ } });
+  if (opts.init) await page.addInitScript(opts.init);
+  await page.goto(baseUrl + (query ? '?' + query : ''));
+  await page.waitForFunction(() => window.game && window.game.level && window.IV, null, { timeout: 60000 });
+  return page;
+}
+
+// Step the game's own update loop without waiting for real time.
+export const step = (page, seconds, dt = 1 / 30) => page.evaluate(([s, d]) => {
+  const g = window.game;
+  for (let t = 0; t < s; t += d) { if (g.state === 'playing' || g.state === 'dead') g.update(d); g.input.endFrame(); }
+  return g.state;
+}, [seconds, dt]);
+
+// ---- a tiny test runner ----
+const tests = [];
+export const test = (name, fn) => tests.push({ name, fn });
+export function assert(cond, msg) { if (!cond) throw new Error('assertion failed: ' + msg); }
+export function eq(a, b, msg) { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${msg || 'not equal'}: got ${JSON.stringify(a)}, want ${JSON.stringify(b)}`); }
+export async function run(label) {
+  const only = process.env.ONLY ? new RegExp(process.env.ONLY, 'i') : null;
+  let failed = 0, ran = 0;
+  const t0 = Date.now();
+  for (const t of tests) {
+    if (only && !only.test(t.name)) continue;
+    ran++;
+    const s = Date.now();
+    try { await t.fn(); console.log(`  ok   ${t.name} (${Date.now() - s} ms)`); }
+    catch (e) { failed++; console.log(`  FAIL ${t.name}\n       ${String(e.stack || e).split('\n').slice(0, 6).join('\n       ')}`); }
+  }
+  console.log(`${label}: ${ran - failed}/${ran} passed in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  return failed;
+}

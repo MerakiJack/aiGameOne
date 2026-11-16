@@ -12,6 +12,33 @@ const ITEMS = {
   antibiotics: { name: 'Antibiotics',  value: 4 },
   watch:       { name: 'Gold Watch',   value: 5 },
   package:     { name: 'Sealed Package', value: 0, quest: true },   // mission item
+  // ---- deeper loot ----
+  plate:       { name: 'Armour Plate', value: 4, use: 'plate' },       // fit one for 60 armour
+  key:         { name: 'Rusted Key',   value: 3 },                     // opens a storeroom or a strongbox
+  gunparts:    { name: 'Gun Parts',    value: 4 },                     // Tamsin builds with these
+  // attachment kits: each builds one workshop upgrade for free
+  kit_sup:     { name: 'Suppressor Kit', value: 6, kit: 'W6' },
+  kit_optic:   { name: 'Optic Kit',      value: 5, kit: 'W1' },
+  kit_mag:     { name: 'Magazine Kit',   value: 5, kit: 'W2' },
+  kit_grip:    { name: 'Foregrip Kit',   value: 4, kit: 'W4' },
+  // one-of-a-kind finds. Each means something to somebody in town.
+  ledger:      { name: 'The Butcher\'s Ledger',   value: 10, unique: true, wants: 'marlow' },
+  seal:        { name: 'Harbour Master\'s Seal',  value: 10, unique: true, wants: 'sable' },
+  masterkey:   { name: 'Refinery Master Key',     value: 10, unique: true, wants: 'okoro' },
+  locket:      { name: 'Silver Locket',           value: 8,  unique: true, wants: 'ines' },
+  blackbox:    { name: 'Convoy Black Box',        value: 9,  unique: true, wants: 'haddad' },
+  dogtags:     { name: 'Warlord\'s Dog Tags',     value: 8,  unique: true, wants: 'vex' },
+  schematic:   { name: 'Armourer\'s Schematic',   value: 9,  unique: true, wants: 'tamsin' },
+};
+const UNIQUE_ITEMS = Object.keys(ITEMS).filter(k => ITEMS[k].unique);
+// New Game+ mutators: each makes the world harder and adds 15% to XP earned
+const MUTATORS = {
+  glass:   { name: 'Glass cannon', desc: 'You deal 50% more damage and take 50% more.' },
+  noregen: { name: 'No second chances', desc: 'Health never comes back on its own: medkits, armour and Ines only.' },
+  elite:   { name: 'Elite patrols', desc: 'Enforcers and Elites arrive two minutes sooner.' },
+  scarce:  { name: 'Lean times', desc: 'A third fewer crates in every raid.' },
+  hunted:  { name: 'Marked', desc: 'Bounty hunters come for you on every raid.' },
+  fog:     { name: 'No map', desc: 'The minimap is switched off.' },
 };
 const BAG_SIZE = 14;
 const itemName = (k, n = 1) => (n > 1 ? `${n}× ` : '') + ITEMS[k].name;
@@ -26,6 +53,7 @@ const FACTIONS = {
   settlers: { name: 'Settlers' },
   dogs: { name: 'Rust Dogs' },
   dockers: { name: 'Dockers' },
+  stillmen: { name: 'Stillmen' },
 };
 
 // Static survivor data. Personalities live server-side (api/_personas.js) so the AI prompt
@@ -91,15 +119,21 @@ const CACHE_LOOT = { medkit: 2, antibiotics: 1, watch: 1, scrap: 4, radio: 1 };
 // ------------------------------------------------------------------ persistent state
 const World = {
   KEY: 'iv_world_v1',
-  s: null,
+  s: null, slot: 0, sandbox: false,
+  SLOTS: 3,
+  slotKey(i) { return i ? `iv_world_v1_s${i}` : 'iv_world_v1'; },
 
-  fresh() {
+  // opts: { difficulty, permadeath, mutators, ngPlus, carry } (carry: what New Game+ brings along)
+  fresh(opts = {}) {
     const npcs = {};
     for (const id in NPCS) {
       npcs[id] = { trust: id === 'vex' ? -25 : 0, alive: true, met: false, memories: [], notes: [], heard: {}, giftDay: -1 };
     }
     return {
       v: 1, day: 1, raids: 0, extracted: 0, deaths: 0,
+      difficulty: DIFFICULTY[opts.difficulty] ? opts.difficulty : (typeof Settings !== 'undefined' ? Settings.data.difficulty : 'veteran'),
+      permadeath: !!opts.permadeath, mutators: (opts.mutators || []).slice(), ngPlus: opts.ngPlus || 0,
+      xp: 0, perks: {}, pledge: null, war: null, bosses: {}, found: {}, companion: null, ending: null, created: Date.now(),
       stash: { medkit: 1, scrap: 2 },
       npcs, jobs: {},
       cacheRevealed: false, cacheLooted: false,
@@ -108,21 +142,46 @@ const World = {
       evId: 0,
     };
   },
-  load() {
-    try {
-      const s = JSON.parse(localStorage.getItem(this.KEY) || 'null');
-      if (s && s.v === 1) {
-        // older saves: add survivors that didn't exist yet
-        const f = this.fresh();
-        for (const id in NPCS) if (!s.npcs[id]) s.npcs[id] = f.npcs[id];
-        this.s = s; return;
-      }
-    } catch (e) { /* ignore */ }
-    this.s = this.fresh();
+  // older saves: add the survivors and fields that didn't exist yet
+  migrate(s) {
+    const f = this.fresh();
+    for (const id in NPCS) if (!s.npcs[id]) s.npcs[id] = f.npcs[id];
+    for (const k of ['difficulty', 'permadeath', 'mutators', 'ngPlus', 'xp', 'perks', 'pledge', 'war', 'bosses', 'found', 'companion', 'ending', 'created']) if (s[k] === undefined) s[k] = f[k];
+    return s;
   },
-  save() { try { localStorage.setItem(this.KEY, JSON.stringify(this.s)); } catch (e) { /* ignore */ } },
-  reset() { this.s = this.fresh(); this.save(); },
+  read(slot) {
+    try { const s = JSON.parse(localStorage.getItem(this.slotKey(slot)) || 'null'); if (s && s.v === 1 && s.npcs) return this.migrate(s); } catch (e) { /* ignore */ }
+    return null;
+  },
+  load() {
+    try { this.slot = clamp(parseInt(localStorage.getItem('iv_slot') || '0', 10) || 0, 0, this.SLOTS - 1); } catch (e) { this.slot = 0; }
+    this.KEY = this.slotKey(this.slot);
+    this.s = this.read(this.slot) || this.fresh();
+  },
+  // the daily raid and co-op guests play on a throwaway world that is never written to disk
+  save() { if (this.sandbox) return; try { localStorage.setItem(this.KEY, JSON.stringify(this.s)); } catch (e) { /* ignore */ } },
+  reset(opts) { this.s = this.fresh(opts); this.save(); },
+  useSlot(i) { this.save(); this.slot = i; try { localStorage.setItem('iv_slot', String(i)); } catch (e) { /* ignore */ } this.KEY = this.slotKey(i); this.s = this.read(i) || this.fresh(); this.save(); },
+  deleteSlot(i) { try { localStorage.removeItem(this.slotKey(i)); } catch (e) { /* ignore */ } if (i === this.slot) this.s = this.fresh(); },
+  // a save as text, for moving between devices
+  exportText() { return JSON.stringify({ game: 'iron-vanguard', v: 1, saved: new Date().toISOString(), world: this.s }); },
+  importText(text, slot = this.slot) {
+    let j; try { j = JSON.parse(text); } catch (e) { return 'That isn\'t a save file.'; }
+    const w = j && j.game === 'iron-vanguard' ? j.world : j;
+    if (!w || w.v !== 1 || !w.npcs || !w.stash || typeof w.day !== 'number') return 'That isn\'t an Iron Vanguard save.';
+    // only keep items this version knows about
+    for (const k of Object.keys(w.stash)) if (!ITEMS[k] || !(w.stash[k] > 0)) delete w.stash[k];
+    this.migrate(w);
+    try { localStorage.setItem(this.slotKey(slot), JSON.stringify(w)); } catch (e) { return 'Could not write the save.'; }
+    if (slot === this.slot) this.s = w;
+    return '';
+  },
+  // sandbox worlds: swap in a temporary state, put the real one back afterwards
+  enterSandbox(state) { this.save(); this.real = this.s; this.s = state; this.sandbox = true; },
+  leaveSandbox() { if (!this.sandbox) return; this.s = this.real; this.real = null; this.sandbox = false; },
 
+  // where the next raid goes: the harbour opens after 2 extractions, the refinery after 4
+  dest() { const s = this.s, d = s.dest || 'town'; return d === 'harbour' && s.extracted >= 2 ? 'harbour' : d === 'refinery' && s.extracted >= 4 ? 'refinery' : 'town'; },
   npc(id) { return this.s.npcs[id]; },
   trust(id) { return this.s.npcs[id].trust; },
   shiftTrust(id, d) { const n = this.npc(id); n.trust = clamp(Math.round(n.trust + d), -100, 100); },
@@ -185,6 +244,7 @@ const World = {
     }
     // missions, bounties and who holds the town
     Missions.tick(news); Bounty.tick(news); Town.tick(news, this.lastRaid);
+    Bus.emit('tick', news, this.lastRaid);
     // generator
     if (typeof Upg !== 'undefined' && Upg.lvl('S5')) { bagAdd(s.stash, 'scrap'); news.push('The generator hummed all night: +1 Scrap.'); }
     if (report) news.unshift(report);
@@ -205,6 +265,14 @@ function permittedActions(game, id) {
   add('end_conversation', 'End the conversation and send the player away.', () => ({ end: true }));
   if (hostileFaction) return out;
   Missions.actions(game, id, add);
+  Companion.actions(game, id, add);
+  // Haddad hears everything said at the well
+  if (id === 'haddad' && trust >= 0) {
+    const boss = raid.boss && !raid.boss.dead && !raid.boss.marked ? raid.boss : null;
+    if (boss) add('reveal_warlord', 'Tell the operator where the district\'s warlord is right now; the game marks him on their map.', () => { boss.marked = true; boss.revealT = 9999; return { toast: `${boss.bossName} marked on your map` }; });
+    const lk = game.level.locked, door = game.level.dyn && game.level.dyn.door;
+    if (lk && door && !door.dead && !raid.storeTold) add('reveal_storeroom', 'Tell the operator where the locked storeroom is; the game pings it on their map. It needs a Rusted Key.', () => { raid.storeTold = true; game.ping = { x: lk.x + lk.nx * 1.5, y: 0, z: lk.z + lk.nz * 1.5 }; return { toast: 'Storeroom pinged on your map' }; });
+  }
   add('turn_hostile', `Attack the player. You and your ${FACTIONS[def.faction].name} will open fire this raid. Only for real threats or betrayal.`, () => ({ hostile: true }));
 
   // jobs
@@ -273,7 +341,7 @@ function situationFor(game, id) {
   out.push(`Day ${s.day}. The operator has done ${s.raids} raids into town.`);
   out.push(`The operator is carrying: ${bagText(raid.bag)}.`);
   out.push('The town shifts between visits: storms bury streets, and people move into whatever buildings are standing. Your own place this time: '
-    + (id === 'sable' ? 'the old harbour office, with a HARBOUR OFFICE sign over the door, among the cranes and container stacks. The broken radio tower stands in your yard.' : id === 'vex' ? 'the warehouse on the far side of town, with the Rust Dogs emblem painted on every wall.' : id === 'marlow' ? 'a shop with your TRADING POST sign over the door.' : 'a building with your CLINIC sign over the door.'));
+    + (PEOPLE_PLACE[id] ? PEOPLE_PLACE[id] : id === 'sable' ? 'the old harbour office, with a HARBOUR OFFICE sign over the door, among the cranes and container stacks. The broken radio tower stands in your yard.' : id === 'vex' ? 'the warehouse on the far side of town, with the Rust Dogs emblem painted on every wall.' : id === 'marlow' ? 'a shop with your TRADING POST sign over the door.' : 'a building with your CLINIC sign over the door.'));
   const P = game.player;
   out.push(P.health < 40 ? 'The operator looks badly hurt.' : P.health < 80 ? 'The operator is bloodied.' : 'The operator looks healthy.');
   for (const jid of World.activeJobs(id)) {
@@ -291,6 +359,12 @@ function situationFor(game, id) {
   if (id === 'marlow' && s.cacheRevealed) out.push('You already told the operator about your hidden cache.');
   if (raid.stoleSeen[id]) out.push('You saw the operator rob your supply crate during this raid.');
   Missions.situation(game, id, out);
+  Companion.situation(game, id, out);
+  const uniq = Object.keys(raid.bag).filter(k => ITEMS[k].unique && ITEMS[k].wants === id);
+  if (uniq.length) out.push(`The operator is carrying ${ITEMS[uniq[0]].name}, which you have wanted back for a long time. If they give it to you, you will be deeply grateful.`);
+  if (s.war) out.push(`The ${FACTIONS[s.war.a].name} and the ${FACTIONS[s.war.b].name} are at war over ${s.war.why}.`);
+  if (s.pledge) out.push(s.pledge === def.faction ? 'The operator has openly thrown in with your group.' : `The operator has openly thrown in with the ${FACTIONS[s.pledge].name}.`);
+  if (typeof Weather !== 'undefined' && Weather.state === 'storm') out.push('A sandstorm is blowing right now.');
   out.push('The harbour radio tower: ' + Tower.summary());
   if (raid.night) out.push('It is night. Few people risk the streets after dark.');
   if (!n.met) out.push('You have never met the operator before.');

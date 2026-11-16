@@ -24,6 +24,12 @@
 <div id="hud">
   <div id="vignette"></div>
   <div id="blood"></div>
+  <div id="flashOv"></div>
+  <div id="detect"></div>
+  <div id="worldMark"><i></i><span></span></div>
+  <div id="bossBar"><div id="bossName"></div><div class="bossTrack"><i id="bossFill"></i></div></div>
+  <div id="toasts"></div>
+  <div id="coopInfo"></div>
   <div id="scopeOv"><i class="h"></i><i class="v"></i></div>
   <div id="crosshair"><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i><i class="dot"></i></div>
   <div id="hitmarker"><i></i><i></i><i></i><i></i></div>
@@ -40,6 +46,10 @@
   <div id="subtitle"></div>
   <canvas id="minimap" width="200" height="200"></canvas>
   <div id="streak"></div>
+  <div id="vitals">
+    <div class="vRow"><span>HP</span><div class="vTrack"><i id="hpFill"></i></div><b id="hpNum">100</b></div>
+    <div class="vRow" id="armorRow" style="display:none"><span>ARM</span><div class="vTrack"><i id="armorFill"></i></div></div>
+  </div>
   <div id="weaponInfo">
     <div id="weaponName"></div>
     <div id="ammo"><span id="mag">30</span><span class="sep">/</span><span id="reserve">120</span></div>
@@ -55,6 +65,14 @@
     <div class="tbtn ctx" data-act="strike" id="tStrike">STRIKE</div>
     <div class="tbtn ctx" data-act="use" id="tUse">USE</div>
     <div class="tbtn ctx" data-act="heal" id="tHeal">HEAL</div>
+    <div class="tbtn" data-act="nade" id="tNade">NADE</div>
+    <div class="tbtn" data-act="nadetype" id="tNadeType">⟳</div>
+    <div class="tbtn" data-act="melee" id="tMelee">KNIFE</div>
+    <div class="tbtn" data-act="crouch" id="tCrouch">DUCK</div>
+    <div class="tbtn" data-act="leanl" id="tLeanL">◁</div>
+    <div class="tbtn" data-act="leanr" id="tLeanR">▷</div>
+    <div class="tbtn" data-act="map" id="tMap">MAP</div>
+    <div class="tbtn" data-act="bag" id="tBag">BAG</div>
   </div>
 </div>
 
@@ -79,6 +97,10 @@
       <div><kbd>Tap ammo</kbd> Reload</div>
       <div><kbd>⇄</kbd> Switch weapon</div>
       <div><kbd>USE</kbd> Talk to survivors, search crates</div>
+      <div><kbd>NADE</kbd> / <kbd>⟳</kbd> Throw / change grenade</div>
+      <div><kbd>KNIFE</kbd> Melee, or a silent takedown from behind</div>
+      <div><kbd>◁ ▷</kbd> Lean (hold)</div>
+      <div><kbd>MAP</kbd> / <kbd>BAG</kbd> Full map, inventory</div>
       <div><kbd>HEAL</kbd> / <kbd>STRIKE</kbd> Appear when available</div>
     </div>
     <div class="controls keysOnly">
@@ -96,15 +118,14 @@
       <div><kbd>F</kbd> Call airstrike (6 kill streak)</div>
       <div><kbd>E</kbd> Talk / search / resupply</div>
       <div><kbd>H</kbd> Use medkit (Extraction)</div>
+      <div><kbd>Z</kbd> / <kbd>X</kbd> Lean left / right</div>
+      <div><kbd>Space</kbd> at low cover: climb over</div>
+      <div><kbd>B</kbd> Change grenade (frag, smoke, flash)</div>
+      <div><kbd>Tab</kbd> Inventory · <kbd>M</kbd> Map</div>
+      <div><kbd>J</kbd> Fit armour plate · <kbd>Y</kbd> Inspect</div>
       <div><kbd>Esc</kbd> / <kbd>P</kbd> Pause</div>
     </div>
-    <div class="settings">
-      <label id="sensLabel">MOUSE SENSITIVITY <input id="sens" type="range" min="0.2" max="3" step="0.05"><b id="sensVal"></b></label>
-      <label>VOLUME <input id="vol" type="range" min="0" max="1" step="0.05"><b id="volVal"></b></label>
-      <label>AIM ASSIST <input id="aimAssist" type="checkbox"></label>
-      <label>SHOW STATS <input id="showStats" type="checkbox"></label>
-      <label>VOICES <input id="voices" type="checkbox"></label>
-    </div>
+    <div class="hint keysOnly" style="margin:-6px 0 14px">Every key and controller button can be changed under SETTINGS.</div>
     <div class="settings cheats">
       <span class="cheatHead">CHEATS</span>
       <label>GOD MODE <input id="cheatGod" type="checkbox"></label>
@@ -114,6 +135,13 @@
     <div class="modeBtns">
       <button id="deployBtn">EXTRACTION</button>
       <button id="survivalBtn" class="ghost">SURVIVAL</button>
+    </div>
+    <div class="modeBtns sub2">
+      <button id="dailyBtn" class="ghost small">DAILY RAID</button>
+      <button id="coopBtn" class="ghost small">CO-OP</button>
+      <button id="worldsBtn" class="ghost small">SAVES</button>
+      <button id="recordsBtn" class="ghost small">RECORDS</button>
+      <button id="settingsBtn" class="ghost small">SETTINGS</button>
     </div>
     <div id="bestScore"></div>
     <div id="installTip">For full screen: tap <b>Share</b> then <b>Add to Home Screen</b>, and launch from the icon.</div>
@@ -126,6 +154,7 @@
     <h2>PAUSED</h2>
     <div id="pauseInfo"></div>
     <button id="resumeBtn">RESUME</button>
+    <button id="pauseSettings" class="ghost small">SETTINGS</button>
     <button id="abandonBtn" class="ghost small">ABANDON RAID</button>
   </div>
 </div>
@@ -149,6 +178,7 @@
       <div class="aiBox">
         <button id="dlgMode" class="ghost small">DIALOGUE: CLASSIC</button>
         <div id="aiCodeBox"><input id="aiCode" placeholder="Access code" autocomplete="off"><button id="aiCodeSave" class="ghost small">OK</button></div>
+        <button id="hubWorlds" class="ghost small">SAVES</button>
         <button id="hubReset" class="ghost small">NEW WORLD</button>
       </div>
     </div>
@@ -160,7 +190,69 @@
     <div class="eyebrow">EVACUATED</div>
     <h2>YOU GOT OUT</h2>
     <div id="endingBody"></div>
-    <div class="hubFoot"><button id="endContinue">KEEP PLAYING</button><button id="endNew" class="ghost">NEW WORLD</button></div>
+    <div class="hubFoot"><button id="endContinue">KEEP PLAYING</button><button id="endNGPlus" class="ghost">NEW GAME+</button><button id="endNew" class="ghost">NEW WORLD</button></div>
+  </div>
+</div>
+
+<div id="settings" class="overlay">
+  <div class="panel hubPanel">
+    <div class="hubTop"><div><div class="eyebrow">IRON VANGUARD</div><h2>SETTINGS</h2></div></div>
+    <div id="settingsBody"></div>
+    <div class="hubFoot"><button id="settingsBack">BACK</button></div>
+  </div>
+</div>
+
+<div id="records" class="overlay">
+  <div class="panel hubPanel">
+    <div class="hubTop"><div><div class="eyebrow">ACROSS EVERY WORLD</div><h2>RECORDS</h2></div></div>
+    <div id="recordsBody"></div>
+    <div class="hubFoot"><button id="recordsBack">BACK</button></div>
+  </div>
+</div>
+
+<div id="worlds" class="overlay">
+  <div class="panel">
+    <div class="eyebrow">THREE SLOTS</div><h2>SAVES</h2>
+    <div id="worldsBody"></div>
+    <input id="worldImport" type="file" accept=".json,application/json" style="display:none">
+    <div class="hubFoot"><button id="worldsBack">BACK</button></div>
+  </div>
+</div>
+
+<div id="newWorld" class="overlay">
+  <div class="panel">
+    <div id="newWorldBody"></div>
+    <div class="hubFoot"><button id="nwStart">START</button><button id="nwCancel" class="ghost">CANCEL</button></div>
+  </div>
+</div>
+
+<div id="debrief" class="overlay">
+  <div class="panel">
+    <div class="eyebrow" id="debriefSub"></div><h2 id="debriefTitle">EXTRACTED</h2>
+    <div id="debriefBody"></div>
+    <div class="hubFoot"><button id="debriefBtn">SAFEHOUSE</button></div>
+  </div>
+</div>
+
+<div id="inventory" class="overlay play">
+  <div class="panel hubPanel">
+    <div class="hubTop"><div><div class="eyebrow">WHAT YOU'RE CARRYING</div><h2>INVENTORY</h2></div><button id="invClose" class="ghost small">CLOSE</button></div>
+    <div id="invBody"></div>
+  </div>
+</div>
+
+<div id="mapScreen" class="overlay play">
+  <div class="panel mapPanel">
+    <div class="hubTop"><div><div class="eyebrow" id="mapInfo"></div><h2>MAP</h2></div><button id="mapClose" class="ghost small">CLOSE</button></div>
+    <canvas id="mapCanvas" width="900" height="900"></canvas>
+  </div>
+</div>
+
+<div id="coop" class="overlay">
+  <div class="panel">
+    <div class="eyebrow">TWO OPERATORS, ONE TOWN</div><h2>CO-OP</h2>
+    <div id="coopBody"></div>
+    <div class="hubFoot"><button id="coopBack" class="ghost">BACK</button></div>
   </div>
 </div>
 
@@ -177,6 +269,7 @@
     <div id="talkChips"></div>
     <div class="talkInputRow">
       <button id="talkGive" class="ghost small">GIVE</button>
+      <button id="talkMic" class="ghost small" title="Speak your line">🎤</button>
       <input id="talkInput" maxlength="300" placeholder="Say something…" autocomplete="off" enterkeyhint="send">
       <button id="talkSend" class="small">SAY</button>
     </div>
@@ -185,9 +278,11 @@
 
 <script src="vendor/three.min.js"></script>
 <script src="js/util.js"></script>
+<script src="js/settings.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/mapgen.js"></script>
 <script src="js/textures.js"></script>
+<script src="js/destruct.js"></script>
 <script src="js/level.js"></script>
 <script src="js/props.js"></script>
 <script src="js/effects.js"></script>
@@ -195,8 +290,10 @@
 <script src="js/post.js"></script>
 <script src="js/weapons.js"></script>
 <script src="js/enemies.js"></script>
+<script src="js/foes.js"></script>
 <script src="js/squad.js"></script>
 <script src="js/world.js"></script>
+<script src="js/progress.js"></script>
 <script src="js/upgrades.js"></script>
 <script src="js/survivors.js"></script>
 <script src="js/raid.js"></script>
@@ -206,10 +303,19 @@
 <script src="js/voice.js"></script>
 <script src="js/classic.js"></script>
 <script src="js/dialogue.js"></script>
+<script src="js/people.js"></script>
+<script src="js/events.js"></script>
+<script src="js/factions.js"></script>
+<script src="js/screens.js"></script>
+<script src="js/coop.js"></script>
 <script src="js/touch.js"></script>
 <script src="js/gamepad.js"></script>
 <script src="js/aimassist.js"></script>
 <script src="js/stats.js"></script>
+<script src="js/input.js"></script>
+<script src="js/player.js"></script>
+<script src="js/entities.js"></script>
+<script src="js/hud.js"></script>
 <script src="js/game.js"></script>
 <script>
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {

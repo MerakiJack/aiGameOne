@@ -45,6 +45,9 @@ const ENEMY_TIERS = [
 class Enemy {
   constructor(game, x, z, wave, tier = 0) {
     this.tier = tier; const TD = ENEMY_TIERS[tier];
+    // stealth: how sure this one is that you're there (0 unaware .. 1 has made you), and where they're going to look
+    this.sus = 0; this.investT = 0; this.investPos = new V3(); this.callT = 0; this.blindT = 0; this.alarmT = 0;
+    this.gunSound = 'rifle'; this.shotGap = [0.1, 0.13]; this.burstLen = [3, 6];
     this.g = game;
     this.pos = new V3(x, 0, z);
     this.vel = new V3();
@@ -198,22 +201,51 @@ class Enemy {
     const hy = this.headY();
     const n = Enemy._n;
     let best = null;
-    const hmin = Enemy._a.set(this.pos.x - 0.15, hy - 0.16, this.pos.z - 0.15);
-    const hmax = Enemy._b.set(this.pos.x + 0.15, hy + 0.15, this.pos.z + 0.15);
+    const y0 = this.pos.y;
+    const hmin = Enemy._a.set(this.pos.x - 0.15, y0 + hy - 0.16, this.pos.z - 0.15);
+    const hmax = Enemy._b.set(this.pos.x + 0.15, y0 + hy + 0.15, this.pos.z + 0.15);
     let t = rayBox(o, d, hmin, hmax, maxT, n);
     if (t >= 0) best = { t, head: true };
-    const bmin = Enemy._a.set(this.pos.x - 0.3, 0, this.pos.z - 0.3);
-    const bmax = Enemy._b.set(this.pos.x + 0.3, hy - 0.16, this.pos.z + 0.3);
+    const bmin = Enemy._a.set(this.pos.x - 0.3, y0, this.pos.z - 0.3);
+    const bmax = Enemy._b.set(this.pos.x + 0.3, y0 + hy - 0.16, this.pos.z + 0.3);
     t = rayBox(o, d, bmin, bmax, maxT, n);
     if (t >= 0 && (!best || t < best.t)) best = { t, head: false };
     return best;
   }
 
-  chest(out) { return out.set(this.pos.x, this.headY() - 0.5, this.pos.z); }
+  chest(out) { return out.set(this.pos.x, this.pos.y + this.headY() - 0.5, this.pos.z); }
+  // what the kill feed calls this one
+  label() { return this.bossName || (this.arch ? ARCH_NAMES[this.arch] : this.tier ? ENEMY_TIERS[this.tier].name : 'HOSTILE'); }
+
+  // a noise worth walking over to (a shot, a crate breaking). Raiders already fighting ignore it.
+  hear(pos, level = 1) {
+    if (this.dead || this.state === 'combat') return;
+    this.sus = Math.max(this.sus, 0.5 * level + 0.1); this.investT = 10; this.investPos.copy(pos); this.path = null; this.repathT = 0;
+  }
+  // flashbanged: can't see, can't shoot, staggers about
+  blind(t) {
+    if (this.dead || t <= 0.2) return;
+    this.blindT = Math.max(this.blindT, t); this.canSee = false; this.stagger = 1.2; this.reaction = Math.max(this.reaction, t * 0.8);
+    this.staggerSide = Math.random() < 0.5 ? 1 : -1; this.role = null;
+  }
+  showIcon(kind) {
+    if (!this.icon) {
+      const T = Enemy.iconTex || (Enemy.iconTex = ['?', '!'].map((ch, i) => canvasTexture(64, (c, s) => {
+        c.font = 'bold 54px Rajdhani, Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+        c.lineWidth = 8; c.strokeStyle = 'rgba(0,0,0,0.85)'; c.strokeText(ch, s / 2, s / 2 + 3); c.fillStyle = i ? '#ff4a3a' : '#ffe14a'; c.fillText(ch, s / 2, s / 2 + 3);
+      })));
+      this.icon = new THREE.Sprite(new THREE.SpriteMaterial({ map: T[0], transparent: true, depthWrite: false }));
+      this.icon.scale.set(0.5, 0.5, 1); this.icon.position.y = 2.25; this.mesh.add(this.icon);
+    }
+    this.icon.visible = !!kind;
+    if (kind) this.icon.material.map = Enemy.iconTex[kind === '!' ? 1 : 0];
+  }
 
   takeDamage(amount, head, dir, cause) {
     if (this.dead) return false;
-    this.hp -= amount;
+    if (this.armor && !head && cause !== 'takedown') amount *= cause === 'explosive' ? 0.7 : this.armor;   // plates soak body shots
+    if (this.blastProof && cause === 'explosive') amount *= 0.25;
+    this.hp -= amount; this.sus = 1; this.investT = 0;
     this.flinch = 0.18;
     this.reaction = Math.max(this.reaction, 0.12);
     // hit reaction: stagger away from the shot, harder for big hits and headshots
@@ -235,17 +267,29 @@ class Enemy {
     return false;
   }
 
+  // Death is simulated, not played back: the body is a post that tips the way it was hit and falls
+  // under gravity, bounces once if it lands hard, and is thrown clear by an explosion. Legs, torso
+  // and head trail behind on damped springs. A clean headshot or a takedown folds at the knees first.
   die(dir, head, cause) {
     this.dead = true; this.deathT = 0;
-    this.fallAxis = Math.random() < 0.5 ? 'x' : 'z';
-    // fall away from the hit direction (in local space)
+    if (this.icon) this.icon.visible = false;
+    if (this.onDeath) this.onDeath(dir, head, cause);
+    dir = dir || new V3(0, 0, 1);
+    // the hit direction in the body's own frame
     const lx = dir.x * Math.cos(this.yaw) - dir.z * Math.sin(this.yaw);
     const lz = dir.x * Math.sin(this.yaw) + dir.z * Math.cos(this.yaw);
-    if (Math.abs(lz) > Math.abs(lx)) { this.fallX = Math.sign(lz) * Math.PI / 2; this.fallZ = rand(-0.2, 0.2); }
-    else { this.fallX = rand(-0.2, 0.2); this.fallZ = -Math.sign(lx) * Math.PI / 2; }
-    this.fallSpeed = cause === 'explosive' ? 2.4 : rand(1.4, 2);
-    this.pushVel = dir.clone().setY(0).multiplyScalar(cause === 'explosive' ? 6 : 1.2);
-    if (head || cause === 'explosive') {
+    const boom = cause === 'explosive', quiet = cause === 'takedown';
+    const force = boom ? 3.4 : quiet ? 0.35 : head ? 1.5 : 1;
+    const crumple = quiet || (head && !boom && Math.random() < 0.55);
+    this.rag = {
+      ax: 0, az: 0, vx: lz * force * rand(1.5, 2.3) + rand(-0.35, 0.35), vz: -lx * force * rand(1.5, 2.3) + rand(-0.35, 0.35),
+      y: 0, vy: boom ? rand(3.2, 5.6) : 0, spin: boom ? rand(-4, 4) : rand(-0.5, 0.5), rest: false, bounce: 0,
+      fold: crumple ? 0.32 : 0, sink: 0,
+      // where each joint ends up, and how hard it's swinging
+      hip: [rand(-0.5, 0.7), rand(-0.5, 0.7)], knee: [rand(0, 1.1), rand(0, 1.1)], twist: rand(-0.6, 0.6), nod: rand(-0.5, 0.4), ph: rand(0, 6),
+    };
+    this.pushVel = dir.clone().setY(0).multiplyScalar(boom ? 6 : quiet ? 0.2 : 1.2);
+    if ((head || cause === 'explosive') && this.helmet && !this.noHelmet && this.helmet.parent === this.head) {
       // helmet pops off
       const hw = new V3(); this.helmet.getWorldPosition(hw);
       this.head.remove(this.helmet);
@@ -265,17 +309,52 @@ class Enemy {
 
   updateDeath(dt) {
     this.deathT += dt;
-    const k = Math.min(1, this.deathT * this.fallSpeed);
-    const e = k * k;
-    this.body.rotation.x = this.fallX * e;
-    this.body.rotation.z = this.fallZ * e;
-    this.body.position.y = 0.12 * e;
-    // limbs go limp
-    for (const l of this.legs) { l.hip.rotation.x = damp(l.hip.rotation.x, 0.15, 6, dt); l.knee.rotation.x = damp(l.knee.rotation.x, 0.3, 6, dt); }
+    const r = this.rag, LIM = Math.PI / 2;
+    if (r && !r.rest) {
+      if (r.fold > 0) {
+        // knees give way: the body drops straight down before it topples
+        r.fold -= dt; r.sink = Math.min(0.42, r.sink + dt * 1.7);
+        r.vx += rand(-1, 1) * dt * 2; r.vz += rand(-1, 1) * dt * 2;
+      } else {
+        const ang = Math.hypot(r.ax, r.az), sp = Math.hypot(r.vx, r.vz) || 1;
+        const ux = ang > 0.02 ? r.ax / ang : r.vx / sp, uz = ang > 0.02 ? r.az / ang : r.vz / sp;
+        const torque = (r.y > 0.05 ? 1.5 : 10.5 * Math.sin(Math.min(ang, LIM)) + 0.7);   // gravity pulls harder the further it leans
+        r.vx += ux * torque * dt; r.vz += uz * torque * dt;
+        r.ax += r.vx * dt; r.az += r.vz * dt;
+        const a2 = Math.hypot(r.ax, r.az);
+        if (r.y <= 0 && a2 >= LIM) {
+          const s = LIM / a2; r.ax *= s; r.az *= s;
+          const into = (r.vx * r.ax + r.vz * r.az) / LIM;
+          if (into > 2.4 && r.bounce < 2) {
+            r.vx *= -0.2; r.vz *= -0.2; r.bounce++;
+            const P = this.g.player, sn = Sound.spatial(P.pos, P.yaw, this.pos, 30);
+            if (sn.vol > 0.02) Sound.step(0.5 * sn.vol, 'sand', sn.pan);
+            this.g.effects.dustKick(this.pos);
+          } else { r.vx = r.vz = 0; r.rest = true; }
+        }
+      }
+      if (r.y > 0 || r.vy > 0) {
+        r.vy -= 18 * dt; r.y += r.vy * dt; this.mesh.rotation.y += r.spin * dt;
+        if (r.y <= 0) { r.y = 0; r.vy = 0; this.g.effects.dustKick(this.pos); }
+      }
+      const lean = Math.min(1, Math.hypot(r.ax, r.az) / LIM), swing = Math.min(2.5, Math.hypot(r.vx, r.vz)) * 0.22;
+      this.body.rotation.x = r.ax; this.body.rotation.z = r.az;
+      this.body.position.y = r.y + 0.12 * lean * lean - r.sink * (1 - lean);
+      // limbs trail the fall and settle where they land
+      const t = this.deathT * 11 + r.ph;
+      for (let i = 0; i < 2; i++) {
+        const l = this.legs[i], fold = r.sink / 0.42;
+        l.hip.rotation.x = damp(l.hip.rotation.x, lerp(r.hip[i], -1.0, fold * (1 - lean)) + Math.sin(t + i * 2) * swing, 9, dt);
+        l.knee.rotation.x = damp(l.knee.rotation.x, lerp(r.knee[i], 1.9, fold * (1 - lean)) + Math.abs(Math.cos(t + i)) * swing, 9, dt);
+      }
+      this.torso.rotation.y = damp(this.torso.rotation.y, r.twist * lean + Math.sin(t * 0.7) * swing * 0.5, 7, dt);
+      this.torso.rotation.x = damp(this.torso.rotation.x, 0.25 * (r.sink / 0.42) * (1 - lean), 7, dt);
+      if (this.head) this.head.rotation.x = damp(this.head.rotation.x, r.nod * lean, 6, dt);
+    }
     if (this.pushVel) {
       this.pos.addScaledVector(this.pushVel, dt);
       this.pushVel.multiplyScalar(Math.exp(-6 * dt));
-      this.g.resolveCircle(this.pos, 0.3);
+      if (this.pos.y < 0.5) this.g.resolveCircle(this.pos, 0.3);
       this.mesh.position.copy(this.pos);
     }
     if (this.helmetVel) {
@@ -286,7 +365,7 @@ class Enemy {
       if (h.position.y < 0.08) { h.position.y = 0.08; this.helmetVel.multiplyScalar(0.4); this.helmetVel.y = Math.abs(this.helmetVel.y) * 0.5; this.helmetSpin.multiplyScalar(0.5); }
     }
     if (this.deathT > 9) {
-      this.mesh.position.y = -(this.deathT - 9) * 0.4;
+      this.mesh.position.y = this.pos.y - (this.deathT - 9) * 0.4;
       if (this.deathT > 10.5) this.dispose();
     }
   }
@@ -302,20 +381,58 @@ class Enemy {
     const hd = Math.hypot(dx, dz) || 0.001;
     const dist = Math.hypot(dx, pEye.y - eye.y, dz);
 
+    if (this.blindT > 0) { this.blindT -= dt; this.canSee = false; }
     this.losT -= dt;
-    if (this.losT <= 0) {
-      this.losT = rand(0.12, 0.25);
+    if (this.losT <= 0 && this.blindT <= 0) {
+      const step = rand(0.12, 0.25); this.losT = step;
       const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
       const dot = (dx * fx + dz * fz) / hd;
-      const aware = this.state === 'combat' || dist < 9 || dot > 0.25 || this.alertT > 0;
-      this.canSee = !P.dead && aware && dist < (this.patrol ? 55 : 85) * (g.sightMult || 1) && g.lineClear(eye, pEye);
+      const range = (this.patrol ? 55 : 85) * (this.sightRange || 1) * (g.sightMult || 1) * (typeof Weather !== 'undefined' ? Weather.sight() : 1);
+      const los = !P.dead && dist < range && g.sightClear(eye, pEye);
+      if (this.patrol && this.state !== 'combat' && this.alertT <= 0) {
+        // Not in a fight yet: they have to notice you. Close, in front, standing and running all
+        // make that faster; crouching, darkness and distance make it slower. Footsteps carry.
+        let rate = 0;
+        if (los && (dot > 0.2 || dist < 2)) {
+          rate = clamp(2.1 - dist / 20, 0.22, 3.4) * (dot > 0.7 ? 1.25 : 1);
+          if (P.crouchT > 0.5) rate *= 0.5;
+          if (P.sprinting) rate *= 1.6;
+          rate *= Perks.val('stealth');
+        } else if (dist < (P.noise === 2 ? 12 : P.noise === 1 ? 5.5 : 0)) rate = 0.8 * Perks.val('stealth');
+        this.sus = clamp(this.sus + (rate > 0 ? rate : -0.28) * step, 0, 1);
+        if (rate > 0 && this.sus > 0.45 && this.sus < 1) { this.investT = 5; this.investPos.copy(P.pos); }
+        this.canSee = this.sus >= 1 && los;
+        if (this.sus >= 1 && !los) { this.alertT = 9; this.lastSeen.copy(P.pos); }
+      } else {
+        const aware = this.state === 'combat' || dist < 9 || dot > 0.25 || this.alertT > 0;
+        this.canSee = aware && los;
+        if (this.canSee) this.sus = 1;
+      }
     }
     if (this.canSee) {
       if (this.seenT > 1.5) this.reaction = rand(0.35, 0.7) * (dist > 30 ? 1.3 : 1) * g.reactionMult * (this.reactMult || 1);
       this.seenT = 0;
       this.lastSeen.copy(P.pos);
-      if (this.state !== 'combat') { this.state = 'combat'; g.onEnemySpotted(this); }
+      if (this.state !== 'combat') {
+        this.state = 'combat'; g.onEnemySpotted(this);
+        // a patrol that spots you needs a moment to raise the alarm: drop them first and nobody else knows
+        if (this.patrol && this.alarmT <= 0) { this.callT = 1.3; this.alarmT = 20; this.iconT = 1.6; }
+      }
     } else this.seenT += dt;
+    this.alarmT -= dt;
+    if (this.callT > 0) {
+      this.callT -= dt;
+      if (this.callT <= 0) {
+        const sn = Sound.spatial(P.pos, P.yaw, this.pos, 70); Sound.shout(0.3 + sn.vol * 0.6, sn.pan);
+        for (const o of g.enemies) if (o !== this && !o.dead && !o.neutral && o.state !== 'combat' && o.pos.distanceTo(this.pos) < 24) { o.alertT = 12; o.sus = 1; o.lastSeen.copy(P.pos); }
+        Squad.callout(g, this, 'Contact! Over here!');
+      }
+    }
+    // the mark over their head: ? while they're working it out, ! when they have
+    this.iconT = (this.iconT || 0) - dt;
+    const mark = this.iconT > 0 ? '!' : this.state !== 'combat' && this.sus > 0.45 && this.sus < 1 ? '?' : '';
+    if (mark !== this.markNow) { this.markNow = mark; this.showIcon(mark); }
+    if (this.think && this.think(dt, dist, eye, hd, dx, dz) === true) return;
 
     let mvx = 0, mvz = 0, speed = 0;
     let faceYaw = null;
@@ -350,10 +467,13 @@ class Enemy {
           this.strafeDir = Math.random() < 0.5 ? -1 : 1;
           const r = Math.random();
           this.mode = dist > 32 ? 'advance' : dist < 7 ? 'retreat' : r < 0.35 ? 'hold' : r < 0.5 ? 'advance' : 'strafe';
-          this.crouchWant = this.mode === 'hold' && Math.random() < 0.6;
+          // specialists: rushers close the distance, shield-bearers walk you down, heavies plant their feet
+          if (this.pushes) this.mode = dist > this.pushes ? 'advance' : 'strafe';
+          else if (this.plants && dist < 40) this.mode = r < 0.75 ? 'hold' : 'advance';
+          this.crouchWant = this.mode === 'hold' && Math.random() < 0.6 && !this.plants && !this.pushes;
         }
         const ux = dx / hd, uz = dz / hd;
-        speed = this.crouchWant ? 0 : this.speed;
+        speed = this.crouchWant ? 0 : this.pushes && this.mode === 'advance' ? this.runSpeed * (this.pushSpeed || 1) : this.speed;
         if (this.mode === 'advance') {
           // advance along a real path so cover doesn't block us
           this.repathT -= dt;
@@ -388,7 +508,15 @@ class Enemy {
       if (this.state === 'combat') { this.state = 'hunt'; if (this.patrol) this.alertT = Math.max(this.alertT, 10); }
       this.crouchWant = false;
       this.repathT -= dt;
-      if (this.patrol && this.alertT <= 0) {
+      if (this.patrol && this.alertT <= 0 && this.investT > 0) {
+        // go and look at whatever that was
+        this.investT -= dt;
+        if (this.repathT <= 0 || !this.path) { this.repathT = 1.5; this.setPath(this.investPos); }
+        const r = this.followPath();
+        if (r) { mvx = r.x; mvz = r.z; speed = this.speed * 0.9; }
+        else faceYaw = this.yaw + Math.sin(g.time * 1.7 + this.walkPhase) * 0.9 * dt * 3;    // arrived: look around
+        if (this.investT <= 0) { this.path = null; this.repathT = 0; }
+      } else if (this.patrol && this.alertT <= 0) {
         if (this.repathT <= 0 || !this.path || this.pathI >= this.path.length) {
           this.repathT = rand(6, 10);
           const t = g.level.nav.randomWalkableNear(this.pos.x, this.pos.z, 22);
@@ -409,6 +537,7 @@ class Enemy {
 
     if (this.flinch > 0) speed *= 0.3;
     if (this.stagger > 0.35) speed *= 0.25;
+    if (this.blindT > 0) { speed = this.speed * 0.5; mvx = Math.sin(g.time * 2.3 + this.walkPhase); mvz = Math.cos(g.time * 1.9 + this.walkPhase); faceYaw = this.yaw + Math.sin(g.time * 5 + this.walkPhase) * dt * 4; }
     this.crouch = damp(this.crouch, this.crouchWant ? 1 : 0, 8, dt);
     if (this.crouch > 0.5) speed *= 0.4;
 
@@ -418,7 +547,7 @@ class Enemy {
     this.vel.z = damp(this.vel.z, tvz, 8, dt);
     // separation from other enemies
     for (const o of g.enemies) {
-      if (o === this || o.dead) continue;
+      if (o === this || o.dead || Math.abs(o.pos.y - this.pos.y) > 1.5) continue;
       const sx = this.pos.x - o.pos.x, sz = this.pos.z - o.pos.z, d2 = sx * sx + sz * sz;
       if (d2 < 0.81 && d2 > 1e-6) { const d = Math.sqrt(d2); this.pos.x += sx / d * (0.9 - d) * 0.5; this.pos.z += sz / d * (0.9 - d) * 0.5; }
     }
@@ -427,7 +556,7 @@ class Enemy {
     // keep off the player
     {
       const sx = this.pos.x - P.pos.x, sz = this.pos.z - P.pos.z, d2 = sx * sx + sz * sz;
-      if (d2 < 0.49 && d2 > 1e-6) { const d = Math.sqrt(d2); this.pos.x += sx / d * (0.7 - d); this.pos.z += sz / d * (0.7 - d); }
+      if (d2 < 0.49 && d2 > 1e-6 && Math.abs(P.pos.y - this.pos.y) < 1.6) { const d = Math.sqrt(d2); this.pos.x += sx / d * (0.7 - d); this.pos.z += sz / d * (0.7 - d); }
     }
 
     // stuck detection
@@ -466,18 +595,18 @@ class Enemy {
 
   shootLogic(dt, dist, eye, blind = false) {
     if (this.reaction > 0) { this.reaction -= dt; return; }
-    if (this.stagger > 0.35) return;
+    if (this.stagger > 0.35 || this.blindT > 0) return;
     const P = this.g.player, aim = blind ? this.lastSeen : P.pos;
     const want = Math.atan2(-(aim.x - this.pos.x), -(aim.z - this.pos.z));
     if (Math.abs(angleDiff(this.yaw, want)) > 0.3) return;
     this.shotT -= dt;
     if (this.burstLeft <= 0) {
       this.burstCd -= dt;
-      if (this.burstCd <= 0) { this.burstLeft = randi(3, 6); this.burstCd = rand(0.5, 1.3); this.burstShot = 0; }
+      if (this.burstCd <= 0) { this.burstLeft = randi(this.burstLen[0], this.burstLen[1]); this.burstCd = rand(0.5, 1.3) * (this.burstRest || 1); this.burstShot = 0; }
       return;
     }
     if (this.shotT <= 0) {
-      this.shotT = rand(0.1, 0.13);
+      this.shotT = rand(this.shotGap[0], this.shotGap[1]);
       this.burstLeft--;
       this.fire(dist, blind);
     }
@@ -497,7 +626,7 @@ class Enemy {
       if (pt.distanceTo(P.pos) < 8 && Math.random() < 0.5) Sound.whiz(rand(-0.6, 0.6));
       g.effects.muzzleFlash(mz, rand(0.5, 0.75));
       const sp = Sound.spatial(P.pos, P.yaw, this.pos, 130);
-      Sound.gun('rifle', 0.25 + sp.vol * 0.6, sp.pan, sp.dist > 25);
+      Sound.gun(this.gunSound, 0.25 + sp.vol * 0.6, sp.pan, sp.dist > 25);
       this.revealT = 1.5; this.recoil = 0.06;
       return;
     }
@@ -508,12 +637,17 @@ class Enemy {
       if (Math.random() < 0.4) g.effects.tracer(mz, to, 260, 2.5);
       g.effects.muzzleFlash(mz, rand(0.5, 0.75));
       const sp = Sound.spatial(P.pos, P.yaw, this.pos, 130);
-      Sound.gun('rifle', 0.25 + sp.vol * 0.6, sp.pan, sp.dist > 25);
+      Sound.gun(this.gunSound, 0.25 + sp.vol * 0.6, sp.pan, sp.dist > 25);
       this.revealT = 1.5; this.recoil = 0.06;
       if (Math.random() < this.accuracy * 0.8) al.hurt(this.damage * rand(0.85, 1.15), this.pos);
       return;
     }
     let p = this.accuracy * clamp(1.3 - dist / 40, 0.2, 1.15);
+    // a shotgun is deadly up close and nearly harmless at range
+    const close = this.closeGun ? clamp(1.6 - dist / 9, 0.12, 1.5) : 1;
+    if (this.closeGun) p = clamp(this.accuracy * 1.4 * close, 0.05, 0.9);
+    p *= 1 - Math.abs(P.lean) * 0.35;          // leaning out shows less of you
+    p *= g.diffMods().acc;
     const hs = Math.hypot(P.vel.x, P.vel.z);
     if (hs > 1) p *= 0.75;
     if (P.sprinting) p *= 0.75;
@@ -526,7 +660,7 @@ class Enemy {
     let hit = Math.random() < p;
     if (hit) {
       target.y -= rand(0.2, 0.6);
-      P.damage(this.damage * rand(0.85, 1.15), this.pos);
+      P.damage(this.damage * rand(0.85, 1.15) * close, this.pos);
     } else {
       // near miss: aim offset around the player
       const right = new V3(Math.cos(P.yaw), 0, -Math.sin(P.yaw));
@@ -547,12 +681,12 @@ class Enemy {
     const toP = P.eyePos.distanceTo(mz);
     const tl = mz.distanceTo(target);
     if (tl > toP - 7) target.sub(mz).setLength(Math.max(1, toP - 7)).add(mz);
-    if (Math.random() < 0.4) g.effects.tracer(mz, target, 260, 2.5);
-    g.effects.muzzleFlash(mz, rand(0.5, 0.75));
+    if (Math.random() < 0.4 || this.closeGun) g.effects.tracer(mz, target, 260, 2.5);
+    g.effects.muzzleFlash(mz, rand(0.5, 0.75) * (this.closeGun ? 1.5 : 1));
     const s = Sound.spatial(P.pos, P.yaw, this.pos, 130);
-    Sound.gun('rifle', 0.25 + s.vol * 0.6, s.pan, s.dist > 25);
+    Sound.gun(this.gunSound, 0.25 + s.vol * 0.6, s.pan, s.dist > 25);
     this.revealT = 1.5;
-    this.recoil = 0.06;
+    this.recoil = this.closeGun ? 0.16 : 0.06;
   }
 
   throwGrenade(target) {
@@ -568,7 +702,13 @@ class Enemy {
 
   animate(dt, hs) {
     const walk = clamp(hs / 3.5, 0, 1.4);
+    const ph0 = this.walkPhase;
     this.walkPhase += dt * (4 + hs * 2.2) * (walk > 0.05 ? 1 : 0);
+    // boots you can hear coming, if they're close and moving
+    if (hs > 1.6 && Math.floor(ph0 / Math.PI) !== Math.floor(this.walkPhase / Math.PI)) {
+      const P = this.g.player, d = Math.hypot(P.pos.x - this.pos.x, P.pos.z - this.pos.z);
+      if (d < 20) { const s = Sound.spatial(P.pos, P.yaw, this.pos, 22); if (s.vol > 0.03) Sound.step(0.22 * s.vol * (hs > 3.5 ? 1.3 : 0.8), this.g.level.surfaceAt ? this.g.level.surfaceAt(this.pos, null) : 'sand', s.pan); }
+    }
     const sw = Math.sin(this.walkPhase) * 0.6 * walk;
     const c = this.crouch;
     this.legs[0].hip.rotation.x = sw - c * 1.2;

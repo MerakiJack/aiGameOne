@@ -99,8 +99,13 @@ class TouchControls {
     }
   }
 
+  // a button that acts while it's held (lean)
+  holdKey(code, id, btn) { this.held = this.held || new Map(); this.held.set(id, { code, btn }); this.inp.keys.add(code); btn.classList.add('down'); }
+
   onUp(e) {
     const inp = this.inp;
+    const h = this.held && this.held.get(e.pointerId);
+    if (h) { inp.keys.delete(h.code); h.btn.classList.remove('down'); this.held.delete(e.pointerId); }
     if (this.stick && e.pointerId === this.stick.id) {
       this.stick = null; inp.moveX = inp.moveY = 0; inp.touchSprint = false;
       this.stickBase.classList.remove('on', 'sprint');
@@ -126,6 +131,14 @@ class TouchControls {
       case 'strike': tap('KeyF'); break;
       case 'use': tap('KeyE'); break;
       case 'heal': tap('KeyH'); break;
+      case 'nade': tap('KeyG'); break;
+      case 'nadetype': tap('KeyB'); break;
+      case 'melee': tap('KeyV'); break;
+      case 'crouch': tap('KeyC'); break;
+      case 'leanl': this.holdKey('KeyZ', e.pointerId, btn); break;
+      case 'leanr': this.holdKey('KeyX', e.pointerId, btn); break;
+      case 'map': Screens.toggleMap(); break;
+      case 'bag': Screens.toggleInventory(); break;
       case 'pause': this.g.pause(); break;
     }
   }
@@ -152,6 +165,7 @@ class TouchControls {
   reset() {
     const inp = this.inp;
     this.stick = null; this.looks.clear(); this.setAds(false);
+    if (this.held) { for (const h of this.held.values()) inp.keys.delete(h.code); this.held.clear(); }
     this.onT = 0; this.offT = 0; this.tapShots = 0;
     inp.moveX = inp.moveY = 0; inp.touchSprint = false;
     this.stickBase.classList.remove('on', 'sprint');

@@ -154,3 +154,15 @@ function radialTexture(inner, outer, size = 64) {
     g.fillRect(0, 0, s, s);
   });
 }
+
+// A tiny event bus. Core code emits; optional systems (music, weather, raid events, progression,
+// co-op) subscribe, so the core never has to know which of them exist.
+const Bus = {
+  subs: {},
+  on(evt, fn) { (this.subs[evt] || (this.subs[evt] = [])).push(fn); },
+  emit(evt, a, b, c, d) { const l = this.subs[evt]; if (l) for (let i = 0; i < l.length; i++) l[i](a, b, c, d); },
+};
+
+// seeded random stream that doesn't touch Math.random (daily contracts, daily raid)
+function seededRng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const escHtml = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));

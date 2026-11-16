@@ -135,7 +135,7 @@ const Post = {
       tint: { value: new THREE.Color(1, 1, 1) }, vig: { value: 0.22 },
     });
     this.mOut.toneMapped = true;
-    this.on = true;
+    this.on = true; this.available = true;
     this.resize(game);
     this._projSave = new Float32Array(16);
   },

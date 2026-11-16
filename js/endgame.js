@@ -117,6 +117,7 @@ const Tower = {
   },
 
   showEnding(game) {
+    if (typeof Endings !== 'undefined') { Endings.show(game, 'evac'); return; }
     const s = World.s, el = document.getElementById('ending');
     const friends = Object.keys(NPCS).filter(id => s.npcs[id].alive && s.npcs[id].trust >= 30).map(id => NPCS[id].name);
     const dead = Object.keys(NPCS).filter(id => !s.npcs[id].alive).map(id => NPCS[id].name);

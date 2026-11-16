@@ -47,7 +47,20 @@ const Voice = {
       u.pitch = cast.pitch; u.rate = cast.rate;
       // duck under gunfire
       const loud = game && game.arsenal && game.arsenal.sinceShot < 1.2;
-      u.volume = clamp((game ? game.settings.vol : 0.7) * 1.3, 0, 1) * (loud ? 0.4 : 1);
+      u.volume = clamp((game ? game.settings.vol * (game.settings.volVoice ?? 1) : 0.7) * 1.3, 0, 1) * (loud ? 0.4 : 1);
+      speechSynthesis.speak(u);
+    } catch (e) { /* ignore */ }
+  },
+  // a raider's callout: spoken only if nobody else is talking, and quieter with distance
+  shout(text, vol, game, who) {
+    if (!this.ok() || !text || vol < 0.12) return;
+    try {
+      if (speechSynthesis.speaking || speechSynthesis.pending) return;
+      const u = new SpeechSynthesisUtterance(String(text).slice(0, 80));
+      const v = this.voiceFor(who && who.tier === 2 ? 'raider2' : 'raider');
+      if (v) { u.voice = v; u.lang = v.lang; }
+      u.pitch = who && who.tier === 2 ? 0.5 : 0.8; u.rate = 1.25;
+      u.volume = clamp((game ? game.settings.vol * game.settings.volVoice : 0.7) * vol * 1.1, 0, 1);
       speechSynthesis.speak(u);
     } catch (e) { /* ignore */ }
   },

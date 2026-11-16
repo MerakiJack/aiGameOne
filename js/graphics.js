@@ -506,7 +506,7 @@ const Graphics = {
     // Every drop is a trial: if frames don't actually get faster (for example the browser is capped
     // at 30 fps by Low Power Mode, so frame time stays 33 ms whatever we render), it's undone, and
     // after two failed trials we stop lowering resolution unless things get much worse.
-    if (dt <= 0 || dt > 0.25) return;
+    if (dt <= 0 || dt > 0.25 || this.autoScale === false) return;
     this.ema += (dt * 1000 - this.ema) * 0.05;
     this.evalT += dt;
     if (this.evalT < 1.5) return;

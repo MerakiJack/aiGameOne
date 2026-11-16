@@ -217,9 +217,9 @@ class Effects {
     s.sp.visible = true; s.t = 0.05;
   }
 
-  playerFlash(p) {
+  playerFlash(p, k = 1) {
     this.flashLight.position.copy(p);
-    this.flashLight.intensity = 6;
+    this.flashLight.intensity = 6 * k;
   }
 
   explosion(p) {

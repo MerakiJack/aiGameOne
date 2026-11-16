@@ -146,6 +146,15 @@ const Classic = {
     if (c.id === 'ines' && c.P.health < 70) {
       opt('heal', '"Can you patch me up?"', () => has('heal_player') ? { say: L.heal, action: 'heal_player' } : { say: c.raid.healed.ines ? L.healNo : L.healRefuse });
     }
+    if (c.id === 'juno') {
+      if (!c.s.companion) opt('join', '"Come with me. I could use a scout."', () => has('join_operator') ? { say: 'Alright. I\'m done sitting still. Lead on.', action: 'join_operator' } : { say: c.trust < 0 ? 'With you? No.' : 'Not on this leg. Get me back on my feet first, then ask.' });
+      else if (has('wait_here')) opt('wait', '"Wait here."', () => ({ say: 'Holding. Don\'t be long.', action: 'wait_here' }));
+      else if (has('follow_me')) opt('follow', '"On me."', () => ({ say: 'Right behind you.', action: 'follow_me' }));
+    }
+    if (c.id === 'haddad') {
+      if (has('reveal_warlord')) opt('warlord', '"Where is the warlord?"', () => ({ say: 'He does not hide. I will mark where he sleeps. Do not go alone.', action: 'reveal_warlord' }));
+      if (has('reveal_storeroom')) opt('store', '"What\'s behind the locked door?"', () => ({ say: 'The storeroom the raiders never opened. A rusted key will do it. Here, I will show you.', action: 'reveal_storeroom' }));
+    }
     opt('work', '"Got any work?"', () => {
       const j = has('offer_job');
       if (j) return { say: L.jobs[j.id.split(':')[1]], action: j.id };
@@ -173,6 +182,7 @@ const Classic = {
     if (/refuses to pay/.test(eventText)) return c.trust < -20 ? { say: L.tollRefusedBad, action: 'turn_hostile' } : { say: L.tollRefusedOk, action: 'let_pass' };
     if (/finished your job/.test(eventText)) return { say: c.id === 'vex' ? 'You did what you said you would. Here\'s your cut.' : L.delivered };
     if (/for your job/.test(eventText)) return { say: L.delivered };
+    if (/thought was gone for good/.test(eventText)) return { say: 'You found it. After all this time... I don\'t have the words. Take this. Take it.' };
     if (/as a gift/.test(eventText)) return { say: L.gift, action: c.has('give_gift') && c.trust >= 60 ? 'give_gift' : 'none' };
     return { say: L.thanks };
   },

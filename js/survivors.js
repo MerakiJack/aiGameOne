@@ -61,6 +61,7 @@ class Survivor extends Enemy {
   status() {
     const raid = this.g.raid;
     if (this.hostile || raid.hostile[this.faction]) return 'hostile';
+    if (this.captive) return 'friendly';
     if (this.faction === 'dogs' && !raid.parley) return 'wary';
     return 'friendly';
   }
@@ -71,7 +72,7 @@ class Survivor extends Enemy {
     this.tagState = st;
     const g = this.tagCanvas.getContext('2d');
     g.clearRect(0, 0, 256, 64);
-    const col = st === 'hostile' ? '#ff5a48' : st === 'wary' ? '#ffb347' : '#8fd0ff';
+    const C = this.g.hud.pal(), col = st === 'hostile' ? C.foe : st === 'wary' ? C.wary : '#8fd0ff';
     g.font = 'bold 30px Rajdhani, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.lineWidth = 5; g.strokeStyle = 'rgba(0,0,0,0.75)';
     const name = this.isGuard ? FACTIONS[this.faction].name.toUpperCase() : this.def.name.toUpperCase();
@@ -102,7 +103,7 @@ class Survivor extends Enemy {
     if (this.losT <= 0) {
       this.losT = 0.3;
       const eye = Enemy._eye.set(this.pos.x, this.headY() - 0.08, this.pos.z);
-      this.canSee = wary && d < 26 && !P.dead && g.lineClear(eye, P.eyePos);
+      this.canSee = wary && d < 26 && !P.dead && g.sightClear(eye, P.eyePos);
     }
     this.yaw = dampAngle(this.yaw, face, 5, dt);
     // drift back to post if shoved
@@ -130,19 +131,21 @@ class Survivor extends Enemy {
 // ------------------------------------------------------------------ loot containers
 class LootCrate {
   constructor(game, x, z, loot, opts = {}) {
-    this.g = game; this.pos = new V3(x, 0, z); this.loot = Object.assign({}, loot);
-    this.owner = opts.owner || null; this.kind = opts.kind || 'crate';
+    this.g = game; this.pos = new V3(x, opts.y || 0, z); this.loot = Object.assign({}, loot);
+    this.owner = opts.owner || null; this.kind = opts.kind || 'crate'; this.locked = !!opts.locked;
     this.opened = false; this.marked = !!opts.marked; this.label = opts.label || 'SUPPLY CRATE';
     const mats = LootCrate.mats || (LootCrate.mats = {
       crate: new THREE.MeshStandardMaterial({ color: 0x4f5a3a, roughness: 0.7, metalness: 0.15 }),
       owned: new THREE.MeshStandardMaterial({ color: 0x6a4a2a, roughness: 0.8 }),
       cache: new THREE.MeshStandardMaterial({ color: 0x3a3226, roughness: 0.9 }),
       bag: new THREE.MeshStandardMaterial({ color: 0x2f3a2a, roughness: 1 }),
+      strongbox: new THREE.MeshStandardMaterial({ color: 0x39424a, roughness: 0.45, metalness: 0.7 }),
+      drop: new THREE.MeshStandardMaterial({ color: 0x8a5a1e, roughness: 0.7 }),
       stripe: new THREE.MeshStandardMaterial({ color: 0xd9b440, emissive: 0x4a3608, roughness: 0.6 }),
       dim: new THREE.MeshStandardMaterial({ color: 0x555555, roughness: 0.9 }),
     });
     const grp = new THREE.Group();
-    const big = this.kind === 'cache';
+    const big = this.kind === 'cache' || this.kind === 'drop';
     const w = this.kind === 'bag' ? 0.6 : big ? 1.1 : 0.9, h = this.kind === 'bag' ? 0.32 : big ? 0.7 : 0.5, dd = this.kind === 'bag' ? 0.35 : 0.6;
     const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, dd), this.owner ? mats.owned : mats[this.kind] || mats.crate);
     body.position.y = h / 2; body.castShadow = true; body.receiveShadow = true; grp.add(body);

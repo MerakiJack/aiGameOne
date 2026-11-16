@@ -69,9 +69,21 @@ const UPGRADES = {
   G3: { group: 'weapons', name: 'Marksman rifle', levels: [
     { cost: { scrap: 12, watch: 2 }, req: ['S1', 2], desc: 'New main gun: scoped, semi-auto, two headshots drop an Elite' },
   ] },
+  W6: { group: 'weapons', name: 'Suppressor', levels: [
+    { cost: { scrap: 6, radio: 1 }, req: ['S1', 1], kit: 'kit_sup', desc: 'Main gun (not the LMG) and pistol: raiders only hear a shot within 11 m instead of 45 m. Slightly shorter range.' },
+  ] },
+  G4: { group: 'weapons', name: 'Light machine gun', levels: [
+    { cost: { scrap: 14, fuel: 3, gunparts: 2 }, req: ['S1', 2], desc: 'New main gun: 100-round belt, heavy, slow to reload. You move 10% slower carrying it.' },
+  ] },
+  G5: { group: 'weapons', name: 'Bolt-action rifle', levels: [
+    { cost: { scrap: 12, watch: 2, gunparts: 2 }, req: ['S1', 2], desc: 'New main gun: 150 damage a round, long scope, one shot between each pull of the bolt.' },
+  ] },
 };
+// attachment kits found in the field build their upgrade for nothing else
+UPGRADES.W1.levels[0].kit = 'kit_optic'; UPGRADES.W2.levels[0].kit = 'kit_mag'; UPGRADES.W4.levels[0].kit = 'kit_grip';
 const UPGRADE_GROUPS = [['stash', 'STASH HOUSE'], ['player', 'PLAYER'], ['weapons', 'WEAPONS']];
-const PRIMARIES = { rifle: null, smg: 'G2', dmr: 'G3' }; // main gun -> upgrade that unlocks it
+const PRIMARIES = { rifle: null, smg: 'G2', dmr: 'G3', lmg: 'G4', sniper: 'G5' };
+const GUN_UPGRADE = { G2: 'smg', G3: 'dmr', G4: 'lmg', G5: 'sniper' }; // main gun -> upgrade that unlocks it
 
 const Upg = {
   // Survival runs keep their own upgrades (earned per wave); everything else uses the safehouse's
@@ -87,15 +99,18 @@ const Upg = {
   blocker(id) {
     const L = this.next(id);
     if (!L) return 'MAXED';
-    if (L.req && this.lvl(L.req[0]) < L.req[1]) return `Needs ${UPGRADES[L.req[0]].name}${L.req[1] > 1 ? ' L' + L.req[1] : ''}`;
     const stash = World.s.stash;
+    if (L.kit && (stash[L.kit] || 0) > 0) return '';     // a kit needs no workbench and no parts
+    if (L.req && this.lvl(L.req[0]) < L.req[1]) return `Needs ${UPGRADES[L.req[0]].name}${L.req[1] > 1 ? ' L' + L.req[1] : ''}`;
     if (Object.entries(L.cost).some(([k, n]) => (stash[k] || 0) < n)) return 'Not enough items';
     return '';
   },
+  usesKit(id) { const L = this.next(id); return !!(L && L.kit && (World.s.stash[L.kit] || 0) > 0); },
   buy(id) {
     if (this.blocker(id)) return false;
     const L = this.next(id);
-    for (const [k, n] of Object.entries(L.cost)) World.s.stash[k] -= n;
+    if (this.usesKit(id)) bagTake(World.s.stash, L.kit);
+    else for (const [k, n] of Object.entries(L.cost)) bagTake(World.s.stash, k, n);
     this.st()[id] = this.lvl(id) + 1;
     World.save();
     return true;
@@ -116,20 +131,22 @@ const Upg = {
   },
 
   // ---- effects (callers only use these in Extraction) ----
-  bagSize() { return BAG_SIZE + 4 * this.lvl('P1'); },
-  maxHealth(meal) { return 100 + 15 * this.lvl('P2') + (meal ? 25 : 0); },
+  bagSize() { return BAG_SIZE + 4 * this.lvl('P1') + Perks.val('bag'); },
+  maxHealth(meal) { return 100 + 15 * this.lvl('P2') + (meal ? 25 : 0) + Perks.val('health'); },
   speedMult() { return 1 + 0.05 * this.lvl('P3'); },
   extractTime() { return [15, 10, 7][this.lvl('P5')]; },
   medsCarry() { return 2 + this.lvl('S2'); },
   pouch() { return this.lvl('P4'); },
   primary() {
     if (this.survival()) return game.survPrimary || 'rifle';
+    // a gun picked up off a dead raider is yours until the raid ends
+    if (typeof game !== 'undefined' && game && game.mode === 'raid' && game.raid && game.raid.fieldGun) return game.raid.fieldGun;
     const p = World.s.primary || 'rifle'; return PRIMARIES[p] === undefined || (PRIMARIES[p] && !this.lvl(PRIMARIES[p])) ? 'rifle' : p;
   },
 
   // Survival: after each cleared wave, one random upgrade (no costs, no workbench needed).
   // Only upgrades that matter in Survival are in the pool. A new gun becomes the main gun.
-  SURVIVAL_POOL: ['P2', 'P3', 'W1', 'W2', 'W3', 'W4', 'W5', 'G1', 'G2', 'G3'],
+  SURVIVAL_POOL: ['P2', 'P3', 'W1', 'W2', 'W3', 'W4', 'W5', 'W6', 'G1', 'G2', 'G3', 'G4', 'G5'],
   // Survival: take the offered gun as the new main gun
   takeGunOffer(g) {
     if (!g.gunOffer) return;
@@ -140,16 +157,16 @@ const Upg = {
     Sound.mech(1500, 0.5, 0.1);
   },
   grantRandomSurvival(g) {
-    const open = this.SURVIVAL_POOL.filter(id => (g.survUpg[id] || 0) < this.max(id) && !(id === 'W1' && g.survPrimary === 'dmr'));
+    const open = this.SURVIVAL_POOL.filter(id => (g.survUpg[id] || 0) < this.max(id) && !(id === 'W1' && (g.survPrimary === 'dmr' || g.survPrimary === 'sniper')));
     if (!open.length) {   // everything maxed: a refill instead
       for (const w of g.arsenal.weapons) w.reserve = w.def.maxReserve;
-      g.arsenal.grenades = 4; g.hud.ammoDirty = true;
+      g.arsenal.nades = { frag: 4, smoke: 2, flash: 2 }; g.hud.ammoDirty = true;
       return { name: 'Full resupply', desc: 'Every upgrade is maxed. Ammo and frags refilled.' };
     }
     const id = pick(open), lv = (g.survUpg[id] || 0) + 1, U = UPGRADES[id];
     g.survUpg[id] = lv;
     // a new gun is an offer: take it (E / USE) before the next wave starts, or keep yours
-    const gun = id === 'G2' ? 'smg' : id === 'G3' ? 'dmr' : null;
+    const gun = GUN_UPGRADE[id] || null;
     if (gun) {
       g.gunOffer = gun;
       return { title: `NEW GUN: ${WEAPONS[gun].name}`, desc: `${Pad.active ? 'Press X' : IS_TOUCH ? 'Tap USE' : 'Press E'} before the next wave to swap it for your ${weaponDef(g.survPrimary, true).name}, or ignore it to keep yours.` };
@@ -170,6 +187,7 @@ const costText = (cost) => Object.entries(cost).map(([k, n]) => {
   const have = World.s.stash[k] || 0;
   return `<span class="${have >= n ? 'ok' : 'short'}">${n} ${ITEMS[k].name}</span>`;
 }).join(' · ');
+const kitText = (L) => L.kit ? ` <span class="${(World.s.stash[L.kit] || 0) > 0 ? 'ok' : 'dimTxt'}">or 1 ${ITEMS[L.kit].name}</span>` : '';
 
 function renderWorkshop() {
   const s = World.s;
@@ -178,8 +196,8 @@ function renderWorkshop() {
       const lv = Upg.lvl(id), mx = Upg.max(id), L = Upg.next(id), why = Upg.blocker(id);
       const pips = mx > 1 ? `<span class="pips">${'<i class="on"></i>'.repeat(lv)}${'<i></i>'.repeat(mx - lv)}</span>` : '';
       const now = lv ? `<div class="upNow">✔ ${U.levels[lv - 1].desc}</div>` : '';
-      const nxt = L ? `<div class="upNext">${lv ? 'Next: ' : ''}${L.desc}</div><div class="upCost">${costText(L.cost)}</div>` : '';
-      const btn = L ? `<button class="small${why ? ' ghost' : ''}" data-buy="${id}" ${why ? 'disabled' : ''}>${why || (lv ? 'UPGRADE' : 'BUILD')}</button>` : '<span class="maxed">MAXED</span>';
+      const nxt = L ? `<div class="upNext">${lv ? 'Next: ' : ''}${L.desc}</div><div class="upCost">${costText(L.cost)}${kitText(L)}</div>` : '';
+      const btn = L ? `<button class="small${why ? ' ghost' : ''}" data-buy="${id}" ${why ? 'disabled' : ''}>${why || (Upg.usesKit(id) ? 'FIT THE KIT' : lv ? 'UPGRADE' : 'BUILD')}</button>` : '<span class="maxed">MAXED</span>';
       return `<div class="upCard ${lv >= mx ? 'done' : ''}"><div class="upHead"><b>${U.name}</b>${pips}</div>${now}${nxt}<div class="upAct">${btn}</div></div>`;
     }).join('');
     return `<h3>${title}</h3><div class="upGrid">${cards}</div>`;
@@ -189,10 +207,10 @@ function renderWorkshop() {
     .map(([k]) => `<button class="small ${Upg.primary() === k ? '' : 'ghost'}" data-primary="${k}">${weaponDef(k, true).name}</button>`).join('');
   const meal = Upg.lvl('S4') ? `<label class="meal"><input type="checkbox" data-meal ${s.meal ? 'checked' : ''}> Eat before deploying (1 Canned Food, +25 max health) · ${s.stash.food || 0} in stash</label>` : '';
   // where and when to raid
-  const harbourOpen = s.extracted >= 2, nightOpen = s.extracted >= 1, dest = harbourOpen && s.dest === 'harbour' ? 'harbour' : 'town', night = nightOpen && !!s.night;
+  const harbourOpen = s.extracted >= 2, refineryOpen = s.extracted >= 4, nightOpen = s.extracted >= 1, dest = World.dest(), night = nightOpen && !!s.night;
   const btn = (attr, val, label, on, open, why) => `<button class="small ${on ? '' : 'ghost'}" ${attr}="${val}" ${open ? '' : `disabled title="${why}"`}>${label}${open ? '' : ' 🔒'}</button>`;
-  const where = `<div class="loadout"><span>DESTINATION</span>${btn('data-dest', 'town', 'AL-QASR TOWN', dest === 'town', true)}${btn('data-dest', 'harbour', 'HARBOUR', dest === 'harbour', harbourOpen, 'Extract twice to find the way to the harbour')}
+  const where = `<div class="loadout"><span>DESTINATION</span>${btn('data-dest', 'town', 'AL-QASR TOWN', dest === 'town', true)}${btn('data-dest', 'harbour', 'HARBOUR', dest === 'harbour', harbourOpen, 'Extract twice to find the way to the harbour')}${btn('data-dest', 'refinery', 'REFINERY', dest === 'refinery', refineryOpen, 'Extract four times to hear about the refinery')}
     <span style="margin-left:14px">TIME</span>${btn('data-night', '0', 'DAY', !night, true)}${btn('data-night', '1', 'NIGHT', night, nightOpen, 'Extract once first')}</div>
-    <div class="hint" style="margin-top:4px">${dest === 'harbour' ? 'Harbour: Sable\'s Dockers, the radio tower, fuel and parts in the stacks. Tougher raiders. Tower parts come with you from your stash.' : 'Town: Marlow, Ines and the Rust Dogs.'} ${night ? 'Night: fewer raiders but tougher ones, they see less far, and crates hold more.' : ''}${harbourOpen ? '' : ' The harbour opens after 2 extractions.'}</div>`;
+    <div class="hint" style="margin-top:4px">${dest === 'harbour' ? 'Harbour: Sable\'s Dockers, the radio tower, fuel and parts in the stacks. Tougher raiders. Tower parts come with you from your stash.' : dest === 'refinery' ? 'Refinery: Okoro\'s Stillmen, storage tanks, pipe racks and a lot of fuel drums. Fuel and gun parts in the crates; the hardest raiders.' : 'Town: Marlow, Ines, Tamsin the gunsmith, old Haddad at the well, and the Rust Dogs.'} ${night ? 'Night: fewer raiders but tougher ones, they see less far, and crates hold more.' : ''}${harbourOpen ? '' : ' The harbour opens after 2 extractions.'}</div>`;
   return `<div class="workshop"><h3>NEXT RAID</h3>${where}<h3>LOADOUT</h3><div class="loadout"><span>MAIN GUN</span>${guns}</div>${meal}${groups}</div>`;
 }

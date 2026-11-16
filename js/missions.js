@@ -176,7 +176,9 @@ const Missions = {
     if (m.block === 'fetch' && !bagTake(raid.bag, p.item, p.qty)) return false;
     if (m.block === 'recover' && !bagTake(raid.bag, 'package')) return false;
     raid.giveItems(m.reward);
+    if (Perks.has('haggler')) raid.giveItems({ scrap: 1 });
     this.finish(m, true);
+    Bus.emit('jobDone', m.giver);
     return true;
   },
   finish(m, ok, why) {
@@ -238,6 +240,7 @@ const Missions = {
   onRaidStart(raid) {
     const s = World.s;
     raid.objectives = []; raid.missionCands = {};
+    Companion.onRaidStart(raid.g, raid);
     if (s.stash.package) { bagAdd(raid.bag, 'package', s.stash.package); delete s.stash.package; }
     for (const m of this.active()) this.setup(raid, m);
     // a price on your head
@@ -321,7 +324,7 @@ const Missions = {
       }
     }
     // lend a fighter
-    const minAlly = { ines: 30, marlow: 40, vex: 25, sable: 30 }[id];
+    const minAlly = ({ ines: 30, marlow: 40, vex: 25, sable: 30, okoro: 30, tamsin: 45 }[id] ?? 999) - (s.pledge === def.faction ? 15 : 0);
     if (trust >= minAlly && !raid.allySent && Town.power(def.faction) >= 1 && !game.survivors.some(a => a.ally && !a.dead && !a.escort)) {
       add('send_ally', `Send one of your ${FACTIONS[def.faction].name} to follow the operator and fight beside them for the rest of this raid. Only for someone you trust.`, () => {
         raid.allySent = true;
@@ -378,7 +381,7 @@ const Bounty = {
     raid.bountyT -= dt;
     if (raid.bountyT > 0) return;
     raid.bountyT = null;
-    const g = raid.g, s = World.s, P = g.player, b = s.bounty;
+    const g = raid.g, s = World.s, P = g.player, b = s.bounty || (g.mut('hunted') ? { by: Object.keys(NPCS).find(id => s.npcs[id].alive) || 'vex' } : null);
     if (!b || P.dead) return;
     const n = s.day >= 6 ? 3 : 2;
     for (let i = 0; i < n; i++) {
@@ -386,6 +389,8 @@ const Bounty = {
       e.bounty = true; e.state = 'combat'; e.lastSeen.copy(P.pos); e.seenT = 1; e.alertT = 60; e.patrol = false;
       nameTag(e, 'BOUNTY HUNTER', `${NPCS[b.by].name.toUpperCase()}'S CONTRACT`, '#ffb347');
       raid.hunters.push(e);
+      // hunters working for the Dogs (and the better-paid ones later on) bring a dog
+      if (i === 0 && (b.by === 'vex' || s.day >= 5)) { const q = g.level.nav.randomWalkableNear(e.pos.x, e.pos.z, 2); g.enemies.push(new Dog(g, q.x, q.z, raid.diff)); }
     }
     g.hud.banner('BOUNTY HUNTERS', `${NPCS[b.by].name} put a price on your head. They know where you are.`, 4);
     Sound.horn();
@@ -432,13 +437,16 @@ const Town = {
   },
   tick(news, raid) {
     const pw = this.st(), P = World.s.powerPts, s = World.s;
-    const NAMES = { traders: 'Marlow\'s traders', settlers: 'The settlers', dogs: 'The Rust Dogs' };
+    const NAMES = { traders: 'Marlow\'s traders', settlers: 'The settlers', dogs: 'The Rust Dogs', dockers: 'The Dockers', stillmen: 'The Stillmen' };
     const UP = {
       traders: ['', '', 'Marlow has hired a guard and is stocking better goods.', 'The trading post is thriving: two guards on the door now.'],
       settlers: ['', '', 'The settlers have moved into another house near the clinic.', 'The settlement has spread to a third building. Ines has people to spare.'],
       dogs: ['', '', 'The Rust Dogs are recruiting: another guard at the warehouse.', 'The Rust Dogs are at full strength. Four guns on the door.'],
+      dockers: ['', '', 'Sable has taken on more hands at the harbour.', 'The Dockers are at full strength: the quay is theirs.'],
+      stillmen: ['', '', 'Okoro has another still lit and more fitters on the floor.', 'The refinery is running flat out. The Stillmen have people to spare.'],
     };
-    for (const f of ['traders', 'settlers', 'dogs']) {
+    for (const f of ['traders', 'settlers', 'dogs', 'dockers', 'stillmen']) {
+      if (pw[f] === undefined) pw[f] = 1;
       const lead = this.leader(f);
       if (!s.npcs[lead].alive) { if (pw[f] !== 0) { pw[f] = 0; news.push(`${NAMES[f]} have scattered without ${NPCS[lead].name}.`); } P[f] = 0; continue; }
       while ((P[f] || 0) >= 2 && pw[f] < 3) { P[f] -= 2; pw[f]++; news.push(UP[f][pw[f]]); }
@@ -476,7 +484,10 @@ const Town = {
     }
     // the Dockers keep two on the harbour office door
     const sab = L.sites.sable;
-    if (sab && World.npc('sable').alive && sab.posts) for (const p of sab.posts.slice(0, 2)) guard('sable', p, sab.yaw, 'DOCKER');
+    if (sab && World.npc('sable').alive && sab.posts) for (const p of sab.posts.slice(0, 1 + this.power('dockers'))) guard('sable', p, sab.yaw, 'DOCKER');
+    // the Stillmen keep fitters with rifles on the control room
+    const oko = L.sites.okoro;
+    if (oko && World.npc('okoro').alive && oko.posts) for (const p of oko.posts.slice(0, 1 + this.power('stillmen'))) guard('okoro', p, oko.yaw, 'STILLMAN');
     // raiders squatting in the Dogs' warehouse
     if (vex && this.raidersHoldWarehouse()) {
       for (const p of (vex.posts || []).slice(0, 3)) { const q = onNav(p[0], p[1]); const e = new Enemy(g, q.x, q.z, raid.diff, World.s.day >= 4 ? 1 : 0); e.patrol = true; g.enemies.push(e); }
@@ -555,7 +566,8 @@ class Ally extends Survivor {
       for (const e of g.actors()) {
         if (e.dead || e === this || (e instanceof Survivor && !e.hostile)) continue;
         const d = e.pos.distanceTo(this.pos);
-        if (d < bd && g.lineClear(eye, new V3(e.pos.x, 1.3, e.pos.z))) { bd = d; best = e; }
+        if (e.neutral) continue;
+        if (d < bd && g.sightClear(eye, new V3(e.pos.x, e.pos.y + 1.3, e.pos.z))) { bd = d; best = e; }
       }
       this.target = best; this.targetD = bd;
     }
@@ -600,7 +612,7 @@ class Ally extends Survivor {
     const g = this.g, P = g.player;
     const mz = Enemy._m; this.muzzle.getWorldPosition(mz);
     const d = this.targetD || 20;
-    const hit = Math.random() < clamp(0.62 - d / 90, 0.15, 0.6) * (this.escort ? 0.7 : 1);
+    const hit = !t.shieldMesh || t.shieldDownT > 0 ? Math.random() < clamp(0.62 - d / 90, 0.15, 0.6) * (this.escort ? 0.7 : 1) * (this.aimBonus || 1) : Math.random() < 0.12;
     const to = new V3(t.pos.x + (hit ? 0 : rand(-1, 1)), 1.2 + (hit ? 0 : rand(-0.4, 0.8)), t.pos.z + (hit ? 0 : rand(-1, 1)));
     if (Math.random() < 0.5) g.effects.tracer(mz, to, 260, 2.5);
     g.effects.muzzleFlash(mz, rand(0.5, 0.7));
@@ -613,7 +625,8 @@ class Ally extends Survivor {
     if (t instanceof Survivor) return;
     // the raider turns on whoever shot them, but still knows roughly where the operator is
     if (killed) {
-      g.hud.feed(`<span class="you">${this.guardTitle}</span> <span class="wpn">killed</span> <span class="foe">${t.tier ? ENEMY_TIERS[t.tier].name : 'HOSTILE'}</span>`);
+      this.kills = (this.kills || 0) + 1;
+      g.hud.feed(`<span class="you">${this.companion ? 'JUNO' : this.guardTitle}</span> <span class="wpn">killed</span> <span class="foe">${esc(t.label ? t.label() : 'HOSTILE')}</span>`);
       g.raid.onRaiderKilled(t, true);
     }
   }

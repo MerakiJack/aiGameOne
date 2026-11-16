@@ -223,6 +223,9 @@ class Dialogue {
         if (s.bounty && s.bounty.by === this.id) q.unshift('Call off the bounty.');
         if (this.id === 'vex' && s.lostGear && s.lostGear.takenBy === 'vex') q.unshift('You have my pack.');
         if (this.id === 'marlow' && World.trust('marlow') >= 25 && !s.cacheRevealed) q.push('Got anything stashed away?');
+        if (this.id === 'juno' && !s.companion) q.unshift('Come with me.');
+        if (this.id === 'juno' && raid.companion) q.unshift(raid.companion.hold ? 'Follow me.' : 'Wait here.');
+        if (this.id === 'haddad') q.push('Where is the warlord?');
       }
       for (const x of q) chips.push([x, () => this.say(x), '']);
     }
@@ -430,6 +433,8 @@ class Dialogue {
     raid.giveItems(J.reward);
     s.jobs[jid].state = 'done';
     Town.credit(NPCS[J.giver].faction, 1);
+    if (Perks.has('haggler')) raid.giveItems({ scrap: 1 });
+    Bus.emit('jobDone', J.giver);
     World.remember(J.giver, `The operator delivered on the "${J.title}" job, as promised.`, { trust: J.trust, gossip: 0.7 });
     this.g.hud.popup('JOB COMPLETE', 'bonus');
     const what = J.need ? `hands over ${bagText(J.need)}` : `reports ${J.kills} raiders dead`;
@@ -453,12 +458,21 @@ class Dialogue {
   give(k) {
     const raid = this.g.raid;
     if (!bagTake(raid.bag, k)) return;
-    const v = ITEMS[k].value;
+    const v = ITEMS[k].value, mine = ITEMS[k].unique && ITEMS[k].wants === this.id;
+    this.giveMode = false;
+    if (mine) {
+      // the one thing this person has been missing: it changes how they see you
+      const pay = UNIQUE_REWARD[this.id] || { scrap: 6 };
+      World.remember(this.id, `The operator brought me ${ITEMS[k].name}. I had given it up for lost. I won't forget that.`, { trust: 30, gossip: 0.9 });
+      Town.credit(this.def.faction, 1); raid.giveItems(pay); Perks.give(80, 'unique');
+      this.event(`You hand ${this.def.name} ${ITEMS[k].name}. They press ${bagText(pay)} on you.`);
+      this.history[this.history.length - 1].text = `[The operator hands you ${ITEMS[k].name}, which you thought was gone for good. You are deeply moved and grateful. The game has already given them ${bagText(pay)} from you in thanks.]`;
+    } else {
     World.remember(this.id, `The operator gave me 1 ${ITEMS[k].name} for nothing in return.`, { trust: Math.min(10, 2 + v * 2), gossip: 0.4 });
     Town.credit(this.def.faction, 0.34);
-    this.giveMode = false;
     this.event(`You hand ${this.def.name} 1 ${ITEMS[k].name}.`);
     this.history[this.history.length - 1].text = `[The operator gives you 1 ${ITEMS[k].name} as a gift.]`;
+    }
     this.renderHead(); this.renderChips();
     this.turn(null, {});
   }

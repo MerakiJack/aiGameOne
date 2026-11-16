@@ -55,6 +55,14 @@ function levelAssets() {
     tail: new THREE.MeshStandardMaterial({ color: 0x8a1a12, emissive: 0x2a0503, roughness: 0.4 }),
   };
   M.carBody.metalness = 0.35; M.metal.metalness = 0.6; M.darkMetal.metalness = 0.5; M.whiteMetal.metalness = 0.2;
+  M.fuelRed = std({ map: T.paint, color: 0xa3261c }); M.fuelRed.metalness = 0.3;
+  M.steel = std({ map: T.paint, color: 0xb9bcb6 }); M.steel.metalness = 0.45; M.steel.roughness = 0.55;
+  M.pipe = std({ map: T.paint, color: 0x8a6a3a }); M.pipe.metalness = 0.4;
+  M.stone = std({ map: T.concrete, color: 0xc9b99a });
+  // what a surface sounds like underfoot
+  for (const k of ['wood']) M[k].userData.surf = 'wood';
+  for (const k of ['contRed', 'contBlue', 'contGreen', 'contTan', 'carBody', 'carRust', 'metal', 'darkMetal', 'whiteMetal', 'ammo', 'fuelRed', 'steel', 'pipe']) M[k].userData.surf = 'metal';
+  M.sandbag.userData.surf = 'sand';
   // striped cloth for awnings (wind animates it later)
   const clothMats = [['#b8452f', '#e8dcc0'], ['#2f6a8a', '#e8dcc0'], ['#4f7a3a', '#efe2c4'], ['#c9a03a', '#5a4632']].map(cols => {
     const tex = canvasTexture(64, (g, s) => {
@@ -91,12 +99,67 @@ function makeKit(scene, colliders) {
     mesh.receiveShadow = true;
     scene.add(mesh);
     if (opts.collide !== false) {
-      colliders.push({ min: new V3(x - w / 2, y, z - d / 2), max: new V3(x + w / 2, y + h, z + d / 2) });
+      colliders.push({ min: new V3(x - w / 2, y, z - d / 2), max: new V3(x + w / 2, y + h, z + d / 2), surf: opts.surf || mat.userData.surf || 'concrete' });
     }
     return mesh;
   }
-  function addCollider(x0, y0, z0, x1, y1, z1) {
-    colliders.push({ min: new V3(x0, y0, z0), max: new V3(x1, y1, z1) });
+  function addCollider(x0, y0, z0, x1, y1, z1, surf = 'concrete') {
+    const c = { min: new V3(x0, y0, z0), max: new V3(x1, y1, z1), surf };
+    colliders.push(c); return c;
+  }
+  // an outside staircase along a wall: solid steps, each low enough to walk up
+  function stairs(st) {
+    const rise = st.top / st.n, tread = st.run / st.n, cm = (st.c0 + st.c1) / 2, cw = Math.abs(st.c1 - st.c0);
+    for (let i = 0; i < st.n; i++) {
+      const k = st.dir > 0 ? i : st.n - 1 - i, a = st.a0 + (k + 0.5) * tread, h = (i + 1) * rise;
+      if (st.alongX) addBox(a, 0, cm, tread, h, cw, M.concrete, { tex: 2, sharp: true });
+      else addBox(cm, 0, a, cw, h, tread, M.concrete, { tex: 2, sharp: true });
+    }
+  }
+  // a steel ladder fixed to a wall (the climbing itself is in js/player.js)
+  function ladder(l) {
+    const nd = { collide: false, sharp: true }, ax = l.nz, az = -l.nx, H = l.y1 - l.y0 + 0.9;
+    for (const s of [-0.24, 0.24]) addBox(l.x + ax * s + l.nx * 0.07, l.y0, l.z + az * s + l.nz * 0.07, 0.05, H, 0.05, M.darkMetal, nd);
+    for (let y = l.y0 + 0.3; y < l.y1 + 0.2; y += 0.32) addBox(l.x + l.nx * 0.07, y, l.z + l.nz * 0.07, l.nx ? 0.035 : 0.5, 0.035, l.nx ? 0.5 : 0.035, M.darkMetal, nd);
+  }
+  function cylinder(x, y, z, r, h, mat, seg = 20) {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, seg), mat);
+    m.position.set(x, y + h / 2, z); m.castShadow = true; m.receiveShadow = true; scene.add(m); return m;
+  }
+  // refinery storage tank: a drum with a rim, solid as an eight-sided block
+  function tank(t) {
+    cylinder(t.x, 0, t.z, t.r, t.h, M.steel, 28);
+    cylinder(t.x, t.h, t.z, t.r * 0.98, 0.25, M.darkMetal, 28);
+    cylinder(t.x, 0, t.z, t.r + 0.06, 0.5, M.concrete, 28);
+    const k = t.r * 0.72;
+    addCollider(t.x - t.r, 0, t.z - k * 0.58, t.x + t.r, t.h + 0.25, t.z + k * 0.58, 'metal');
+    addCollider(t.x - k * 0.58, 0, t.z - t.r, t.x + k * 0.58, t.h + 0.25, t.z + t.r, 'metal');
+    addCollider(t.x - k, 0, t.z - k, t.x + k, t.h + 0.25, t.z + k, 'metal');
+  }
+  // pipe rack: a bundle of pipes on steel legs, high enough to run under
+  function pipeRack(p) {
+    for (const [sx, sz] of p.sup) { addBox(sx, 0, sz, 0.3, 3.6, 0.3, M.darkMetal, { sharp: true }); addBox(sx, 3.35, sz, p.alongX ? 0.3 : 1.5, 0.14, p.alongX ? 1.5 : 0.3, M.darkMetal, { collide: false, sharp: true }); }
+    for (const [off, r, mat] of [[-0.45, 0.2, M.pipe], [0, 0.26, M.steel], [0.5, 0.16, M.pipe]]) {
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, p.len, 12), mat);
+      if (p.alongX) m.rotation.z = Math.PI / 2; else m.rotation.x = Math.PI / 2;
+      m.position.set(p.x + (p.alongX ? 0 : off), 3.5 + r, p.z + (p.alongX ? off : 0)); m.castShadow = true; scene.add(m);
+    }
+    if (p.alongX) addCollider(p.x - p.len / 2, 3.35, p.z - 0.75, p.x + p.len / 2, 4.1, p.z + 0.75, 'metal');
+    else addCollider(p.x - 0.75, 3.35, p.z - p.len / 2, p.x + 0.75, 4.1, p.z + p.len / 2, 'metal');
+  }
+  function flareStack(f) {
+    addBox(f.x, 0, f.z, 1.6, 0.5, 1.6, M.concrete);
+    cylinder(f.x, 0.5, f.z, 0.32, 15.5, M.steel, 12);
+    cylinder(f.x, 15.6, f.z, 0.5, 0.5, M.darkMetal, 12);
+    addCollider(f.x - 0.35, 0, f.z - 0.35, f.x + 0.35, 16, f.z + 0.35, 'metal');
+  }
+  // Haddad's well: a stone ring with a winch frame over it
+  function well(w) {
+    cylinder(w.x, 0, w.z, 1.0, 0.75, M.stone, 16);
+    cylinder(w.x, 0.7, w.z, 0.72, 0.07, M.darkMetal, 16);
+    for (const s of [-1, 1]) addBox(w.x + s * 0.95, 0, w.z, 0.14, 2.1, 0.14, M.wood, { collide: false });
+    addBox(w.x, 2.05, w.z, 2.2, 0.14, 0.14, M.wood, { collide: false });
+    addCollider(w.x - 1, 0, w.z - 1, w.x + 1, 0.78, w.z + 1, 'concrete');
   }
 
   // Straight wall with openings. axis 'x' => wall runs along x at z = c
@@ -292,6 +355,16 @@ function makeKit(scene, colliders) {
       g.fillStyle = '#efe8da'; g.beginPath(); g.moveTo(34, h / 2 + 4); g.lineTo(68, h / 2 - 34); g.lineTo(102, h / 2 + 4); g.fill(); g.fillRect(44, h / 2 + 4, 48, 34);
       g.font = font(60); g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText('SETTLERS', 124, h / 2 + 4);
     },
+    workshop: (g, w, h) => {
+      g.fillStyle = '#3b3a34'; g.fillRect(0, 0, w, h);
+      g.strokeStyle = '#d9a441'; g.lineWidth = 6; g.strokeRect(8, 8, w - 16, h - 16);
+      g.fillStyle = '#d9a441'; g.font = font(66); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('GUNSMITH', w / 2, h / 2 + 4);
+    },
+    control: (g, w, h) => {
+      g.fillStyle = '#d7c24a'; g.fillRect(0, 0, w, h);
+      g.fillStyle = '#1c1c1c'; for (let i = -1; i < 12; i++) { g.beginPath(); g.moveTo(i * 60, h); g.lineTo(i * 60 + 30, h); g.lineTo(i * 60 + 60, h - 22); g.lineTo(i * 60 + 30, h - 22); g.fill(); }
+      g.font = font(60); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('CONTROL ROOM', w / 2, h / 2 - 8);
+    },
     dogs: (g, w, h) => {
       g.clearRect(0, 0, w, h);
       g.strokeStyle = 'rgba(160,30,20,0.9)'; g.fillStyle = 'rgba(160,30,20,0.9)'; g.lineWidth = 14; g.lineCap = 'round';
@@ -323,7 +396,7 @@ function makeKit(scene, colliders) {
     m.renderOrder = -0.5;   // before every other see-through thing (markers, decals, smoke)
     scene.add(m);
   }
-  return { M, T, std, addBox, addCollider, building, crate, container, sandbags, barrier, car, sign, SIGNS, road };
+  return { M, T, std, addBox, addCollider, building, crate, container, sandbags, barrier, car, sign, SIGNS, road, stairs, ladder, tank, pipeRack, flareStack, well };
 }
 
 // ---------------------------------------------------------------- static world (built once)
@@ -406,7 +479,13 @@ function buildMap(root, plan, staticColliders) {
   for (const c of plan.cars) K.car(c.x, c.z, c.alongX, c.rusty);
   for (const b of plan.barriers) K.barrier(b.x, b.z, b.alongX);
   for (const sb of plan.sandbags) K.sandbags(sb.x, sb.z, sb.alongX, sb.len);
-  for (const c of plan.crates) K.crate(c.x, c.z, c.s, c.y);
+  // (wooden crates are breakable: js/destruct.js builds them after the static world is merged)
+  for (const st of plan.stairs || []) K.stairs(st);
+  for (const l of plan.ladders || []) K.ladder(l);
+  for (const t of plan.tanks || []) K.tank(t);
+  for (const p of plan.pipes || []) K.pipeRack(p);
+  if (plan.flare) K.flareStack(plan.flare);
+  if (plan.well) K.well(plan.well);
   for (const rn of plan.ruins) addBox(rn.x, 0, rn.z, rn.w, rn.h, rn.d, M[rn.mat]);
   for (const mo of plan.monuments) {
     addBox(mo.x, 0, mo.z, 3.2, 0.6, 3.2, M.concrete);
@@ -441,7 +520,7 @@ function buildMap(root, plan, staticColliders) {
     for (const y of [12.4, 18.5, 23.4]) addBox(t.x, y, t.z, 0.26, 0.26, 0.26, lamp, { collide: false, cast: false });
     tower = new V3(t.x, 0, t.z);
   }
-  for (const sg of plan.signs) K.sign(sg.x, sg.y, sg.z, sg.ry, sg.kind === 'trading' || sg.kind === 'harbour' ? 2.6 : 2.2, 0.6, K.SIGNS[sg.kind]);
+  for (const sg of plan.signs) K.sign(sg.x, sg.y, sg.z, sg.ry, sg.kind === 'trading' || sg.kind === 'harbour' || sg.kind === 'control' ? 2.6 : 2.2, 0.6, K.SIGNS[sg.kind]);
   for (const em of plan.emblems) K.sign(em.x, em.y, em.z, em.ry, em.w || 2.6, em.h || 1.5, K.SIGNS.dogs, false);
   // resupply crate by the entry (Survival)
   const resupply = new V3(plan.resupply.x, 0, plan.resupply.z);
@@ -450,6 +529,8 @@ function buildMap(root, plan, staticColliders) {
   addBox(resupply.x + 1.3, 0, resupply.z, 0.8, 0.6, 0.8, M.ammo, { tex: 1 });
 
   const fires = buildProps(root, colliders, K.addCollider, M, plan);
+  // breakable crates, fuel drums and the storeroom door are separate objects that can be removed
+  const dyn = Destruct.build(root, colliders, plan, M);
   const nav = new NavGrid(colliders, 50, 1.0);
 
   // minimap
@@ -468,15 +549,27 @@ function buildMap(root, plan, staticColliders) {
   }
 
   // draw everything static in a few dozen calls instead of hundreds
+  for (const o of dyn.meshes) root.remove(o);
   mergeSceneRange(root, 0);
+  for (const o of dyn.meshes) root.add(o);
 
   const spawnPoints = plan.spawnPoints.map(([x, z]) => new V3(x, 0, z)).filter(p => nav.walkableAt(p.x, p.z));
+  const ladders = (plan.ladders || []).filter(l => nav.walkableAt(l.x + l.nx * 0.9, l.z + l.nz * 0.9));
+  const roofs = plan.buildings.map(b => ({ x0: b.rect.x0, x1: b.rect.x1, z0: b.rect.z0, z1: b.rect.z1, h: b.h }));
+  const onRoad = (x, z) => plan.roads.some(rd => x > rd.x0 && x < rd.x1 && z > rd.z0 && z < rd.z1);
+  const inside = (p) => roofs.find(r => p.x > r.x0 && p.x < r.x1 && p.z > r.z0 && p.z < r.z1 && p.y < r.h - 0.3) || null;
   return {
     seed: plan.seed, plan, root, colliders, nav, spawnPoints, fires, resupply,
     mapCanvas: map, mapScale: S, materials: M,
     playerStart: new V3(plan.start.x, 0, plan.start.z), startYaw: plan.start.yaw,
     sites: plan.sites, extracts: plan.extracts, crateSpots: plan.crateSpots, cacheSpot: plan.cacheSpot,
     biome: plan.biome || 'town', tower,
+    ladders, dyn, roofSpots: plan.roofSpots || [], roofLoot: plan.roofLoot || [], locked: plan.locked, bossSpot: plan.bossSpot,
+    flare: plan.flare ? new V3(plan.flare.x, 16.2, plan.flare.z) : null, well: plan.well,
+    // is this point under a roof? (reverb, and whether sandstorms reach you)
+    indoor: inside,
+    // what the ground sounds like at a point; `on` is the collider being stood on, if any
+    surfaceAt(p, on) { return p.y > 0.05 && on ? on.surf || 'concrete' : inside(p) ? 'concrete' : onRoad(p.x, p.z) ? 'asphalt' : 'sand'; },
   };
 }
 
@@ -489,12 +582,17 @@ function validateLevel(level) {
   level.extracts = level.extracts.filter(([x, z]) => okNear(x, z));
   if (level.extracts.length < 2) problems.push('fewer than 2 reachable extraction zones');
   if (level.biome === 'harbour' && (!level.tower || ![[2.4, 0], [-2.4, 0], [0, 2.4], [0, -2.4]].some(([dx, dz]) => ok(level.tower.x + dx, level.tower.z + dz)))) problems.push('radio tower missing or unreachable');
-  for (const id of level.biome === 'harbour' ? ['sable'] : ['marlow', 'ines', 'vex']) {
+  for (const id of level.biome === 'harbour' ? ['sable'] : level.biome === 'refinery' ? ['okoro'] : ['marlow', 'ines', 'vex']) {
     const st = level.sites[id];
     if (!st) { problems.push('missing site ' + id); continue; }
     if (!okNear(st.pos[0], st.pos[1])) problems.push(id + ' unreachable');
     for (const gd of st.guards || []) if (!okNear(gd[0], gd[1])) problems.push(id + ' guard unreachable');
   }
+  // optional people: left out of this map if their spot can't be reached
+  for (const id of ['tamsin', 'haddad', 'juno']) { const st = level.sites[id]; if (st && !okNear(st.pos[0], st.pos[1])) { level.sites = Object.assign({}, level.sites); delete level.sites[id]; } }
+  if (!level.ladders.length && !level.plan.stairs.length) level.roofLoot = [];
+  if (level.bossSpot && !okNear(level.bossSpot[0], level.bossSpot[1])) level.bossSpot = null;
+  if (level.locked && !okNear(level.locked.x + level.locked.nx * 1.5, level.locked.z + level.locked.nz * 1.5)) problems.push('storeroom door unreachable');
   if (!level.cacheSpot || !okNear(level.cacheSpot[0], level.cacheSpot[1])) problems.push('cache unreachable');
   const before = level.crateSpots.length;
   level.crateSpots = level.crateSpots.filter(c => okNear(c.x, c.z));
@@ -557,6 +655,21 @@ class NavGrid {
     return out;
   }
   walkableAt(x, z) { const k = this.idx(x, z); return k >= 0 && !this.blocked[k]; }
+  // recompute the cells in a rectangle after something there was destroyed or opened
+  refresh(colliders, x0, z0, x1, z1) {
+    const n = this.n, half = this.half, cell = this.cell, pad = 0.4;
+    const i0 = Math.max(0, Math.floor((x0 - 1 + half) / cell)), i1 = Math.min(n - 1, Math.floor((x1 + 1 + half) / cell));
+    const j0 = Math.max(0, Math.floor((z0 - 1 + half) / cell)), j1 = Math.min(n - 1, Math.floor((z1 + 1 + half) / cell));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const x = -half + (i + 0.5) * cell, z = -half + (j + 0.5) * cell;
+      let b = Math.abs(x) > half - 1.2 || Math.abs(z) > half - 1.2;
+      if (!b) for (const c of colliders) {
+        if (c.min.y > 1.2 || c.max.y < 0.2) continue;
+        if (x > c.min.x - pad && x < c.max.x + pad && z > c.min.z - pad && z < c.max.z + pad) { b = true; break; }
+      }
+      this.blocked[j * n + i] = b ? 1 : 0;
+    }
+  }
   // every cell reachable on foot from (x, z): 1 = reachable
   flood(x, z) {
     const n = this.n, out = new Uint8Array(n * n);
