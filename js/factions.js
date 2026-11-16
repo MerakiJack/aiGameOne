@@ -1,15 +1,21 @@
-'use strict';
+import './events.js';   // load order: see main.js
+import { Bus, pick, randi, rnd } from './util.js';
+import { Sound } from './audio.js';
+import { FACTIONS, NPCS, World, bagTake } from './world.js';
+import { Meta, Perks } from './progress.js';
+import { Town } from './missions.js';
+import { Tower } from './endgame.js';
 // The long game between the groups:
 //   Factions  old grudges turn into open war between raids, and you can throw in with one side
 //   Endings   four ways for it to finish, depending on who you backed and who is still standing
 
 // who has it in for whom, and over what
-const RIVALS = [
+export const RIVALS = [
   ['dogs', 'settlers', 'the settlement\'s water'], ['dogs', 'traders', 'tolls on Marlow\'s runners'],
   ['dockers', 'dogs', 'who owns the quay'], ['stillmen', 'dogs', 'fuel siphoned off the lines'], ['traders', 'stillmen', 'the price of fuel'],
 ];
 
-const Factions = {
+export const Factions = {
   alive(f) { const id = Town.leader(f); return !!id && World.s.npcs[id].alive; },
   list() { return Object.keys(FACTIONS).filter(f => this.alive(f)); },
   rivalsOf(f) { return RIVALS.filter(r => r[0] === f || r[1] === f).map(r => (r[0] === f ? r[1] : r[0])); },
@@ -71,13 +77,13 @@ const Factions = {
 Bus.on('tick', (news, lastRaid) => Factions.tick(news, lastRaid));
 
 // ------------------------------------------------------------------ endings
-const ENDINGS = {
+export const ENDINGS = {
   evac:   { eyebrow: 'EVACUATED', title: 'YOU GOT OUT', how: 'Repair the harbour radio tower, hold the broadcast for two minutes, then extract.' },
   convoy: { eyebrow: 'THE ROAD OUT', title: 'THE TRUCKS ROLL AT DAWN', how: 'Okoro has trucks. Fill them, and bring people who trust you enough to ride.' },
   dogs:   { eyebrow: 'THE DOGS\' TOWN', title: 'NOBODY LEAVES. NOBODY NEEDS TO.', how: 'Stand with the Rust Dogs until the town is theirs, and yours.' },
   stand:  { eyebrow: 'AL-QASR STANDS', title: 'THE TOWN THAT STAYED', how: 'Make the town safe enough that leaving stops being the point.' },
 };
-const Endings = {
+export const Endings = {
   reqs(id) {
     const s = World.s, T = k => (s.npcs[k].alive ? s.npcs[k].trust : -999), pw = f => Town.power(f), R = (text, ok) => ({ text, ok: !!ok });
     if (id === 'evac') return [R('Radio tower repaired', Tower.stage() >= 3), R('Broadcast held', Tower.stage() >= 4), R('Extract after the signal', Tower.stage() >= 5)];

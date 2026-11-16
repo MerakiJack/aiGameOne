@@ -1,10 +1,13 @@
-'use strict';
+import './player.js';   // load order: see main.js
+import { V3, clamp, pick, rand, rnd } from './util.js';
+import { Sound } from './audio.js';
+import { GRENADE_NAMES, GRENADE_TYPES } from './weapons.js';
 // Things thrown and dropped in the world: grenades (frag, smoke, flash, fire), ammo and gun pickups.
 
-const GRENADE_FUSE = { frag: 2.6, smoke: 1.5, flash: 1.7, fire: 9 };
-const GRENADE_CAP = { frag: 4, smoke: 2, flash: 2 };
+export const GRENADE_FUSE = { frag: 2.6, smoke: 1.5, flash: 1.7, fire: 9 };
+export const GRENADE_CAP = { frag: 4, smoke: 2, flash: 2 };
 
-class Grenade {
+export class Grenade {
   constructor(game, pos, vel, byPlayer, fuse, kind = 'frag') {
     this.g = game; this.pos = pos.clone(); this.vel = vel.clone(); this.byPlayer = byPlayer; this.fuse = fuse; this.done = false; this.kind = kind;
     const M = Grenade.mats || (Grenade.mats = {
@@ -84,7 +87,7 @@ class Grenade {
 Grenade.pool = {};
 
 // ammo dropped by a dead raider
-class Pickup {
+export class Pickup {
   constructor(game, pos) {
     this.g = game; this.pos = pos.clone(); this.pos.y = pos.y > 0.5 ? pos.y : 0; this.t = 0; this.done = false;
     let m = Pickup.pool.pop();
@@ -123,7 +126,7 @@ Pickup.pool = [];
 
 // A gun on the ground (dropped by a sniper, a heavy or a rusher). Taking it makes it your main gun
 // for the rest of the raid, or the rest of a Survival run.
-class GunPickup {
+export class GunPickup {
   constructor(game, pos, key) {
     this.g = game; this.pos = pos.clone(); this.pos.y = pos.y > 0.5 ? pos.y : 0; this.key = key; this.t = 0; this.done = false;
     const mat = GunPickup.mat || (GunPickup.mat = new THREE.MeshStandardMaterial({ color: 0x2c2e31, roughness: 0.5, metalness: 0.7, emissive: 0x151208 }));

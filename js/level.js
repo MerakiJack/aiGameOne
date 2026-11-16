@@ -1,8 +1,13 @@
-'use strict';
+import './destruct.js';   // load order: see main.js
+import { TAU, V3, bevelBoxGeo, boxGeo, canvasTexture, pick, rand, rnd, smooth } from './util.js';
+import { Tex } from './textures.js';
+import { Destruct } from './destruct.js';
+import { buildProps, mergeSceneRange, mergeStatic } from './props.js';
+import { IS_TOUCH } from './touch.js';
 // Builds the map: a walled desert compound with buildings, containers, vehicles and cover.
 
 // Ground height: flat inside the compound walls, rolling (never below 0) beyond them.
-function terrainHeight(x, z) {
+export function terrainHeight(x, z) {
   const edge = Math.max(Math.abs(x), Math.abs(z));
   if (edge < 56) return 0;
   const k = smooth((edge - 56) / 40);
@@ -13,8 +18,8 @@ function terrainHeight(x, z) {
 // ---------------------------------------------------------------- shared assets
 // Textures and materials are made once and shared by every generated map (marked `keep` so
 // disposing a map never frees them).
-let LevelAssets = null;
-function levelAssets() {
+export let LevelAssets = null;
+export function levelAssets() {
   if (LevelAssets) return LevelAssets;
   const lite = IS_TOUCH;
   const T = {};
@@ -87,7 +92,7 @@ function levelAssets() {
 
 // ---------------------------------------------------------------- building kit
 // Builders that add meshes to `scene` (the world, or one map's group) and colliders to `colliders`.
-function makeKit(scene, colliders) {
+export function makeKit(scene, colliders) {
   const { T, M, std, clothMats, roadMat } = levelAssets();
   function addBox(x, y, z, w, h, d, mat, opts = {}) {
     // chamfered edges on anything big enough to show them; tiny or flat pieces stay sharp
@@ -401,7 +406,7 @@ function makeKit(scene, colliders) {
 
 // ---------------------------------------------------------------- static world (built once)
 // Ground, perimeter wall, corner towers and the backdrop beyond the walls.
-function buildStatic(scene) {
+export function buildStatic(scene) {
   const firstChild = scene.children.length;
   const colliders = [];
   const { M, std, groundTex, duneMat } = levelAssets();
@@ -469,7 +474,7 @@ function buildStatic(scene) {
 // ---------------------------------------------------------------- one generated map
 // Builds a plan from generateMap() into `root` (a group under the scene) and returns the level:
 // colliders, navigation, minimap and every gameplay location the raid needs.
-function buildMap(root, plan, staticColliders) {
+export function buildMap(root, plan, staticColliders) {
   const colliders = staticColliders.slice();
   const K = makeKit(root, colliders);
   const { M, addBox } = K;
@@ -574,7 +579,7 @@ function buildMap(root, plan, staticColliders) {
 }
 
 // Checks a built map is playable from the entry point; drops loot spots that can't be reached.
-function validateLevel(level) {
+export function validateLevel(level) {
   const nav = level.nav, reach = nav.flood(level.playerStart.x, level.playerStart.z);
   const ok = (x, z) => { const k = nav.idx(x, z); return k >= 0 && reach[k]; };
   const okNear = (x, z) => ok(x, z) || [[0.8, 0], [-0.8, 0], [0, 0.8], [0, -0.8]].some(([dx, dz]) => ok(x + dx, z + dz));
@@ -604,7 +609,7 @@ function validateLevel(level) {
 }
 
 // Frees a map's geometry and its own materials/textures (shared assets are kept).
-function disposeMap(scene, level) {
+export function disposeMap(scene, level) {
   if (!level || !level.root) return;
   level.root.traverse(o => {
     if (o.geometry && !o.geometry.userData.keep) o.geometry.dispose();
@@ -619,7 +624,7 @@ function disposeMap(scene, level) {
 }
 
 // ---------------- Navigation grid + A* ----------------
-class NavGrid {
+export class NavGrid {
   constructor(colliders, half, cell) {
     this.half = half; this.cell = cell;
     this.n = Math.round(half * 2 / cell);

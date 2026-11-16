@@ -1,8 +1,9 @@
-'use strict';
+import './stats.js';   // load order: see main.js
+import { Settings } from './settings.js';
 // Keyboard and mouse. Physical keys are translated through the player's bindings (Settings) into
 // the default key codes the game logic reads; touch and controller input write those codes directly.
 
-class Input {
+export class Input {
   constructor(game) {
     this.g = game;
     this.keys = new Set(); this.pressed = new Set();

@@ -1,4 +1,13 @@
-'use strict';
+import './dialogue.js';   // load order: see main.js
+import { Bus, V3 } from './util.js';
+import { Enemy } from './enemies.js';
+import { GIFTS, JOBS, NPCS, SOCIAL, TRADES, World, bagText } from './world.js';
+import { Meta } from './progress.js';
+import { Ally, ESCORT_WHO, MISSION_BLOCKS_BY, MISSION_FETCH, MISSION_LINES, MISSION_PAY, PLACE_NAMES, RECOVER_WHAT } from './missions.js';
+import { Tutorial } from './tutorial.js';
+import { Voice } from './voice.js';
+import { CLASSIC_LINES } from './classic.js';
+import { LocalBrain } from './dialogue.js';
 // The newer faces: Tamsin the gunsmith and old Haddad at the well (town), Okoro of the Stillmen
 // (refinery), and Juno, a scout who can be talked into travelling with you and remembers every raid
 // you run together. Everything they need is added here to the tables the older survivors use.
@@ -28,7 +37,7 @@ Object.assign(TRADES, {
 });
 Object.assign(GIFTS, { tamsin: 'gunparts', haddad: 'food', okoro: 'fuel', juno: 'medkit' });
 // what handing someone the one-of-a-kind thing they've been missing gets you
-const UNIQUE_REWARD = {
+export const UNIQUE_REWARD = {
   marlow: { scrap: 8, watch: 1 }, sable: { fuel: 3, radio: 2 }, okoro: { fuel: 4, gunparts: 2 }, ines: { medkit: 3, antibiotics: 1 },
   haddad: { key: 2, food: 2 }, vex: { scrap: 6, plate: 1 }, tamsin: { kit_sup: 1, plate: 1 },
 };
@@ -132,7 +141,7 @@ CLASSIC_LINES.juno = {
   thanks: 'Sure.', delivered: 'That\'s the stuff. Give me a minute and I can walk anywhere.', gift: 'For me? Thanks. Really.',
   bye: 'Watch the roofs.', theft: 'Hey!', attacked: 'What are you doing?!',
 };
-const PEOPLE_LINES = CLASSIC_LINES;
+export const PEOPLE_LINES = CLASSIC_LINES;
 // typed lines in AI mode fall back to these when the server is down
 for (const id of ['tamsin', 'haddad', 'okoro', 'juno']) {
   const L = CLASSIC_LINES[id];
@@ -147,7 +156,7 @@ Object.assign(Voice.CAST, {
   raider2: { want: [/bad news/i, /zarvox/i, /ralph/i, /male/i], pitch: 0.5, rate: 1.1 },
 });
 // where each of them says they live (told to the AI as a fact)
-const PEOPLE_PLACE = {
+export const PEOPLE_PLACE = {
   tamsin: 'a shed in town with a GUNSMITH sign over the door, full of benches and half-built rifles.',
   haddad: 'the old stone well in town, in the open, where everyone comes to draw water.',
   okoro: 'the refinery control room, with a CONTROL ROOM sign over the door, among storage tanks, pipe racks and the flare stack. Red fuel drums are everywhere and they explode when shot.',
@@ -155,7 +164,7 @@ const PEOPLE_PLACE = {
 };
 
 // ------------------------------------------------------------------ Juno, the companion
-const Companion = {
+export const Companion = {
   MAX_LEVEL: 5,
   st() { return World.s.companion; },
   recruited() { return !!World.s.companion; },
@@ -231,8 +240,8 @@ const Companion = {
 
 // Juno in a raid: an ally you can talk to, who gets better the longer you run together
 // (built on first use: the Ally class is defined in a script that loads after this one)
-let CompanionAlly = null;
-function defineCompanion() {
+export let CompanionAlly = null;
+export function defineCompanion() {
   CompanionAlly = class CompanionAlly extends Ally {
     constructor(game, x, z) {
       super(game, 'juno', x, z, { title: 'COMPANION' });

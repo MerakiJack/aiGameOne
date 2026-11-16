@@ -1,4 +1,8 @@
-'use strict';
+import './effects.js';   // load order: see main.js
+import { TAU, V3, canvasTexture, pick, rand, randi, rnd } from './util.js';
+import { terrainHeight } from './level.js';
+import { Post } from './post.js';
+import { IS_TOUCH } from './touch.js';
 // Visual upgrades that cost little per frame:
 //  - normal maps generated from the procedural textures (surface relief under the sun)
 //  - image-based lighting from the sky (soft ambient light + reflections)
@@ -7,7 +11,7 @@
 //  - instanced rocks and rubble
 //  - automatic resolution scaling when the frame rate drops
 
-const Graphics = {
+export const Graphics = {
   // ---------------------------------------------------------------- normal maps
   _normalCanvases: new Map(),
   normalCanvas(img, strength) {

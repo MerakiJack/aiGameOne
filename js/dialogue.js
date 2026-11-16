@@ -1,10 +1,18 @@
-'use strict';
+import './classic.js';   // load order: see main.js
+import { Bus, clamp, pick, rnd } from './util.js';
+import { FACTIONS, ITEMS, JOBS, NPCS, TRADES, World, bagTake, bagText, itemName, permittedActions, situationFor } from './world.js';
+import { Perks } from './progress.js';
+import { esc, trustLabel } from './raid.js';
+import { Bounty, MISSION_DAYS, MISSION_LINES, MISSION_TITLES, Missions, Town } from './missions.js';
+import { Voice } from './voice.js';
+import { Classic } from './classic.js';
+import { UNIQUE_REWARD } from './people.js';
 // Conversations with survivors.
 // The game builds the context and the list of legal actions; the "brain" (Claude through
 // /api/npc, or the offline script below) returns {say, action, trust_shift, remember}.
 // Whatever comes back is validated here before anything happens in the game.
 
-const AI = {
+export const AI = {
   state: 'checking', // checking | online | offline | locked
   model: '',
   failures: 0,
@@ -104,7 +112,7 @@ const AI = {
 };
 
 // ------------------------------------------------------------------ offline brain
-const LocalBrain = {
+export const LocalBrain = {
   lines: {
     marlow: {
       greetNew: ['New face. I\'m Marlow. I trade, I don\'t charity. What do you want?'],
@@ -171,7 +179,7 @@ const LocalBrain = {
 };
 
 // ------------------------------------------------------------------ conversation UI
-class Dialogue {
+export class Dialogue {
   constructor(game) {
     this.g = game;
     this.ai = AI;

@@ -1,4 +1,5 @@
-'use strict';
+import './graphics.js';   // load order: see main.js
+import { IS_TOUCH } from './touch.js';
 // Post-processing: the world and the first-person weapon are drawn into one HDR, multisampled
 // target, then a short chain of full-screen passes turns that into the final picture:
 //   - ambient occlusion from the depth buffer (half resolution, blurred, skipped on phones)
@@ -7,7 +8,7 @@
 // If the device can't render to float textures, Post.on stays false and the game draws
 // straight to the screen as before.
 
-const Post = {
+export const Post = {
   on: false,
 
   canFloat(gl) { return !!(gl && (gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'))); },

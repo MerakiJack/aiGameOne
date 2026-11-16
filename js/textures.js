@@ -1,10 +1,11 @@
-'use strict';
+import './mapgen.js';   // load order: see main.js
+import { RNG, TAU, rnd } from './util.js';
 // Procedural surface textures. Every surface gets three maps built from the same data:
 // colour, a normal map from a floating-point height field (so slopes are smooth, not banded),
 // and a roughness map. Noise is tileable; details that are easier to draw than to compute
 // (cracks, pebbles, nail heads) are drawn with the 2D canvas and folded into the height.
 
-const Tex = (() => {
+export const Tex = (() => {
   const lerpN = (a, b, t) => a + (b - a) * t;
   const sat = (v) => v < 0 ? 0 : v > 1 ? 1 : v;
   const step = (lo, hi, v) => { const t = sat((v - lo) / (hi - lo)); return t * t * (3 - 2 * t); };

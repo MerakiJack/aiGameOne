@@ -1,15 +1,20 @@
-'use strict';
+import './tutorial.js';   // load order: see main.js
+import { Sound } from './audio.js';
+import { ITEMS, NPCS, World, bagAdd, bagCount, bagTake, bagText } from './world.js';
+import { Upg } from './upgrades.js';
+import { tierFor } from './raid.js';
+import { Endings } from './factions.js';
 // The long game: repair the harbour's radio tower over several raids, hold it while the
 // distress call goes out, then extract one last time to be evacuated.
 
-const TOWER_STAGES = [
+export const TOWER_STAGES = [
   { name: 'Transmitter', need: { radio: 4 }, done: 'The transmitter hums. It needs power.' },
   { name: 'Generator', need: { fuel: 4 }, done: 'The generator turns over. The antenna is still dead.' },
   { name: 'Antenna', need: { scrap: 8, watch: 2 }, done: 'The antenna is rewired with gold contacts. The tower is ready to broadcast.' },
 ];
-const BROADCAST_TIME = 120;
+export const BROADCAST_TIME = 120;
 
-const Tower = {
+export const Tower = {
   st() { const s = World.s; if (!s.tower) s.tower = { stage: 0, given: {} }; return s.tower; },
   // 0-2 repairing, 3 ready to broadcast, 4 signal sent (extract to win), 5 evacuated
   stage() { return this.st().stage; },

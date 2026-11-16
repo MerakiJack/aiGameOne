@@ -1,8 +1,15 @@
-'use strict';
+import './progress.js';   // load order: see main.js
+import { pick } from './util.js';
+import { Sound } from './audio.js';
+import { WEAPONS, weaponDef } from './weapons.js';
+import { BAG_SIZE, ITEMS, World, bagAdd, bagTake } from './world.js';
+import { Perks } from './progress.js';
+import { IS_TOUCH } from './touch.js';
+import { Pad } from './gamepad.js';
 // Safehouse upgrades bought with stash items (Extraction only). Levels live in World.s.upgrades
 // and survive death; NEW WORLD resets them.
 
-const UPGRADES = {
+export const UPGRADES = {
   // ---- stash house ----
   S1: { group: 'stash', name: 'Workbench', levels: [
     { cost: { scrap: 6, radio: 1 }, desc: 'Unlocks weapon attachments, Mk II guns and the SMG' },
@@ -81,11 +88,11 @@ const UPGRADES = {
 };
 // attachment kits found in the field build their upgrade for nothing else
 UPGRADES.W1.levels[0].kit = 'kit_optic'; UPGRADES.W2.levels[0].kit = 'kit_mag'; UPGRADES.W4.levels[0].kit = 'kit_grip';
-const UPGRADE_GROUPS = [['stash', 'STASH HOUSE'], ['player', 'PLAYER'], ['weapons', 'WEAPONS']];
-const PRIMARIES = { rifle: null, smg: 'G2', dmr: 'G3', lmg: 'G4', sniper: 'G5' };
-const GUN_UPGRADE = { G2: 'smg', G3: 'dmr', G4: 'lmg', G5: 'sniper' }; // main gun -> upgrade that unlocks it
+export const UPGRADE_GROUPS = [['stash', 'STASH HOUSE'], ['player', 'PLAYER'], ['weapons', 'WEAPONS']];
+export const PRIMARIES = { rifle: null, smg: 'G2', dmr: 'G3', lmg: 'G4', sniper: 'G5' };
+export const GUN_UPGRADE = { G2: 'smg', G3: 'dmr', G4: 'lmg', G5: 'sniper' }; // main gun -> upgrade that unlocks it
 
-const Upg = {
+export const Upg = {
   // Survival runs keep their own upgrades (earned per wave); everything else uses the safehouse's
   st() {
     if (typeof game !== 'undefined' && game && game.mode === 'survival' && game.survUpg) return game.survUpg;
@@ -180,16 +187,16 @@ const Upg = {
 };
 
 // bag size for the current mode
-function bagLimit() { return typeof game !== 'undefined' && game.mode === 'raid' ? Upg.bagSize() : BAG_SIZE; }
+export function bagLimit() { return typeof game !== 'undefined' && game.mode === 'raid' ? Upg.bagSize() : BAG_SIZE; }
 
 // ---- safehouse WORKSHOP section (rendered inside the hub) ----
-const costText = (cost) => Object.entries(cost).map(([k, n]) => {
+export const costText = (cost) => Object.entries(cost).map(([k, n]) => {
   const have = World.s.stash[k] || 0;
   return `<span class="${have >= n ? 'ok' : 'short'}">${n} ${ITEMS[k].name}</span>`;
 }).join(' · ');
-const kitText = (L) => L.kit ? ` <span class="${(World.s.stash[L.kit] || 0) > 0 ? 'ok' : 'dimTxt'}">or 1 ${ITEMS[L.kit].name}</span>` : '';
+export const kitText = (L) => L.kit ? ` <span class="${(World.s.stash[L.kit] || 0) > 0 ? 'ok' : 'dimTxt'}">or 1 ${ITEMS[L.kit].name}</span>` : '';
 
-function renderWorkshop() {
+export function renderWorkshop() {
   const s = World.s;
   const groups = UPGRADE_GROUPS.map(([g, title]) => {
     const cards = Object.entries(UPGRADES).filter(([, U]) => U.group === g).map(([id, U]) => {

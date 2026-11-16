@@ -1,4 +1,12 @@
-'use strict';
+import './enemies.js';   // load order: see main.js
+import { Bus, V3, clamp, damp, dampAngle, pick, radialTexture, rand, rayBox, rnd, roundBoxGeo } from './util.js';
+import { Sound } from './audio.js';
+import { Enemy, EnemyMats } from './enemies.js';
+import { Squad } from './squad.js';
+import { World } from './world.js';
+import { nameTag } from './missions.js';
+import { Coop } from './coop.js';
+import { GRENADE_FUSE } from './entities.js';
 // Specialists, attack dogs and the district warlords.
 //
 //   SNIPER   holds a rooftop. A glint and a red laser warn you while he lines up; break line of
@@ -10,16 +18,16 @@
 //   DOG      fast, low, bites. The Rust Dogs keep them; bounty hunters bring them.
 // Warlords are one per district, each with a trick of his own and something unique in his pack.
 
-const ARCH_NAMES = { sniper: 'SNIPER', rusher: 'RUSHER', heavy: 'HEAVY', shield: 'SHIELD', dog: 'ATTACK DOG' };
-const ARCH_GUN = { sniper: 'sniper', rusher: 'shotgun', heavy: 'lmg' };
+export const ARCH_NAMES = { sniper: 'SNIPER', rusher: 'RUSHER', heavy: 'HEAVY', shield: 'SHIELD', dog: 'ATTACK DOG' };
+export const ARCH_GUN = { sniper: 'sniper', rusher: 'shotgun', heavy: 'lmg' };
 
-const BOSSES = {
+export const BOSSES = {
   butcher: { name: 'KRESNIK "THE BUTCHER"', district: 'town', arch: 'heavy', hp: 950, drop: 'ledger', mech: 'horn', line: 'The Butcher holds the far end of town. He calls his dogs when he bleeds.' },
   moroz:   { name: 'CAPTAIN MOROZ', district: 'harbour', arch: null, hp: 720, drop: 'seal', mech: 'barrage', line: 'Moroz runs the harbour raiders. He never throws one grenade when three will do.' },
   foreman: { name: 'THE FOREMAN', district: 'refinery', arch: 'shield', hp: 820, drop: 'masterkey', mech: 'fire', line: 'The Foreman burns what he can\'t hold. Stay out of the fire.' },
 };
 
-const Foes = {
+export const Foes = {
   mats() {
     if (this._m) return this._m;
     const S = (c, r = 0.85, m = 0) => { const k = new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m }); k.userData.keep = true; return k; };
@@ -235,7 +243,7 @@ const Foes = {
 Foes._v = new V3();
 
 // ------------------------------------------------------------------ attack dogs
-class Dog extends Enemy {
+export class Dog extends Enemy {
   constructor(game, x, z, diff, opts = {}) {
     super(game, x, z, diff, 0);
     this.isDog = true; this.arch = 'dog'; this.noHelmet = true; this.noRetreat = true;

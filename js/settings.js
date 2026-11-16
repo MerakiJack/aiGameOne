@@ -1,8 +1,12 @@
-'use strict';
+import './util.js';   // load order: see main.js
+import { IS_TOUCH } from './touch.js';
+import { Pad } from './gamepad.js';
+import { AimAssist } from './aimassist.js';
+import { Stats } from './stats.js';
 // Player settings: one saved object, the key and controller bindings, and the SETTINGS screen
 // (reachable from the main menu and from the pause menu).
 
-const DIFFICULTY = {
+export const DIFFICULTY = {
   recruit:  { name: 'RECRUIT',  dmg: 0.65, acc: 0.88, regenDelay: 2.8, regen: 46, loot: 1.0, xp: 0.8,  desc: 'Raiders hit softer and miss more. Health comes back quickly.' },
   veteran:  { name: 'VETERAN',  dmg: 1.0,  acc: 1.0,  regenDelay: 3.6, regen: 38, loot: 1.0, xp: 1.0,  desc: 'The game as designed.' },
   hardcore: { name: 'HARDCORE', dmg: 1.4,  acc: 1.1,  regenDelay: 6.0, regen: 22, loot: 1.15, xp: 1.4, desc: 'Raiders hit hard and health comes back slowly. Crates hold a little more.' },
@@ -10,7 +14,7 @@ const DIFFICULTY = {
 
 // action -> [label, default key]. Game code reads the DEFAULT key code; a rebound physical key is
 // translated to it when the key event arrives, so touch and controller input need no changes.
-const ACTIONS = {
+export const ACTIONS = {
   forward: ['Move forward', 'KeyW'], back: ['Move back', 'KeyS'], left: ['Move left', 'KeyA'], right: ['Move right', 'KeyD'],
   sprint: ['Sprint', 'ShiftLeft'], crouch: ['Crouch / slide', 'KeyC'], jump: ['Jump / climb over', 'Space'],
   leanL: ['Lean left', 'KeyZ'], leanR: ['Lean right', 'KeyX'],
@@ -21,14 +25,14 @@ const ACTIONS = {
   pause: ['Pause', 'KeyP'], skip: ['Skip tutorial', 'KeyT'],
 };
 // controller: action -> [label, default button index in the standard mapping]
-const PAD_ACTIONS = {
+export const PAD_ACTIONS = {
   jump: ['Jump / climb over', 0], crouch: ['Crouch / slide', 1], use: ['Use, or reload', 2], nextWeapon: ['Next weapon', 3],
   airstrike: ['Airstrike', 4], grenade: ['Grenade', 5], ads: ['Aim', 6], fire: ['Fire', 7], skip: ['Skip tutorial', 8], pause: ['Pause', 9],
   sprint: ['Sprint', 10], melee: ['Melee / takedown', 11], medkit: ['Medkit', 12], reload: ['Reload', 13], nadeType: ['Change grenade type', 14], map: ['Map', 15],
 };
-const PAD_NAMES = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'BACK', 'START', 'L-STICK', 'R-STICK', 'D-UP', 'D-DOWN', 'D-LEFT', 'D-RIGHT'];
+export const PAD_NAMES = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'BACK', 'START', 'L-STICK', 'R-STICK', 'D-UP', 'D-DOWN', 'D-LEFT', 'D-RIGHT'];
 
-const Settings = {
+export const Settings = {
   KEY: 'iv_settings',
   DEFAULTS: {
     sens: 1, vol: 0.7, volMusic: 0.6, volSfx: 1, volVoice: 1, fov: 78, invertY: false, quality: 'auto',
@@ -101,7 +105,7 @@ const Settings = {
 Settings.load();
 
 // ------------------------------------------------------------------ the SETTINGS screen
-const SettingsUI = {
+export const SettingsUI = {
   tab: 'game', from: null, capture: null,
   TABS: [['game', 'GAME'], ['controls', 'CONTROLS'], ['audio', 'AUDIO'], ['video', 'VIDEO'], ['access', 'ACCESSIBILITY']],
 

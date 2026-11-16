@@ -1,4 +1,8 @@
-'use strict';
+import './foes.js';   // load order: see main.js
+import { TAU, V3, clamp, rand, rnd } from './util.js';
+import { Sound } from './audio.js';
+import { esc } from './raid.js';
+import { Voice } from './voice.js';
 // Squad tactics for raiders. Each raider still runs its own update; this hands out short-lived
 // roles to whoever is in the fight so they work together:
 //   suppress  the closest one with eyes on you holds and keeps firing, even at where you were
@@ -6,7 +10,7 @@
 //   retreat   a badly hurt Raider or Enforcer breaks for cover once (Elites never do)
 // It also punishes camping with a grenade and has Elites push while you reload.
 
-const Squad = {
+export const Squad = {
   t: 0, campT: 0, anchor: null, sayT: 0, side: 1,
 
   reset() { this.t = 0; this.campT = 0; this.anchor = null; this.sayT = 0; },

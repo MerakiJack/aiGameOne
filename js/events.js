@@ -1,11 +1,21 @@
-'use strict';
+import './people.js';   // load order: see main.js
+import { Bus, TAU, V3, damp, lerp, pick, rand, rnd } from './util.js';
+import { Sound } from './audio.js';
+import { Enemy } from './enemies.js';
+import { Foes } from './foes.js';
+import { FACTIONS, NPCS, World, bagAdd } from './world.js';
+import { Meta, Perks } from './progress.js';
+import { LootCrate, Survivor } from './survivors.js';
+import { esc, richLoot, tierFor } from './raid.js';
+import { Town, nameTag } from './missions.js';
+import { Tutorial } from './tutorial.js';
 // Things that happen to a raid whether you like it or not:
 //   Weather     a sandstorm can roll in part-way through: you can't see, and neither can they
 //   RaidEvents  one random event in most raids: a supply drop, raiders hitting a faction's door,
 //               a convoy crossing town, or someone taken captive
 
 // ------------------------------------------------------------------ sandstorms
-const Weather = {
+export const Weather = {
   k: 0, state: 'clear', t: 0, at: null, base: null, emitT: 0,
   STORM: new THREE.Color(0xb48a56),
 
@@ -63,8 +73,8 @@ Bus.on('update', (g, dt) => Weather.update(g, dt));
 Bus.on('raidEnd', (g, raid, info) => { if (info.how === 'extract' && Weather.state === 'storm') Meta.stat('stormExtracts'); });
 
 // ------------------------------------------------------------------ random raid events
-const EVENT_NAMES = { drop: 'SUPPLY DROP', fight: 'FIREFIGHT', convoy: 'CONVOY', hostage: 'CAPTIVE' };
-const RaidEvents = {
+export const EVENT_NAMES = { drop: 'SUPPLY DROP', fight: 'FIREFIGHT', convoy: 'CONVOY', hostage: 'CAPTIVE' };
+export const RaidEvents = {
   plan(g, raid) {
     raid.ev = null; raid.evDone = false;
     const roll = g.daily ? g.dailyRng : rnd;

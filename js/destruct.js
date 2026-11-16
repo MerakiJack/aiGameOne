@@ -1,9 +1,12 @@
-'use strict';
+import './textures.js';   // load order: see main.js
+import { Bus, TAU, V3, bevelBoxGeo, rand, rnd } from './util.js';
+import { Sound } from './audio.js';
+import { Coop } from './coop.js';
 // Things in a map that can be destroyed or opened: wooden crates (cover that splinters), red fuel
 // drums (shoot one and it explodes, setting off its neighbours), and the locked storeroom door.
 // They are instanced meshes built after the static world, so removing one is cheap.
 
-const Destruct = {
+export const Destruct = {
   CRATE_HP: 130, FUEL_HP: 26,
 
   build(root, colliders, plan, M) {

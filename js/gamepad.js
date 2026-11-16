@@ -1,4 +1,8 @@
-'use strict';
+import './touch.js';   // load order: see main.js
+import { clamp } from './util.js';
+import { Settings, SettingsUI } from './settings.js';
+import { Screens } from './screens.js';
+import { IS_TOUCH } from './touch.js';
 // Controller support through the browser Gamepad API (Xbox, PlayStation, Steam Deck, clip-on
 // phone pads: anything that reports the "standard" layout). In a raid the pad feeds the same
 // Input object the keyboard, mouse and touch controls use. In menus it moves a focus ring.
@@ -9,7 +13,7 @@
 //   Y switch weapon                        D-pad up: medkit   D-pad down: reload
 //   Start pause                            Back: skip the tutorial
 
-const Pad = {
+export const Pad = {
   active: false,      // the pad was the last thing the player used (prompts show pad buttons)
   connected: false,
   prev: [], focus: null, navT: 0, sprint: false,
@@ -137,4 +141,4 @@ const Pad = {
 };
 
 // the right words for "use" on whatever the player is holding
-function useHint() { return IS_TOUCH && !Pad.active ? 'TAP <b>USE</b>' : `PRESS <b>${Settings.hint('use')}</b>`; }
+export function useHint() { return IS_TOUCH && !Pad.active ? 'TAP <b>USE</b>' : `PRESS <b>${Settings.hint('use')}</b>`; }

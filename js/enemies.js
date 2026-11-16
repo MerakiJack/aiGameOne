@@ -1,7 +1,18 @@
-'use strict';
+import './weapons.js';   // load order: see main.js
+import { Bus, TAU, V3, angleDiff, canvasTexture, clamp, damp, dampAngle, lerp, rand, randi, rayBox, rnd, roundBoxGeo } from './util.js';
+import { Sound } from './audio.js';
+import { Tex } from './textures.js';
+import { levelAssets } from './level.js';
+import { mergeStatic } from './props.js';
+import { ARCH_NAMES } from './foes.js';
+import { Squad } from './squad.js';
+import { Perks } from './progress.js';
+import { allyTargetFor } from './missions.js';
+import { Weather } from './events.js';
+import { Coop } from './coop.js';
 // Hostile soldier AI
 
-const EnemyMats = (() => {
+export const EnemyMats = (() => {
   let m = null;
   return () => {
     if (m) return m;
@@ -36,13 +47,13 @@ const EnemyMats = (() => {
 
 // Raider tiers (Extraction): later in a raid, tougher raiders show up. Survival and the
 // survivors always use tier 0.
-const ENEMY_TIERS = [
+export const ENEMY_TIERS = [
   { name: 'RAIDER',   hp: 100, acc: 1,    dmg: 1,    react: 1,    speed: 1,    nade: 1,    pts: 0 },
   { name: 'ENFORCER', hp: 150, acc: 1.15, dmg: 1.15, react: 0.8,  speed: 1.05, nade: 0.8,  pts: 50 },
   { name: 'ELITE',    hp: 220, acc: 1.3,  dmg: 1.3,  react: 0.65, speed: 1.1,  nade: 0.65, pts: 150 },
 ];
 
-class Enemy {
+export class Enemy {
   constructor(game, x, z, wave, tier = 0) {
     this.tier = tier; const TD = ENEMY_TIERS[tier];
     // stealth: how sure this one is that you're there (0 unaware .. 1 has made you), and where they're going to look

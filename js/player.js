@@ -1,7 +1,13 @@
-'use strict';
+import './input.js';   // load order: see main.js
+import { Bus, V3, clamp, damp, lerp, rand, smooth } from './util.js';
+import { Sound } from './audio.js';
+import { Perks } from './progress.js';
+import { IS_TOUCH } from './touch.js';
+import { Pad } from './gamepad.js';
+import { AimAssist } from './aimassist.js';
 // The player: looking, moving, leaning, climbing over cover, ladders, health and armour.
 
-class Player {
+export class Player {
   constructor(game) {
     this.g = game;
     this.pos = new V3(); this.vel = new V3(); this.eyePos = new V3();

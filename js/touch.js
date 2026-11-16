@@ -1,13 +1,15 @@
-'use strict';
+import './coop.js';   // load order: see main.js
+import { Survivor } from './survivors.js';
+import { Screens } from './screens.js';
 // Touch controls for phones and tablets: floating move stick, drag-to-look,
 // and on-screen buttons that feed the same Input object the keyboard/mouse use.
 
-const IS_TOUCH = (() => {
+export const IS_TOUCH = (() => {
   try {
     return matchMedia('(hover: none) and (pointer: coarse)').matches || (navigator.maxTouchPoints > 0 && !matchMedia('(pointer: fine)').matches);
   } catch (e) { return false; }
 })();
-const IS_STANDALONE = (() => {
+export const IS_STANDALONE = (() => {
   try {
     return !!navigator.standalone || matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches;
   } catch (e) { return false; }
@@ -19,7 +21,7 @@ if (IS_STANDALONE) document.documentElement.classList.add('standalone');
 document.addEventListener('gesturestart', e => e.preventDefault());
 document.addEventListener('dblclick', e => e.preventDefault());
 
-class TouchControls {
+export class TouchControls {
   constructor(game) {
     this.g = game;
     this.inp = game.input;

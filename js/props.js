@@ -1,9 +1,11 @@
-'use strict';
+import './level.js';   // load order: see main.js
+import { TAU, V3, rand, randi, rnd } from './util.js';
+import { levelAssets, terrainHeight } from './level.js';
 // Set dressing: palm trees, power poles with sagging wires, oil barrels, tire stacks and rubble piles.
 // Each kind is merged into one mesh, so the whole set costs a handful of draw calls.
 
 // Merge geometries (each with a transform) into one non-indexed BufferGeometry with position/normal/uv.
-function mergeGeos(list) {
+export function mergeGeos(list) {
   let n = 0;
   const parts = list.map(({ geo, m }) => {
     const g = (geo.index ? geo.toNonIndexed() : geo.clone());
@@ -36,7 +38,7 @@ function mergeGeos(list) {
 // Merge a group's direct mesh children that share a material into one mesh per material,
 // recursing into child groups. Cuts draw calls for models built from many small parts.
 // Meshes with children, transparent meshes and anything in `keep` stay separate.
-function mergeStatic(group, keep = []) {
+export function mergeStatic(group, keep = []) {
   const buckets = new Map();
   for (const c of group.children.slice()) {
     if (c.isMesh && !c.isInstancedMesh && !c.children.length && !keep.includes(c) && !c.material.transparent) {
@@ -56,7 +58,7 @@ function mergeStatic(group, keep = []) {
 
 // Merge the static meshes added to `scene` since child index `start`, grouped by material and
 // shadow flags. The level is hundreds of boxes; this turns them into a few dozen draw calls.
-function mergeSceneRange(scene, start) {
+export function mergeSceneRange(scene, start) {
   const buckets = new Map();
   for (const c of scene.children.slice(start)) {
     if (!c.isMesh || c.isInstancedMesh || c.children.length || c.material.transparent) continue;
@@ -75,8 +77,8 @@ function mergeSceneRange(scene, start) {
 }
 
 // Materials for props are made once and shared by every map.
-let PropMats = null;
-function propMats(M) {
+export let PropMats = null;
+export function propMats(M) {
   if (PropMats) return PropMats;
   const { T, std } = levelAssets();
   const P = {
@@ -101,7 +103,7 @@ function propMats(M) {
 
 // Palms, power line, barrels, tires, sand drifts, burning barrels and rubble for one map plan.
 // Returns the fire positions (flames and smoke are emitted by Graphics).
-function buildProps(scene, colliders, addCollider, M, plan) {
+export function buildProps(scene, colliders, addCollider, M, plan) {
   const PM = propMats(M);
   const mat4 = (x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) =>
     new THREE.Matrix4().compose(new V3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')), new V3(sx, sy, sz));

@@ -1,4 +1,6 @@
-'use strict';
+import './settings.js';   // load order: see main.js
+import { clamp, damp, pick, rand, randi, rnd } from './util.js';
+import { IS_TOUCH } from './touch.js';
 // Fully synthesized sound (no audio files): effects, a positional mix with HRTF panning, wall
 // occlusion and indoor reverb, an ambient soundscape, and an adaptive music score.
 //
@@ -6,7 +8,7 @@
 //                                                             music bus ---+
 //                                                 sfx bus -> reverb send --+
 
-const Sound = (() => {
+export const Sound = (() => {
   let ctx = null, master = null, sfx = null, musicBus = null, muffle = null, revWet = null, noiseBuf = null;
   let lastHit = 0, pending = null, indoor = 0, muffleK = 0, deafT = 0;
   const L = { x: 0, y: 0, z: 0, yaw: 0 };           // the listener (camera), updated every frame

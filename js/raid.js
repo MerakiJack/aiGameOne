@@ -1,9 +1,27 @@
-'use strict';
+import './survivors.js';   // load order: see main.js
+import { Bus, TAU, V3, clamp, pick, rand, rnd } from './util.js';
+import { DIFFICULTY } from './settings.js';
+import { Sound } from './audio.js';
+import { planDepth } from './mapgen.js';
+import { Destruct } from './destruct.js';
+import { BOSSES, Dog, Foes } from './foes.js';
+import { CACHE_LOOT, FACTIONS, ITEMS, JOBS, JOB_DAYS, MUTATORS, NPCS, SOCIAL, World, bagAdd, bagCount, bagTake, bagText, bagValue } from './world.js';
+import { Meta, Perks } from './progress.js';
+import { Upg, bagLimit, renderWorkshop } from './upgrades.js';
+import { ExtractZone, LootCrate, Survivor } from './survivors.js';
+import { Bounty, MISSION_DAYS, Missions, Town } from './missions.js';
+import { Tutorial } from './tutorial.js';
+import { Tower } from './endgame.js';
+import { Voice } from './voice.js';
+import { Companion, PEOPLE_LINES } from './people.js';
+import { RaidEvents } from './events.js';
+import { Bulletin, Daily, Debrief, hubExtras } from './screens.js';
+import { Coop } from './coop.js';
 // Extraction mode: one raid into town, and the safehouse screen between raids.
 
-const LOOT_TABLE = [['scrap', 35], ['food', 18], ['fuel', 12], ['medkit', 9], ['radio', 9], ['antibiotics', 6], ['watch', 7]];
+export const LOOT_TABLE = [['scrap', 35], ['food', 18], ['fuel', 12], ['medkit', 9], ['radio', 9], ['antibiotics', 6], ['watch', 7]];
 // What a crate tends to hold depends on where it is (tags come from the map generator).
-const LOOT_BY_TAG = {
+export const LOOT_BY_TAG = {
   house: [['food', 24], ['scrap', 22], ['medkit', 10], ['radio', 10], ['watch', 10], ['antibiotics', 6], ['fuel', 4]],
   warehouse: [['scrap', 40], ['radio', 16], ['fuel', 14], ['food', 10], ['watch', 6], ['medkit', 6]],
   yard: [['scrap', 38], ['fuel', 16], ['radio', 12], ['food', 12], ['watch', 6], ['medkit', 6]],
@@ -11,23 +29,23 @@ const LOOT_BY_TAG = {
   clinic: [['medkit', 28], ['antibiotics', 18], ['food', 18], ['scrap', 20]],
   open: LOOT_TABLE,
 };
-const RARE = { medkit: 1, radio: 1, antibiotics: 1, watch: 1, plate: 1, key: 1, gunparts: 1 };
+export const RARE = { medkit: 1, radio: 1, antibiotics: 1, watch: 1, plate: 1, key: 1, gunparts: 1 };
 // a little of the deeper loot turns up everywhere
-const LOOT_EXTRA = [['plate', 5], ['key', 3], ['gunparts', 4]];
+export const LOOT_EXTRA = [['plate', 5], ['key', 3], ['gunparts', 4]];
 // what's worth a key or a climb: strongboxes, the storeroom, rooftop stashes, supply drops, warlords
-const LOOT_RICH = [['plate', 20], ['gunparts', 20], ['watch', 14], ['antibiotics', 10], ['radio', 10], ['key', 5], ['kit_sup', 6], ['kit_optic', 6], ['kit_mag', 6], ['kit_grip', 6]];
-function rollRich() { const tot = LOOT_RICH.reduce((a, [, w]) => a + w, 0); let r = rnd() * tot; for (const [k, w] of LOOT_RICH) { if ((r -= w) <= 0) return k; } return 'plate'; }
-function richLoot(n) { const out = {}; for (let i = 0; i < n; i++) bagAdd(out, rollRich()); return out; }
+export const LOOT_RICH = [['plate', 20], ['gunparts', 20], ['watch', 14], ['antibiotics', 10], ['radio', 10], ['key', 5], ['kit_sup', 6], ['kit_optic', 6], ['kit_mag', 6], ['kit_grip', 6]];
+export function rollRich() { const tot = LOOT_RICH.reduce((a, [, w]) => a + w, 0); let r = rnd() * tot; for (const [k, w] of LOOT_RICH) { if ((r -= w) <= 0) return k; } return 'plate'; }
+export function richLoot(n) { const out = {}; for (let i = 0; i < n; i++) bagAdd(out, rollRich()); return out; }
 // a one-of-a-kind item this world hasn't turned up yet (the warlords carry their own)
-function pickUnique() { const open = ['locket', 'blackbox', 'dogtags', 'schematic'].filter(k => !World.s.found[k]); return open.length ? pick(open) : null; }
+export function pickUnique() { const open = ['locket', 'blackbox', 'dogtags', 'schematic'].filter(k => !World.s.found[k]); return open.length ? pick(open) : null; }
 // the harbour: fuel, parts and valuables in the stacks; little food or medicine
-const LOOT_HARBOUR = [['fuel', 26], ['scrap', 26], ['radio', 20], ['watch', 12], ['medkit', 6], ['antibiotics', 4], ['food', 6]];
-const LOOT_REFINERY = [['fuel', 34], ['scrap', 24], ['gunparts', 12], ['radio', 10], ['watch', 8], ['medkit', 6], ['food', 6]];
-const RAID_CRATES = 13;
+export const LOOT_HARBOUR = [['fuel', 26], ['scrap', 26], ['radio', 20], ['watch', 12], ['medkit', 6], ['antibiotics', 4], ['food', 6]];
+export const LOOT_REFINERY = [['fuel', 34], ['scrap', 24], ['gunparts', 12], ['radio', 10], ['watch', 8], ['medkit', 6], ['food', 6]];
+export const RAID_CRATES = 13;
 // Raider tiers by time in the raid (seconds): Enforcers start arriving after TIER_TIMES[1],
 // Elites after TIER_TIMES[2]. Their share of each reinforcement grows the longer you stay.
-const TIER_TIMES = [0, 150, 300];
-function tierFor(t) {
+export const TIER_TIMES = [0, 150, 300];
+export function tierFor(t) {
   const p1 = clamp((t - TIER_TIMES[1]) / 150, 0, 1) * 0.6;
   const p2 = clamp((t - TIER_TIMES[2]) / 180, 0, 1) * 0.55;
   const r = rnd();
@@ -36,12 +54,12 @@ function tierFor(t) {
   return 0;
 }
 // what a dead raider carries: [chance of a pack, items, risk for rollLoot]
-const TIER_DROPS = [[0.4, 1, 0.5], [0.75, 2, 0.75], [1, 3, 1]];
-const TIER_PACK = ['RAIDER PACK', 'ENFORCER PACK', 'ELITE PACK'];
-const CHECKPOINT_TIME = 15; // seconds you can stand on Rust Dogs ground without talking to Vex
+export const TIER_DROPS = [[0.4, 1, 0.5], [0.75, 2, 0.75], [1, 3, 1]];
+export const TIER_PACK = ['RAIDER PACK', 'ENFORCER PACK', 'ELITE PACK'];
+export const CHECKPOINT_TIME = 15; // seconds you can stand on Rust Dogs ground without talking to Vex
 
 // risk 0..1: deeper into town rolls rare items more often
-function rollLoot(tag = 'open', risk = 0.5) {
+export function rollLoot(tag = 'open', risk = 0.5) {
   const harbour = typeof game !== 'undefined' && game && game.level && game.level.biome === 'harbour';
   const refinery = typeof game !== 'undefined' && game && game.level && game.level.biome === 'refinery';
   const table = (harbour ? LOOT_HARBOUR : refinery ? LOOT_REFINERY : LOOT_BY_TAG[tag] || LOOT_TABLE).concat(LOOT_EXTRA).map(([k, w]) => [k, w * (RARE[k] ? 0.7 + risk * 1.1 : 1)]);
@@ -51,7 +69,7 @@ function rollLoot(tag = 'open', risk = 0.5) {
   return 'scrap';
 }
 
-class Raid {
+export class Raid {
   constructor(game) {
     this.g = game;
     this.active = false;
@@ -581,10 +599,10 @@ class Raid {
 }
 
 // ------------------------------------------------------------------ safehouse screen
-const trustLabel = t => t <= -50 ? 'Hostile' : t <= -15 ? 'Distrustful' : t < 15 ? 'Neutral' : t < 50 ? 'Friendly' : 'Trusted';
-const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+export const trustLabel = t => t <= -50 ? 'Hostile' : t <= -15 ? 'Distrustful' : t < 15 ? 'Neutral' : t < 50 ? 'Friendly' : 'Trusted';
+export const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-function renderHub(game) {
+export function renderHub(game) {
   const s = World.s, el = document.getElementById('hubBody');
   const stash = Object.entries(s.stash).filter(([, n]) => n > 0);
   const npcCards = Object.entries(NPCS).map(([id, def]) => {

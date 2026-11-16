@@ -1,7 +1,8 @@
-'use strict';
+import './props.js';   // load order: see main.js
+import { TAU, V3, canvasTexture, radialTexture, rand } from './util.js';
 // Particles, decals, tracers, flashes, explosions
 
-class Particles {
+export class Particles {
   constructor(scene, max, additive) {
     this.max = max;
     this.pos = new Float32Array(max * 3);
@@ -89,7 +90,7 @@ class Particles {
   clear() { this.life.fill(0); }
 }
 
-class Effects {
+export class Effects {
   constructor(scene) {
     this.scene = scene;
     this.dust = new Particles(scene, 2500, false);

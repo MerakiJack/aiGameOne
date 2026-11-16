@@ -1,8 +1,44 @@
-'use strict';
+import './hud.js';   // load order: see main.js
+import { Bus, TAU, V3, clamp, damp, lerp, pick, rand, rayBox, rnd, smooth } from './util.js';
+import { DIFFICULTY, Settings, SettingsUI } from './settings.js';
+import { Sound } from './audio.js';
+import { generateMap, newSeed, withSeed } from './mapgen.js';
+import { Tex } from './textures.js';
+import { Destruct } from './destruct.js';
+import { buildMap, buildStatic, disposeMap, validateLevel } from './level.js';
+import { Effects } from './effects.js';
+import { Graphics } from './graphics.js';
+import { Post } from './post.js';
+import { Arsenal } from './weapons.js';
+import { ENEMY_TIERS } from './enemies.js';
+import { BOSSES, Foes } from './foes.js';
+import { Squad } from './squad.js';
+import { JOBS, NPCS, World, bagCount, bagTake, bagText } from './world.js';
+import { Contracts, Meta, Perks } from './progress.js';
+import { Upg, bagLimit } from './upgrades.js';
+import { Survivor } from './survivors.js';
+import { Raid, esc, renderHub } from './raid.js';
+import { Town } from './missions.js';
+import { Tutorial } from './tutorial.js';
+import { Tower } from './endgame.js';
+import { Voice } from './voice.js';
+import { AI, Dialogue } from './dialogue.js';
+import { Companion } from './people.js';
+import { Weather } from './events.js';
+import { Endings, Factions } from './factions.js';
+import { Debrief, Screens } from './screens.js';
+import { Coop } from './coop.js';
+import { IS_TOUCH, TouchControls } from './touch.js';
+import { Pad } from './gamepad.js';
+import { Stats } from './stats.js';
+import { Input } from './input.js';
+import { Player } from './player.js';
+import { GRENADE_FUSE, Grenade, GunPickup, Pickup } from './entities.js';
+import { HUD } from './hud.js';
 // Main game: world queries, combat, waves, killstreaks, the render loop.
 
 // ------------------------------------------------------------------ Game
-class GameApp {
+export class GameApp {
   constructor() {
     this.state = 'menu';
     this.time = 0;
@@ -1044,8 +1080,3 @@ window.addEventListener('load', () => {
   };
   if (new URLSearchParams(location.search).has('fastboot') || !box) finish(); else setTimeout(stepBoot, 30);
 });
-
-// Everything the tests and the console need, by name. (Top-level const/class declarations in
-// classic scripts are not properties of window, so they are looked up on demand.)
-window.IV = new Proxy({}, { get: (_, k) => { try { return (0, eval)(String(k)); } catch (e) { return undefined; } }, has: () => true });
-

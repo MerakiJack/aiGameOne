@@ -1,8 +1,22 @@
-'use strict';
+import './entities.js';   // load order: see main.js
+import { Bus, TAU, V3, clamp, lerp } from './util.js';
+import { Settings } from './settings.js';
+import { Sound } from './audio.js';
+import { GRENADE_NAMES, GRENADE_TYPES, WEAPONS } from './weapons.js';
+import { ITEMS, JOBS, MUTATORS, NPCS, World, bagCount } from './world.js';
+import { Perks } from './progress.js';
+import { Upg, bagLimit } from './upgrades.js';
+import { esc } from './raid.js';
+import { Missions } from './missions.js';
+import { Tower } from './endgame.js';
+import { RaidEvents, Weather } from './events.js';
+import { Coop } from './coop.js';
+import { IS_TOUCH } from './touch.js';
+import { Pad, useHint } from './gamepad.js';
 // Heads-up display: crosshair, ammo, minimap, prompts, banners, indicators.
 
 // ------------------------------------------------------------------ HUD
-class HUD {
+export class HUD {
   constructor(game) {
     this.g = game;
     const $ = (id) => document.getElementById(id);

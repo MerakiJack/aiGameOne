@@ -1,7 +1,12 @@
-'use strict';
+import './upgrades.js';   // load order: see main.js
+import { V3, damp, dampAngle } from './util.js';
+import { Enemy, EnemyMats } from './enemies.js';
+import { FACTIONS, NPCS, bagAdd, bagCount } from './world.js';
+import { bagLimit } from './upgrades.js';
+import { Coop } from './coop.js';
 // Survivors (talkable NPCs that can turn hostile), loot containers and extraction zones.
 
-class Survivor extends Enemy {
+export class Survivor extends Enemy {
   constructor(game, id, x, z, opts = {}) {
     Survivor._def = NPCS[id]; Survivor._guard = !!opts.guard;
     super(game, x, z, opts.difficulty || 3);
@@ -131,7 +136,7 @@ class Survivor extends Enemy {
 }
 
 // ------------------------------------------------------------------ loot containers
-class LootCrate {
+export class LootCrate {
   constructor(game, x, z, loot, opts = {}) {
     this.g = game; this.pos = new V3(x, opts.y || 0, z); this.loot = Object.assign({}, loot);
     this.owner = opts.owner || null; this.kind = opts.kind || 'crate'; this.locked = !!opts.locked;
@@ -179,7 +184,7 @@ class LootCrate {
 }
 
 // ------------------------------------------------------------------ extraction
-class ExtractZone {
+export class ExtractZone {
   constructor(game, x, z) {
     this.g = game; this.pos = new V3(x, 0, z); this.r = 3.2;
     const ring = new THREE.Mesh(new THREE.RingGeometry(this.r - 0.25, this.r, 40),

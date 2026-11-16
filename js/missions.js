@@ -1,4 +1,14 @@
-'use strict';
+import './raid.js';   // load order: see main.js
+import { Bus, TAU, V3, angleDiff, clamp, damp, dampAngle, pick, rand, randi, rnd } from './util.js';
+import { Sound } from './audio.js';
+import { planDepth } from './mapgen.js';
+import { Enemy } from './enemies.js';
+import { Dog } from './foes.js';
+import { FACTIONS, ITEMS, NPCS, World, bagAdd, bagCount, bagTake, bagText, itemName } from './world.js';
+import { Perks } from './progress.js';
+import { LootCrate, Survivor } from './survivors.js';
+import { esc, rollLoot } from './raid.js';
+import { Companion } from './people.js';
 // Things the survivors can set in motion beyond talk:
 //  - Missions: built from a fixed set of blocks. The game works out which concrete missions are
 //    possible right now and what they pay; the AI (or the classic script) only picks one, names it
@@ -7,32 +17,32 @@
 //  - Bounties: a survivor you've wronged can put a price on your head; hunters come for you.
 //  - Faction power: what you do for or against a group changes how much of the town it holds.
 
-const MISSION_DAYS = 3;
-const MISSION_TITLES = { fetch: 'Supply run', kill: 'Thin them out', plant: 'Listening post', recover: 'Lost shipment', eliminate: 'Cut off the head', escort: 'Safe passage' };
-const PLACE_NAMES = { vex: 'the Rust Dogs\' warehouse', marlow: 'the trading post', ines: 'the clinic', sable: 'the harbour office' };
-const ESCORT_WHO = { marlow: 'runner', ines: 'settler', vex: 'courier', sable: 'deckhand' };
-const RECOVER_WHAT = { marlow: 'shipment', ines: 'medicine parcel', vex: 'strongbox', sable: 'manifest case' };
+export const MISSION_DAYS = 3;
+export const MISSION_TITLES = { fetch: 'Supply run', kill: 'Thin them out', plant: 'Listening post', recover: 'Lost shipment', eliminate: 'Cut off the head', escort: 'Safe passage' };
+export const PLACE_NAMES = { vex: 'the Rust Dogs\' warehouse', marlow: 'the trading post', ines: 'the clinic', sable: 'the harbour office' };
+export const ESCORT_WHO = { marlow: 'runner', ines: 'settler', vex: 'courier', sable: 'deckhand' };
+export const RECOVER_WHAT = { marlow: 'shipment', ines: 'medicine parcel', vex: 'strongbox', sable: 'manifest case' };
 // what each survivor asks for, and what they pay with: [item, weight]
-const MISSION_FETCH = {
+export const MISSION_FETCH = {
   marlow: [['fuel', 2], ['radio', 1], ['watch', 1], ['scrap', 5]],
   ines: [['antibiotics', 1], ['food', 3], ['medkit', 2], ['antibiotics', 2]],
   vex: [['watch', 1], ['radio', 2], ['fuel', 2]],
   sable: [['food', 3], ['medkit', 1], ['scrap', 6], ['antibiotics', 1]],
 };
-const MISSION_PAY = {
+export const MISSION_PAY = {
   marlow: ['scrap', 'scrap', 'fuel', 'watch', 'medkit'],
   ines: ['medkit', 'food', 'antibiotics', 'medkit'],
   vex: ['scrap', 'scrap', 'radio', 'antibiotics'],
   sable: ['fuel', 'radio', 'scrap', 'fuel', 'watch'],
 };
-const MISSION_BLOCKS_BY = {
+export const MISSION_BLOCKS_BY = {
   marlow: ['fetch', 'recover', 'plant', 'escort', 'kill'],
   ines: ['fetch', 'escort', 'recover', 'eliminate'],
   vex: ['kill', 'eliminate', 'plant', 'recover', 'fetch'],
   sable: ['fetch', 'recover', 'kill', 'eliminate', 'escort'],
 };
 // Classic (no-AI) pitch lines
-const MISSION_LINES = {
+export const MISSION_LINES = {
   marlow: {
     fetch: 'Stock\'s thin. Bring me what\'s on this list and I\'ll make it worth the walk.',
     recover: 'A shipment of mine never arrived. It\'s sitting in a crate deep in town. Bring it back sealed.',
@@ -62,7 +72,7 @@ const MISSION_LINES = {
   },
 };
 
-const Missions = {
+export const Missions = {
   all() { const s = World.s; if (!s.missions) s.missions = {}; return s.missions; },
   active(giver) { return Object.values(this.all()).filter(m => m.state === 'active' && (!giver || m.giver === giver)); },
   placeName(target) { return PLACE_NAMES[target] || 'the far road out of town'; },
@@ -362,7 +372,7 @@ const Missions = {
 };
 
 // ------------------------------------------------------------------ bounties
-const Bounty = {
+export const Bounty = {
   price() { return 6; },
   place(by) {
     World.s.bounty = { by, raids: 3 };
@@ -425,7 +435,7 @@ const Bounty = {
 
 // ------------------------------------------------------------------ faction power
 // 0..3 per faction. It changes what the map generator and the raid put in town.
-const Town = {
+export const Town = {
   st() { const s = World.s; if (!s.power) s.power = { traders: 1, settlers: 1, dogs: 1, raiders: 1 }; if (!s.powerPts) s.powerPts = {}; return s.power; },
   power(f) { return this.st()[f] ?? 1; },
   leader(f) { return Object.keys(NPCS).find(id => NPCS[id].faction === f); },
@@ -499,7 +509,7 @@ const Town = {
 
 // ------------------------------------------------------------------ small helpers
 // floating name over an enemy (lieutenants, bounty hunters)
-function nameTag(e, title, sub, col) {
+export function nameTag(e, title, sub, col) {
   const c = document.createElement('canvas'); c.width = 256; c.height = 64;
   const g = c.getContext('2d');
   g.font = 'bold 28px Rajdhani, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -514,7 +524,7 @@ function nameTag(e, title, sub, col) {
 }
 
 // a glowing ring on the ground where something has to be done
-class ObjectiveMarker {
+export class ObjectiveMarker {
   constructor(game, pos, kind, m) {
     this.g = game; this.pos = pos.clone(); this.kind = kind; this.m = m;
     const mat = new THREE.MeshBasicMaterial({ color: 0xffc23a, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false });
@@ -530,7 +540,7 @@ class ObjectiveMarker {
 
 // ------------------------------------------------------------------ allies
 // One of a survivor's people, following the operator and shooting at whoever shoots at them.
-class Ally extends Survivor {
+export class Ally extends Survivor {
   constructor(game, leader, x, z, opts = {}) {
     super(game, leader, x, z, { guard: true, difficulty: game.raid.diff, yaw: opts.yaw });
     this.ally = true; this.escort = opts.escort || null;
@@ -633,7 +643,7 @@ class Ally extends Survivor {
 }
 
 // an ally a raider might shoot instead of the operator: closer than the operator and in view
-function allyTargetFor(g, enemy, playerDist) {
+export function allyTargetFor(g, enemy, playerDist) {
   if (g.mode !== 'raid') return null;
   for (const a of g.survivors) {
     if (!a.ally || a.dead || a.hostile) continue;

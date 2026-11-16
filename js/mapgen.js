@@ -1,4 +1,5 @@
-'use strict';
+import './audio.js';   // load order: see main.js
+import { RNG, TAU, clamp, pick, rand, randi, rnd } from './util.js';
 // Procedural town generator. generateMap(seed) returns a plain-data plan; js/level.js turns the
 // plan into geometry. Everything random here goes through rnd() (js/util.js), which withSeed() swaps for
 // a seeded generator, so the same seed always produces the same town.
@@ -7,7 +8,7 @@
 // the far wall, plus a cross street, T-junction or alley; buildings from the kit facing the streets;
 // the Rust Dogs' warehouse always on the far side; cover, props and loot spots in the open ground.
 
-function mulberry32(a) {
+export function mulberry32(a) {
   return function () {
     a |= 0; a = (a + 0x6D2B79F5) | 0;
     let t = Math.imul(a ^ (a >>> 15), 1 | a);
@@ -15,21 +16,21 @@ function mulberry32(a) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
-function withSeed(seed, fn) {
+export function withSeed(seed, fn) {
   const orig = RNG.next;
   RNG.next = mulberry32(seed);
   try { return fn(); } finally { RNG.next = orig; }
 }
-function newSeed() { return (Math.random() * 2147483647) >>> 0; }
+export function newSeed() { return (Math.random() * 2147483647) >>> 0; }
 
-const MAPGEN = {
+export const MAPGEN = {
   limit: 46.5,      // building/item footprints stay inside this (perimeter inner face is 49.5, towers reach 47)
   bldGap: 4.5,      // street-wide gap between buildings
   roadGap: 1.5,     // gap between buildings and asphalt
   itemGap: 1.5,     // walkable gap around cover items
 };
 
-const BUILDING_KIT = [
+export const BUILDING_KIT = [
   { kind: 'house', w: 14, d: 12, h: 4.2 },
   { kind: 'house', w: 12, d: 10, h: 3.6 },
   { kind: 'house', w: 14, d: 10, h: 3.6 },
@@ -38,9 +39,9 @@ const BUILDING_KIT = [
   { kind: 'shed', w: 6, d: 5, h: 3 },
   { kind: 'shed', w: 7, d: 6, h: 3.2 },
 ];
-const WAREHOUSE = { kind: 'warehouse', w: 20, d: 9, h: 5 };
+export const WAREHOUSE = { kind: 'warehouse', w: 20, d: 9, h: 5 };
 
-function generateMap(seed, opts = {}) {
+export function generateMap(seed, opts = {}) {
   const L = MAPGEN.limit;
   const rect = (cx, cz, w, d) => ({ x0: cx - w / 2, x1: cx + w / 2, z0: cz - d / 2, z1: cz + d / 2 });
   const hit = (a, b, gap = 0) => a.x0 - gap < b.x1 && a.x1 + gap > b.x0 && a.z0 - gap < b.z1 && a.z1 + gap > b.z0;
@@ -589,4 +590,4 @@ function generateMap(seed, opts = {}) {
 }
 
 // distance into town from the entry wall (0..99) for a plan
-function planDepth(plan, x, z) { const e = plan.entry; return 49.5 - e.s * (e.axis === 'x' ? x : z); }
+export function planDepth(plan, x, z) { const e = plan.entry; return 49.5 - e.s * (e.axis === 'x' ? x : z); }

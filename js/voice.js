@@ -1,9 +1,10 @@
-'use strict';
+import './endgame.js';   // load order: see main.js
+import { clamp } from './util.js';
 // Spoken survivor lines using the browser's built-in speech synthesis. Each character gets a
 // different system voice (where the device has several), pitch and pace. Lines are quieter
 // while guns are firing. Everything is optional: with no speech support this does nothing.
 
-const Voice = {
+export const Voice = {
   enabled: true,
   list: [],
   // preferred voice names per character (first match wins), then pitch / rate

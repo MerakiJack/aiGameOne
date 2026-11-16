@@ -1,7 +1,15 @@
-'use strict';
+import './post.js';   // load order: see main.js
+import { Bus, TAU, V3, canvasTexture, clamp, damp, lerp, rand, rnd, roundBoxGeo, smooth } from './util.js';
+import { Sound } from './audio.js';
+import { Tex } from './textures.js';
+import { levelAssets } from './level.js';
+import { mergeStatic } from './props.js';
+import { Perks } from './progress.js';
+import { Upg } from './upgrades.js';
+import { Pad } from './gamepad.js';
 // Weapon definitions, first-person viewmodels and firing logic
 
-const WEAPONS = {
+export const WEAPONS = {
   rifle: {
     name: 'AR-7 CARBINE', auto: true, rpm: 690, dmg: 31, headMult: 2.2, pellets: 1,
     mag: 30, reserve: 210, maxReserve: 270, reload: 2.0, reloadEmpty: 2.5,
@@ -62,13 +70,13 @@ const WEAPONS = {
     hipPos: [0.17, -0.19, -0.36], adsPos: [0, -0.108, -0.27], tracerEvery: 2,
   },
 };
-const WEAPON_ORDER = ['rifle', 'shotgun', 'pistol'];
-const ALL_WEAPONS = ['rifle', 'smg', 'dmr', 'sniper', 'lmg', 'shotgun', 'pistol'];
-const GRENADE_TYPES = ['frag', 'smoke', 'flash'];
-const GRENADE_NAMES = { frag: 'FRAG', smoke: 'SMOKE', flash: 'FLASH' };
+export const WEAPON_ORDER = ['rifle', 'shotgun', 'pistol'];
+export const ALL_WEAPONS = ['rifle', 'smg', 'dmr', 'sniper', 'lmg', 'shotgun', 'pistol'];
+export const GRENADE_TYPES = ['frag', 'smoke', 'flash'];
+export const GRENADE_NAMES = { frag: 'FRAG', smoke: 'SMOKE', flash: 'FLASH' };
 
 // Which attachments a gun shows / uses. In Survival nothing is upgraded.
-function weaponMods(key, raid) {
+export function weaponMods(key, raid) {
   if (!raid) return {};
   const L = (id) => Upg.lvl(id), primary = key !== 'shotgun' && key !== 'pistol';
   return {
@@ -82,7 +90,7 @@ function weaponMods(key, raid) {
   };
 }
 // a weapon's stats with this player's upgrades applied
-function weaponDef(key, raid) {
+export function weaponDef(key, raid) {
   const d = Object.assign({}, WEAPONS[key]);
   d.falloff = d.falloff.slice();
   const m = weaponMods(key, raid);
@@ -103,7 +111,7 @@ function weaponDef(key, raid) {
   return d;
 }
 
-function buildViewModels() {
+export function buildViewModels() {
   // materials: worn gunmetal, moulded polymer, painted furniture, cloth. Each takes a shared
   // near-white detail texture (grain or weave) and tints it; `rough` scales the texture's roughness.
   const { T } = levelAssets();
@@ -438,7 +446,7 @@ function buildViewModels() {
   return { models, flash };
 }
 
-class Arsenal {
+export class Arsenal {
   constructor(game) {
     this.g = game;
     this.scene = new THREE.Scene();

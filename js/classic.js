@@ -1,10 +1,12 @@
-'use strict';
+import './voice.js';   // load order: see main.js
+import { World } from './world.js';
+import { MISSION_LINES, Missions } from './missions.js';
 // Classic (no-AI) dialogue: the player picks from preset replies, and every line is written
 // in advance. What's offered, and how the survivor answers, branches on game state: trust,
 // what they saw you do, what they've heard about you, jobs, your bag, your lost pack, your health.
 // Answers go through the same permitted-action list as AI dialogue, so the rules are identical.
 
-const CLASSIC_LINES = {
+export const CLASSIC_LINES = {
   marlow: {
     intro: 'New face. I\'m Marlow. I trade, I don\'t do charity. What do you want?',
     tiers: ['You\'ve got a lot of nerve showing up here. Talk fast.', 'Operator. Your name\'s written in red in my ledger.', 'Back again. Buying or selling?', 'Ah, my reliable customer. What\'ll it be?', 'Good to see you breathing. Coffee\'s terrible, but it\'s hot.'],
@@ -74,7 +76,7 @@ CLASSIC_LINES.sable = {
   bye: 'Mind the stacks. They shift.',
 };
 
-const Classic = {
+export const Classic = {
   tier(t) { return t <= -50 ? 0 : t <= -15 ? 1 : t < 15 ? 2 : t < 50 ? 3 : 4; },
 
   // the worst thing they remember that you haven't answered for yet

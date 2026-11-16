@@ -1,9 +1,10 @@
-'use strict';
+import './aimassist.js';   // load order: see main.js
+import { Graphics } from './graphics.js';
 // Optional debug readout across the top of the screen (menu: SHOW STATS).
 // Frame rate, frame time (average and worst), the actual render resolution after
 // automatic scaling, the scale and pixel ratio, draw calls and triangles.
 
-const Stats = {
+export const Stats = {
   el: null,
   frames: 0, sum: 0, worst: 0, t: 0,
   calls: 0, tris: 0,

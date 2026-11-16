@@ -1,4 +1,20 @@
-'use strict';
+import './chatter.js';   // load order: see main.js
+import { Bus, TAU, V3, clamp, damp, dampAngle, escHtml, rand, rnd } from './util.js';
+import { Settings } from './settings.js';
+import { Sound } from './audio.js';
+import { Destruct } from './destruct.js';
+import { Graphics } from './graphics.js';
+import { Enemy } from './enemies.js';
+import { ARCH_NAMES, BOSSES, Dog, Foes } from './foes.js';
+import { ITEMS, NPCS, World, bagAdd, bagCount, bagTake, bagText, bagValue } from './world.js';
+import { Meta } from './progress.js';
+import { Upg } from './upgrades.js';
+import { ExtractZone, LootCrate, Survivor } from './survivors.js';
+import { esc, renderHub } from './raid.js';
+import { nameTag } from './missions.js';
+import { Weather } from './events.js';
+import { Debrief } from './screens.js';
+import { GRENADE_FUSE, Grenade, GunPickup, Pickup } from './entities.js';
 // Two-player co-op over WebRTC. One player hosts; the other joins with a room code (when the server
 // has signalling storage) or by swapping two pasted codes. After that the two browsers talk directly.
 //
@@ -14,7 +30,7 @@
 // survivors and calls the exfil; whatever the guest is carrying at extraction goes into the host's
 // stash. The guest plays on a throwaway world, so their own save is never touched.
 
-const Coop = {
+export const Coop = {
   active: false, host: false, guest: false, pc: null, dc: null, connected: false,
   peer: null, avatar: null, proxy: null, puppets: new Map(), nextId: 0, sendT: 0, snapT: 0, lastSnap: 0, cratesKey: '', room: '', info: null,
   ICE: [{ urls: 'stun:stun.l.google.com:19302' }],

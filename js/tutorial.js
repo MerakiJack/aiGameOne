@@ -1,9 +1,16 @@
-'use strict';
+import './missions.js';   // load order: see main.js
+import { TAU, rand } from './util.js';
+import { Sound } from './audio.js';
+import { Enemy } from './enemies.js';
+import { World } from './world.js';
+import { LootCrate } from './survivors.js';
+import { IS_TOUCH } from './touch.js';
+import { Pad } from './gamepad.js';
 // Guided first raid. On the very first Extraction raid of a new world, Marlow waits by the gate
 // and the game walks the player through the loop one step at a time: move, talk, loot, fight,
 // extract. It only runs once per world and can be skipped.
 
-const Tutorial = {
+export const Tutorial = {
   active: false, step: 0, crate: null, target: null,
 
   shouldRun() { const s = World.s; return s.raids === 0 && !s.tutorialDone; },

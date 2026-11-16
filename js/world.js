@@ -1,9 +1,16 @@
-'use strict';
+import './squad.js';   // load order: see main.js
+import { Bus, clamp, rnd } from './util.js';
+import { DIFFICULTY, Settings } from './settings.js';
+import { Upg } from './upgrades.js';
+import { Bounty, Missions, Town } from './missions.js';
+import { Tower } from './endgame.js';
+import { Companion, PEOPLE_PLACE } from './people.js';
+import { Weather } from './events.js';
 // Persistent world for Extraction mode: items, survivors, jobs, trades, memories and gossip.
 // Everything here is game rules. The AI never edits this state directly: it only picks
 // from the actions that permittedActions() says are legal right now.
 
-const ITEMS = {
+export const ITEMS = {
   scrap:       { name: 'Scrap',        value: 1 },
   food:        { name: 'Canned Food',  value: 1 },
   fuel:        { name: 'Fuel Can',     value: 2 },
@@ -30,9 +37,9 @@ const ITEMS = {
   dogtags:     { name: 'Warlord\'s Dog Tags',     value: 8,  unique: true, wants: 'vex' },
   schematic:   { name: 'Armourer\'s Schematic',   value: 9,  unique: true, wants: 'tamsin' },
 };
-const UNIQUE_ITEMS = Object.keys(ITEMS).filter(k => ITEMS[k].unique);
+export const UNIQUE_ITEMS = Object.keys(ITEMS).filter(k => ITEMS[k].unique);
 // New Game+ mutators: each makes the world harder and adds 15% to XP earned
-const MUTATORS = {
+export const MUTATORS = {
   glass:   { name: 'Glass cannon', desc: 'You deal 50% more damage and take 50% more.' },
   noregen: { name: 'No second chances', desc: 'Health never comes back on its own: medkits, armour and Ines only.' },
   elite:   { name: 'Elite patrols', desc: 'Enforcers and Elites arrive two minutes sooner.' },
@@ -40,15 +47,15 @@ const MUTATORS = {
   hunted:  { name: 'Marked', desc: 'Bounty hunters come for you on every raid.' },
   fog:     { name: 'No map', desc: 'The minimap is switched off.' },
 };
-const BAG_SIZE = 14;
-const itemName = (k, n = 1) => (n > 1 ? `${n}× ` : '') + ITEMS[k].name;
-const bagText = (bag) => Object.entries(bag).filter(([, n]) => n > 0).map(([k, n]) => itemName(k, n)).join(', ') || 'nothing';
-const bagCount = (bag) => Object.values(bag).reduce((a, b) => a + b, 0);
-const bagValue = (bag) => Object.entries(bag).reduce((a, [k, n]) => a + ITEMS[k].value * n, 0);
-function bagAdd(bag, k, n = 1) { bag[k] = (bag[k] || 0) + n; }
-function bagTake(bag, k, n = 1) { if ((bag[k] || 0) < n) return false; bag[k] -= n; if (!bag[k]) delete bag[k]; return true; }
+export const BAG_SIZE = 14;
+export const itemName = (k, n = 1) => (n > 1 ? `${n}× ` : '') + ITEMS[k].name;
+export const bagText = (bag) => Object.entries(bag).filter(([, n]) => n > 0).map(([k, n]) => itemName(k, n)).join(', ') || 'nothing';
+export const bagCount = (bag) => Object.values(bag).reduce((a, b) => a + b, 0);
+export const bagValue = (bag) => Object.entries(bag).reduce((a, [k, n]) => a + ITEMS[k].value * n, 0);
+export function bagAdd(bag, k, n = 1) { bag[k] = (bag[k] || 0) + n; }
+export function bagTake(bag, k, n = 1) { if ((bag[k] || 0) < n) return false; bag[k] -= n; if (!bag[k]) delete bag[k]; return true; }
 
-const FACTIONS = {
+export const FACTIONS = {
   traders: { name: 'Traders' },
   settlers: { name: 'Settlers' },
   dogs: { name: 'Rust Dogs' },
@@ -58,7 +65,7 @@ const FACTIONS = {
 
 // Static survivor data. Personalities live server-side (api/_personas.js) so the AI prompt
 // can't be edited from the browser; this is only what the game itself needs.
-const NPCS = {
+export const NPCS = {
   marlow: {
     name: 'Marlow', title: 'Trader', faction: 'traders', civilian: true,
     color: 0x6b5a3a, cap: 0x3b4c5e,
@@ -82,7 +89,7 @@ const NPCS = {
   },
 };
 // who talks to whom, and how reliably word travels between them
-const SOCIAL = [
+export const SOCIAL = [
   ['marlow', 'ines', 0.85],
   ['marlow', 'vex', 0.5],
   ['ines', 'vex', 0.25],
@@ -90,17 +97,17 @@ const SOCIAL = [
   ['sable', 'vex', 0.35],
 ];
 
-const JOBS = {
+export const JOBS = {
   marlow_fuel: { giver: 'marlow', title: 'Generator fuel', desc: 'Bring Marlow 2 fuel cans for his generator.', need: { fuel: 2 }, reward: { scrap: 4, medkit: 1 }, trust: 20, minTrust: -10 },
   marlow_radio: { giver: 'marlow', title: 'Radio parts', desc: 'Bring Marlow radio parts so he can listen to the convoy channel.', need: { radio: 1 }, reward: { antibiotics: 1, scrap: 2 }, trust: 15, minTrust: 10 },
   ines_meds: { giver: 'ines', title: 'Medicine for the sick', desc: 'Bring Ines antibiotics for a feverish child at the settlement.', need: { antibiotics: 1 }, reward: { medkit: 2 }, trust: 25, minTrust: -20 },
   ines_food: { giver: 'ines', title: 'Food run', desc: 'Bring Ines 2 cans of food for the settlement.', need: { food: 2 }, reward: { medkit: 1 }, trust: 10, minTrust: -10 },
   vex_raiders: { giver: 'vex', title: 'Thin the raiders', desc: 'Kill 4 raiders in a single raid for the Rust Dogs, then come back to Vex.', kills: 4, reward: { scrap: 5 }, trust: 25, minTrust: -30 },
 };
-const JOB_DAYS = 3; // raids before an accepted job counts as abandoned
+export const JOB_DAYS = 3; // raids before an accepted job counts as abandoned
 
 // Fixed price list. The AI may *offer* one of these; the player accepts or not.
-const TRADES = {
+export const TRADES = {
   marlow_medkit: { npc: 'marlow', give: { scrap: 3 }, get: { medkit: 1 }, minTrust: -10 },
   marlow_watch: { npc: 'marlow', give: { watch: 1 }, get: { scrap: 6 }, minTrust: -20 },
   marlow_fuel: { npc: 'marlow', give: { scrap: 3 }, get: { fuel: 1 }, minTrust: 0 },
@@ -112,12 +119,12 @@ const TRADES = {
   sable_radio: { npc: 'sable', give: { watch: 1 }, get: { radio: 2 }, minTrust: 0 },
   sable_meds: { npc: 'sable', give: { fuel: 2 }, get: { medkit: 1 }, minTrust: -20 },
 };
-const GIFTS = { marlow: 'scrap', ines: 'medkit', vex: 'scrap', sable: 'fuel' };
+export const GIFTS = { marlow: 'scrap', ines: 'medkit', vex: 'scrap', sable: 'fuel' };
 
-const CACHE_LOOT = { medkit: 2, antibiotics: 1, watch: 1, scrap: 4, radio: 1 };
+export const CACHE_LOOT = { medkit: 2, antibiotics: 1, watch: 1, scrap: 4, radio: 1 };
 
 // ------------------------------------------------------------------ persistent state
-const World = {
+export const World = {
   KEY: 'iv_world_v1',
   s: null, slot: 0, sandbox: false,
   SLOTS: 3,
@@ -256,7 +263,7 @@ const World = {
 // ------------------------------------------------------------------ actions the AI may choose
 // Each returns {id, desc} for the model plus an apply() that the game runs.
 // Some actions need the player's consent (offers); those return a card instead.
-function permittedActions(game, id) {
+export function permittedActions(game, id) {
   const W = World, s = W.s, n = W.npc(id), def = NPCS[id], raid = game.raid, bag = raid.bag;
   const trust = n.trust, out = [];
   const add = (aid, desc, run) => out.push({ id: aid, desc, run });
@@ -336,7 +343,7 @@ function permittedActions(game, id) {
 }
 
 // Facts the game tells the model about this moment. Only true things go here.
-function situationFor(game, id) {
+export function situationFor(game, id) {
   const s = World.s, raid = game.raid, def = NPCS[id], n = World.npc(id), out = [];
   out.push(`Day ${s.day}. The operator has done ${s.raids} raids into town.`);
   out.push(`The operator is carrying: ${bagText(raid.bag)}.`);

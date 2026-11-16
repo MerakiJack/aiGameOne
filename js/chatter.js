@@ -1,10 +1,18 @@
-'use strict';
+import './screens.js';   // load order: see main.js
+import { Bus, clamp, pick, rand } from './util.js';
+import { BOSSES } from './foes.js';
+import { FACTIONS, NPCS, World } from './world.js';
+import { Town } from './missions.js';
+import { Tower } from './endgame.js';
+import { Voice } from './voice.js';
+import { Weather } from './events.js';
+import { Coop } from './coop.js';
 // Overheard conversations. When you're near a survivor and their people (and nobody is shooting),
 // they talk to each other: about what they've heard about you, the war, the warlords, the tower,
 // the weather. Everything they say comes from the world's actual state, so gossip you caused is
 // gossip you get to hear repeated.
 
-const Chatter = {
+export const Chatter = {
   t: 14, busy: false,
   // [their guard says, the leader answers]; picked from whatever is true right now
   topics(id, g) {

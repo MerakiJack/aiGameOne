@@ -1,4 +1,8 @@
-'use strict';
+import './world.js';   // load order: see main.js
+import { Bus, escHtml, seededRng } from './util.js';
+import { DIFFICULTY } from './settings.js';
+import { Sound } from './audio.js';
+import { ITEMS, NPCS, World, bagAdd, bagCount } from './world.js';
 // Progression that sits on top of the raids:
 //   Perks      XP earns levels, each level a point to spend in a three-branch tree (per world)
 //   Meta       lifetime records kept across worlds: achievements, contract progress, your name
@@ -6,7 +10,7 @@
 // Everything here listens on the Bus; the core game doesn't call into it.
 
 // ------------------------------------------------------------------ perks
-const PERKS = {
+export const PERKS = {
   fasthands:  { tree: 'GUNSLINGER', name: 'Fast hands',  desc: 'Reload 15% faster.' },
   steady:     { tree: 'GUNSLINGER', name: 'Steady aim',  desc: '20% less recoil and 20% tighter aim down sights.', req: 'fasthands' },
   deadeye:    { tree: 'GUNSLINGER', name: 'Deadeye',     desc: 'Headshots do 15% more damage.', req: 'steady' },
@@ -17,9 +21,9 @@ const PERKS = {
   lightfeet:  { tree: 'SCAVENGER',  name: 'Light feet',  desc: 'Raiders are 30% slower to notice you.', req: 'keeneye' },
   haggler:    { tree: 'SCAVENGER',  name: 'Haggler',     desc: 'Every finished job pays 1 extra Scrap, and you carry one more item.', req: 'lightfeet' },
 };
-const MAX_LEVEL = 10;
+export const MAX_LEVEL = 10;
 
-const Perks = {
+export const Perks = {
   st() { const s = World.s; if (!s.perks) s.perks = {}; if (!s.xp) s.xp = 0; return s; },
   // perks only apply in Extraction (Survival and the daily raid are the same for everyone)
   live() { return typeof game !== 'undefined' && game && game.mode === 'raid' && !World.sandbox; },
@@ -73,7 +77,7 @@ const Perks = {
 };
 
 // ------------------------------------------------------------------ lifetime records
-const ACHIEVEMENTS = [
+export const ACHIEVEMENTS = [
   // [id, name, how, stat, target]
   ['first', 'First blood', 'Kill a raider.', 'kills', 1],
   ['kills100', 'Century', 'Kill 100 raiders.', 'kills', 100],
@@ -104,7 +108,7 @@ const ACHIEVEMENTS = [
   ['ngplus', 'Again', 'Start a New Game+.', 'ngplus', 1],
 ];
 
-const Meta = {
+export const Meta = {
   KEY: 'iv_meta', d: null,
   load() {
     let d = {};
@@ -143,7 +147,7 @@ const Meta = {
 Meta.load();
 
 // ------------------------------------------------------------------ rotating contracts
-const CONTRACT_KINDS = [
+export const CONTRACT_KINDS = [
   { id: 'kills',  text: n => `Kill ${n} raiders`, n: [8, 12, 16], stat: 'kills', xp: 120 },
   { id: 'heads',  text: n => `Get ${n} headshot kills`, n: [4, 6, 8], stat: 'headshots', xp: 140 },
   { id: 'crates', text: n => `Search ${n} crates`, n: [10, 14], stat: 'crates', xp: 100 },
@@ -157,7 +161,7 @@ const CONTRACT_KINDS = [
   { id: 'waves',  text: n => `Reach wave ${n} in Survival`, n: [5, 7], stat: 'bestWave', best: true, xp: 130 },
   { id: 'arch',   text: n => `Kill ${n} specialists (snipers, rushers, heavies, shields)`, n: [3, 5], stat: 'archKills', xp: 150 },
 ];
-const Contracts = {
+export const Contracts = {
   dayId() { return Math.floor(Date.now() / 86400000); },
   weekId() { return Math.floor((this.dayId() + 3) / 7); },
   // the same three (and the same weekly) for everyone on a given day

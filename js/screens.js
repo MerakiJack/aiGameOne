@@ -1,8 +1,25 @@
-'use strict';
+import './factions.js';   // load order: see main.js
+import { Bus, TAU, clamp, escHtml, pick, rand, seededRng } from './util.js';
+import { DIFFICULTY, Settings } from './settings.js';
+import { Sound } from './audio.js';
+import { GRENADE_NAMES, GRENADE_TYPES } from './weapons.js';
+import { BOSSES } from './foes.js';
+import { FACTIONS, ITEMS, MUTATORS, NPCS, World, bagAdd, bagCount, bagTake, bagText, bagValue } from './world.js';
+import { Contracts, Meta, Perks } from './progress.js';
+import { Upg, bagLimit } from './upgrades.js';
+import { LootCrate } from './survivors.js';
+import { esc, trustLabel } from './raid.js';
+import { Town } from './missions.js';
+import { Tower } from './endgame.js';
+import { AI } from './dialogue.js';
+import { Companion } from './people.js';
+import { RaidEvents } from './events.js';
+import { ENDINGS, Endings, Factions } from './factions.js';
+import { Coop } from './coop.js';
 // Screens that sit around the raids: the in-raid inventory and full map, the saves and new-world
 // screens, records, the after-action report, the daily raid and the radio bulletin.
 
-const Screens = {
+export const Screens = {
   init(g) {
     this.g = g;
     const $ = id => document.getElementById(id), on = (id, fn) => { const e = $(id); if (e) e.addEventListener('click', fn); };
@@ -229,10 +246,10 @@ const Screens = {
 };
 
 // the extra hub sections: contracts, who you stand with, the ways out, your companion
-function hubExtras(game) { return `${Contracts.render()}${Factions.render()}${Endings.render()}${Companion.render()}`; }
+export function hubExtras(game) { return `${Contracts.render()}${Factions.render()}${Endings.render()}${Companion.render()}`; }
 
 // ------------------------------------------------------------------ after-action report
-const Debrief = {
+export const Debrief = {
   html(g, how) {
     const r = g.run || {}, s = g.stats, raid = g.raid, info = raid.endInfo || {};
     const acc = s.shots ? Math.round(s.hits / s.shots * 100) : 0, t = Math.floor(s.time);
@@ -286,7 +303,7 @@ Bus.on('raidEnd', (g, raid, info) => {
 // ------------------------------------------------------------------ the daily raid
 // The same town for everyone, once a day: standard kit, no upgrades, no perks, day-3 raiders.
 // Score is what you carry out, how you fought and how fast you were. It never touches your world.
-const Daily = {
+export const Daily = {
   id() { return Contracts.dayId(); },
   seed() { return (this.id() * 2654435761) >>> 0; },
   start(g) {
@@ -353,7 +370,7 @@ const Daily = {
 // ------------------------------------------------------------------ Radio Al-Qasr
 // A short bulletin about your last raid, built from what the world actually remembers. With AI
 // dialogue on, Claude writes it from the same facts; otherwise it's assembled from written lines.
-const Bulletin = {
+export const Bulletin = {
   facts() {
     const s = World.s, f = [];
     for (const n of s.news.slice(0, 5)) f.push(n);
