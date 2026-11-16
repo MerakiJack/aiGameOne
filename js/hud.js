@@ -85,7 +85,8 @@ class HUD {
     while (this.el.feed.children.length > 5) this.el.feed.lastChild.remove();
   }
 
-  banner(big, small, dur = 3) {
+  banner(big, small, dur = 3, fromNet = false) {
+    if (!fromNet) Bus.emit('banner', big, small, dur);
     this.el.bannerBig.textContent = big; this.el.bannerSmall.textContent = small;
     this.el.banner.classList.remove('show'); void this.el.banner.offsetWidth;
     this.el.banner.classList.add('show');

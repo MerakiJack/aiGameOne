@@ -211,7 +211,7 @@ function buildProps(scene, colliders, addCollider, M, plan) {
     for (let i = 0; i < n; i++) {
       const x = gx + rand(-0.8, 0.8), z = gz + rand(-0.8, 0.8);
       if (!clear(x, z, 0.4)) continue;
-      const tipped = i === n - 1 && Math.random() < 0.4;
+      const tipped = i === n - 1 && rnd() < 0.4;
       const mi = randi(0, barrelMats.length - 1);
       const geo = new THREE.CylinderGeometry(0.29, 0.29, 0.88, 10);
       const ribs = new THREE.TorusGeometry(0.29, 0.018, 3, 10); ribs.rotateX(Math.PI / 2);
@@ -261,18 +261,18 @@ function buildProps(scene, colliders, addCollider, M, plan) {
   };
   // inside the perimeter wall, and outside it
   for (const side of [-1, 1]) for (let a = -44; a <= 44; a += rand(5, 9)) {
-    if (Math.random() < 0.65) driftAlong(a, side * 49.4, true, rand(2.5, 6));
-    if (Math.random() < 0.65) driftAlong(side * 49.4, a, false, rand(2.5, 6));
-    if (Math.random() < 0.5) driftAlong(a, side * 50.6, true, rand(3, 7));
-    if (Math.random() < 0.5) driftAlong(side * 50.6, a, false, rand(3, 7));
+    if (rnd() < 0.65) driftAlong(a, side * 49.4, true, rand(2.5, 6));
+    if (rnd() < 0.65) driftAlong(side * 49.4, a, false, rand(2.5, 6));
+    if (rnd() < 0.5) driftAlong(a, side * 50.6, true, rand(3, 7));
+    if (rnd() < 0.5) driftAlong(side * 50.6, a, false, rand(3, 7));
   }
   // against building walls (outside faces of colliders taller than 2.5 m that sit on the ground)
   for (const c of colliders) {
     if (c.min.y > 0.1 || c.max.y < 2.5 || Math.abs(c.min.x) > 48 || Math.abs(c.min.z) > 48) continue;
-    if (Math.random() > 0.35) continue;
+    if (rnd() > 0.35) continue;
     const wx = c.max.x - c.min.x, wz = c.max.z - c.min.z;
-    if (wx > wz) driftAlong(rand(c.min.x + 1, c.max.x - 1), Math.random() < 0.5 ? c.min.z - 0.1 : c.max.z + 0.1, true, Math.min(wx * 0.6, rand(2, 4)));
-    else driftAlong(Math.random() < 0.5 ? c.min.x - 0.1 : c.max.x + 0.1, rand(c.min.z + 1, c.max.z - 1), false, Math.min(wz * 0.6, rand(2, 4)));
+    if (wx > wz) driftAlong(rand(c.min.x + 1, c.max.x - 1), rnd() < 0.5 ? c.min.z - 0.1 : c.max.z + 0.1, true, Math.min(wx * 0.6, rand(2, 4)));
+    else driftAlong(rnd() < 0.5 ? c.min.x - 0.1 : c.max.x + 0.1, rand(c.min.z + 1, c.max.z - 1), false, Math.min(wz * 0.6, rand(2, 4)));
   }
 
   // ---------------------------------------------------------------- burning barrels (flames/smoke in Graphics)
@@ -294,8 +294,8 @@ function buildProps(scene, colliders, addCollider, M, plan) {
     for (let i = 0; i < n; i++) {
       const a = rand(0, TAU), r = rand(0, 1.2) * (1 - i / n * 0.5);
       const sz = rand(0.18, 0.55);
-      const geo = Math.random() < 0.6 ? new THREE.BoxGeometry(sz, sz * rand(0.4, 0.8), sz * rand(0.6, 1.2)) : new THREE.DodecahedronGeometry(sz * 0.5, 0);
-      (Math.random() < 0.6 ? rubA : rubB).push({ geo, m: mat4(x + Math.cos(a) * r, sz * 0.2 + (1.2 - r) * 0.12, z + Math.sin(a) * r, rand(-0.6, 0.6), rand(0, TAU), rand(-0.6, 0.6)) });
+      const geo = rnd() < 0.6 ? new THREE.BoxGeometry(sz, sz * rand(0.4, 0.8), sz * rand(0.6, 1.2)) : new THREE.DodecahedronGeometry(sz * 0.5, 0);
+      (rnd() < 0.6 ? rubA : rubB).push({ geo, m: mat4(x + Math.cos(a) * r, sz * 0.2 + (1.2 - r) * 0.12, z + Math.sin(a) * r, rand(-0.6, 0.6), rand(0, TAU), rand(-0.6, 0.6)) });
     }
   }
 

@@ -226,7 +226,7 @@ class Enemy {
   blind(t) {
     if (this.dead || t <= 0.2) return;
     this.blindT = Math.max(this.blindT, t); this.canSee = false; this.stagger = 1.2; this.reaction = Math.max(this.reaction, t * 0.8);
-    this.staggerSide = Math.random() < 0.5 ? 1 : -1; this.role = null;
+    this.staggerSide = rnd() < 0.5 ? 1 : -1; this.role = null;
   }
   showIcon(kind) {
     if (!this.icon) {
@@ -243,6 +243,14 @@ class Enemy {
 
   takeDamage(amount, head, dir, cause) {
     if (this.dead) return false;
+    if (this.puppet) {
+      // co-op guest: the host decides what a hit does. Show the flinch now, send the hit.
+      this.flinch = 0.18; this.stagger = Math.min(1.2, Math.max(this.stagger, clamp(amount / 45, 0.25, 1.2) * (this.staggerResist || 1)));
+      if (dir) this.staggerSide = dir.x * Math.cos(this.yaw) - dir.z * Math.sin(this.yaw) >= 0 ? 1 : -1;
+      this.lastHitDir = dir ? dir.clone() : null; this.lastHitHead = head; this.lastHitCause = cause;
+      if (this.nid !== undefined && this !== Coop.avatar) Coop.send({ t: 'hit', i: this.nid, d: +amount.toFixed(1), h: head ? 1 : 0, x: dir ? +dir.x.toFixed(2) : 0, z: dir ? +dir.z.toFixed(2) : 1, c: cause });
+      return false;
+    }
     if (this.armor && !head && cause !== 'takedown') amount *= cause === 'explosive' ? 0.7 : this.armor;   // plates soak body shots
     if (this.blastProof && cause === 'explosive') amount *= 0.25;
     this.hp -= amount; this.sus = 1; this.investT = 0;
@@ -280,7 +288,7 @@ class Enemy {
     const lz = dir.x * Math.sin(this.yaw) + dir.z * Math.cos(this.yaw);
     const boom = cause === 'explosive', quiet = cause === 'takedown';
     const force = boom ? 3.4 : quiet ? 0.35 : head ? 1.5 : 1;
-    const crumple = quiet || (head && !boom && Math.random() < 0.55);
+    const crumple = quiet || (head && !boom && rnd() < 0.55);
     this.rag = {
       ax: 0, az: 0, vx: lz * force * rand(1.5, 2.3) + rand(-0.35, 0.35), vz: -lx * force * rand(1.5, 2.3) + rand(-0.35, 0.35),
       y: 0, vy: boom ? rand(3.2, 5.6) : 0, spin: boom ? rand(-4, 4) : rand(-0.5, 0.5), rest: false, bounce: 0,
@@ -372,6 +380,7 @@ class Enemy {
 
   update(dt) {
     if (this.dead) { this.updateDeath(dt); return; }
+    if (this.puppet) { Coop.puppet(this, dt); return; }
     const g = this.g, P = g.player;
     this.revealT -= dt; this.alertT -= dt; this.flinch -= dt; this.nadeCd -= dt;
 
@@ -464,13 +473,13 @@ class Enemy {
         this.strafeT -= dt;
         if (this.strafeT <= 0) {
           this.strafeT = rand(0.9, 2.4);
-          this.strafeDir = Math.random() < 0.5 ? -1 : 1;
-          const r = Math.random();
+          this.strafeDir = rnd() < 0.5 ? -1 : 1;
+          const r = rnd();
           this.mode = dist > 32 ? 'advance' : dist < 7 ? 'retreat' : r < 0.35 ? 'hold' : r < 0.5 ? 'advance' : 'strafe';
           // specialists: rushers close the distance, shield-bearers walk you down, heavies plant their feet
           if (this.pushes) this.mode = dist > this.pushes ? 'advance' : 'strafe';
           else if (this.plants && dist < 40) this.mode = r < 0.75 ? 'hold' : 'advance';
-          this.crouchWant = this.mode === 'hold' && Math.random() < 0.6 && !this.plants && !this.pushes;
+          this.crouchWant = this.mode === 'hold' && rnd() < 0.6 && !this.plants && !this.pushes;
         }
         const ux = dx / hd, uz = dz / hd;
         speed = this.crouchWant ? 0 : this.pushes && this.mode === 'advance' ? this.runSpeed * (this.pushSpeed || 1) : this.speed;
@@ -622,24 +631,26 @@ class Enemy {
       const res = g.raycastWorld(mz, dir, 120);
       const pt = res ? mz.clone().addScaledVector(dir, res.t) : mz.clone().addScaledVector(dir, 60);
       if (res) { g.effects.impact(pt, res.normal); if (pt.distanceTo(P.pos) < 6) { Sound.impact(0.35); P.shake = Math.max(P.shake, 0.12); } }
-      if (Math.random() < 0.5) g.effects.tracer(mz, pt, 260, 2.5);
-      if (pt.distanceTo(P.pos) < 8 && Math.random() < 0.5) Sound.whiz(rand(-0.6, 0.6));
+      if (rnd() < 0.5) g.effects.tracer(mz, pt, 260, 2.5);
+      if (pt.distanceTo(P.pos) < 8 && rnd() < 0.5) Sound.whiz(rand(-0.6, 0.6));
       g.effects.muzzleFlash(mz, rand(0.5, 0.75));
       const sp = Sound.spatial(P.pos, P.yaw, this.pos, 130);
       Sound.gun(this.gunSound, 0.25 + sp.vol * 0.6, sp.pan, sp.dist > 25);
       this.revealT = 1.5; this.recoil = 0.06;
+      Bus.emit('efire', this, pt);
       return;
     }
     // sometimes the burst goes at an ally who is in the way instead
-    const al = typeof allyTargetFor === 'function' && Math.random() < 0.4 ? allyTargetFor(g, this, dist) : null;
+    const al = typeof allyTargetFor === 'function' && rnd() < 0.4 ? allyTargetFor(g, this, dist) : null;
     if (al) {
       const to = new V3(al.pos.x + rand(-0.4, 0.4), rand(0.9, 1.5), al.pos.z + rand(-0.4, 0.4));
-      if (Math.random() < 0.4) g.effects.tracer(mz, to, 260, 2.5);
+      if (rnd() < 0.4) g.effects.tracer(mz, to, 260, 2.5);
       g.effects.muzzleFlash(mz, rand(0.5, 0.75));
       const sp = Sound.spatial(P.pos, P.yaw, this.pos, 130);
       Sound.gun(this.gunSound, 0.25 + sp.vol * 0.6, sp.pan, sp.dist > 25);
       this.revealT = 1.5; this.recoil = 0.06;
-      if (Math.random() < this.accuracy * 0.8) al.hurt(this.damage * rand(0.85, 1.15), this.pos);
+      Bus.emit('efire', this, to);
+      if (rnd() < this.accuracy * 0.8) al.hurt(this.damage * rand(0.85, 1.15), this.pos);
       return;
     }
     let p = this.accuracy * clamp(1.3 - dist / 40, 0.2, 1.15);
@@ -657,14 +668,14 @@ class Enemy {
     if (this.burstShot++ === 0) p *= 0.6; // first shot of a burst is a "ranging" shot
     p *= g.accuracyMult;
     const target = P.eyePos.clone();
-    let hit = Math.random() < p;
+    let hit = rnd() < p;
     if (hit) {
       target.y -= rand(0.2, 0.6);
       P.damage(this.damage * rand(0.85, 1.15) * close, this.pos);
     } else {
       // near miss: aim offset around the player
       const right = new V3(Math.cos(P.yaw), 0, -Math.sin(P.yaw));
-      target.addScaledVector(right, rand(0.5, 1.6) * (Math.random() < 0.5 ? -1 : 1));
+      target.addScaledVector(right, rand(0.5, 1.6) * (rnd() < 0.5 ? -1 : 1));
       target.y += rand(-1.3, 0.5);
       // extend beyond player and find what it hits
       const dir = target.clone().sub(mz).normalize();
@@ -675,18 +686,19 @@ class Enemy {
         if (pt.distanceTo(P.pos) < 5) Sound.impact(0.3);
         target.copy(pt);
       } else target.copy(mz).addScaledVector(dir, 120);
-      if (dist > 4 && Math.random() < 0.5) Sound.whiz(rand(-0.6, 0.6));
+      if (dist > 4 && rnd() < 0.5) Sound.whiz(rand(-0.6, 0.6));
     }
     // keep tracers from passing through the camera
     const toP = P.eyePos.distanceTo(mz);
     const tl = mz.distanceTo(target);
     if (tl > toP - 7) target.sub(mz).setLength(Math.max(1, toP - 7)).add(mz);
-    if (Math.random() < 0.4 || this.closeGun) g.effects.tracer(mz, target, 260, 2.5);
+    if (rnd() < 0.4 || this.closeGun) g.effects.tracer(mz, target, 260, 2.5);
     g.effects.muzzleFlash(mz, rand(0.5, 0.75) * (this.closeGun ? 1.5 : 1));
     const s = Sound.spatial(P.pos, P.yaw, this.pos, 130);
     Sound.gun(this.gunSound, 0.25 + s.vol * 0.6, s.pan, s.dist > 25);
     this.revealT = 1.5;
     this.recoil = this.closeGun ? 0.16 : 0.06;
+    Bus.emit('efire', this, target);
   }
 
   throwGrenade(target) {

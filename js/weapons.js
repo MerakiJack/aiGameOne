@@ -747,7 +747,7 @@ class Arsenal {
     const muzzleWorld = origin.clone().addScaledVector(fwd, 0.9).addScaledVector(right, lerp(0.16, 0.0, a)).addScaledVector(up, lerp(-0.12, -0.04, a));
     let anyHit = false;
     for (let i = 0; i < d.pellets; i++) {
-      const ang = rand(0, TAU), r = Math.sqrt(Math.random()) * spread;
+      const ang = rand(0, TAU), r = Math.sqrt(rnd()) * spread;
       const dir = fwd.clone().addScaledVector(right, Math.cos(ang) * Math.tan(r)).addScaledVector(up, Math.sin(ang) * Math.tan(r)).normalize();
       const res = g.fireBullet(origin, dir, d);
       if (res.enemy) anyHit = true;

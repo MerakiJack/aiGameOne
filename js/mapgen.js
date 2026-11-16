@@ -1,6 +1,6 @@
 'use strict';
 // Procedural town generator. generateMap(seed) returns a plain-data plan; js/level.js turns the
-// plan into geometry. Everything random here goes through Math.random, which withSeed() swaps for
+// plan into geometry. Everything random here goes through rnd() (js/util.js), which withSeed() swaps for
 // a seeded generator, so the same seed always produces the same town.
 //
 // Layout: the 100 m walled compound stays. Inside it: a main road from the player's entry wall to
@@ -16,9 +16,9 @@ function mulberry32(a) {
   };
 }
 function withSeed(seed, fn) {
-  const orig = Math.random;
-  Math.random = mulberry32(seed);
-  try { return fn(); } finally { Math.random = orig; }
+  const orig = RNG.next;
+  RNG.next = mulberry32(seed);
+  try { return fn(); } finally { RNG.next = orig; }
 }
 function newSeed() { return (Math.random() * 2147483647) >>> 0; }
 
@@ -64,7 +64,7 @@ function generateMap(seed, opts = {}) {
   plan.roads.push(main);
   const pattern = pick(['cross', 'cross', 'T', 'T', 'alley']);
   plan.pattern = pattern;
-  const p2 = rand(-20, 20) * (Math.random() < 0.5 ? 1 : -1) * 0.9;
+  const p2 = rand(-20, 20) * (rnd() < 0.5 ? 1 : -1) * 0.9;
   const half2 = pattern === 'alley' ? 2.25 : 3;
   const branch = pick([-1, 1]);
   let sec;
@@ -98,7 +98,7 @@ function generateMap(seed, opts = {}) {
   function placeBuilding(tpl, region, score, tries = 120) {
     let best = null, bestS = 1e9;
     for (let i = 0; i < tries; i++) {
-      const swap = Math.random() < 0.5;
+      const swap = rnd() < 0.5;
       const w = swap ? tpl.d : tpl.w, d = swap ? tpl.w : tpl.d;
       const cx = rand(-L + w / 2, L - w / 2), cz = rand(-L + d / 2, L - d / 2);
       const r = rect(cx, cz, w, d);
@@ -138,7 +138,7 @@ function generateMap(seed, opts = {}) {
   const spread = (x, z) => Math.min(30, ...plan.buildings.map(b => Math.hypot(b.cx - x, b.cz - z)));
   const extra = harbour ? randi(4, 6) : refinery ? randi(4, 5) : randi(4, 6);
   for (let i = 0; i < extra; i++) {
-    const tpl = Math.random() < (harbour ? 0.6 : refinery ? 0.4 : 0.18) ? WAREHOUSE : pick(BUILDING_KIT);
+    const tpl = rnd() < (harbour ? 0.6 : refinery ? 0.4 : 0.18) ? WAREHOUSE : pick(BUILDING_KIT);
     placeBuilding(tpl, (x, z) => depth(x, z) > 10, (x, z, r) => roadDist(r) * 0.35 - spread(x, z) * 0.35 + rand(0, 6), 70);
   }
 
@@ -181,7 +181,7 @@ function generateMap(seed, opts = {}) {
       for (const sd of ['n', 's', 'e', 'w']) { const sl = SIDES[sd](b).len; if (sl < 12 && sd !== face && sideRoom(b, sd)) spec[sd].push({ at: pick([-1, 1]) * (sl / 2 - 2), w: 1.9, b: 0, top: 2.4 }); }
     } else {
       spec[face].push({ at: rand(-(FL / 2 - 2), FL / 2 - 2), w: 1.9, b: 0, top: 2.4 });
-      if (Math.random() < 0.35) {
+      if (rnd() < 0.35) {
         const sd = pick(['n', 's', 'e', 'w'].filter(x => x !== face && sideRoom(b, x)));
         if (sd) { const sl = SIDES[sd](b).len; spec[sd].push({ at: rand(-(sl / 2 - 2), sl / 2 - 2), w: 1.9, b: 0, top: 2.4 }); }
       }
@@ -190,7 +190,7 @@ function generateMap(seed, opts = {}) {
         for (let a = -sl / 2 + 1.5; a <= sl / 2 - 1.5; a += 3.4) {
           const at = a + rand(-0.3, 0.3);
           if (spec[sd].some(o => Math.abs(o.at - at) < o.w / 2 + 1.3)) continue;
-          if (Math.random() < 0.55) spec[sd].push({ at, w: 1.4, b: 1.1, top: 2.1 });
+          if (rnd() < 0.55) spec[sd].push({ at, w: 1.4, b: 1.1, top: 2.1 });
         }
       }
     }
@@ -277,7 +277,7 @@ function generateMap(seed, opts = {}) {
   for (const lat of [-38, -24, -10, 6, 20, 36]) cands.push(world(rand(86, 89), lat + rand(-3, 3)));
   for (const dp of [55, 66, 77]) for (const sd of [-1, 1]) cands.push(world(dp + rand(-3, 3), sd * rand(44.5, 46)));
   const zoneOk = ([x, z]) => Math.abs(x) <= 46.5 && Math.abs(z) <= 46.5 && !plan.buildings.some(b => rectDist(b.rect, x, z) < 4.2) && depth(x, z) > 52;
-  for (const c of cands.sort(() => Math.random() - 0.5)) {
+  for (const c of cands.sort(() => rnd() - 0.5)) {
     if (plan.extracts.length >= 4) break;
     if (zoneOk(c) && plan.extracts.every(e => Math.hypot(e[0] - c[0], e[1] - c[1]) > 22)) plan.extracts.push(c);
   }
@@ -316,9 +316,9 @@ function generateMap(seed, opts = {}) {
     const roofY = b.h + 0.3;
     plan.roofSpots.push({ x: b.cx + pick([-1, 1]) * (b.w / 2 - 1.2), z: b.cz + pick([-1, 1]) * (b.d / 2 - 1.2), y: roofY, depth: depth(b.cx, b.cz) });
     if (b.role === 'storeroom') continue;
-    const sides = ['n', 's', 'e', 'w'].sort(() => Math.random() - 0.5);
+    const sides = ['n', 's', 'e', 'w'].sort(() => rnd() - 0.5);
     let made = false;
-    if (b.kind === 'house' && Math.random() < 0.65) {
+    if (b.kind === 'house' && rnd() < 0.65) {
       const n = Math.ceil(roofY / 0.4), run = n * 0.62;
       for (const sd of sides) {
         const S = SIDES[sd](b);
@@ -335,7 +335,7 @@ function generateMap(seed, opts = {}) {
         take(r); made = true;
       }
     }
-    if (!made && Math.random() < (b.kind === 'warehouse' ? 0.75 : b.kind === 'shed' ? 0.3 : 0.45)) {
+    if (!made && rnd() < (b.kind === 'warehouse' ? 0.75 : b.kind === 'shed' ? 0.3 : 0.45)) {
       for (const sd of sides) {
         const S = SIDES[sd](b);
         if (made) continue;
@@ -374,7 +374,7 @@ function generateMap(seed, opts = {}) {
       return true;
     }, 120);
     scatter(randi(3, 5), () => {
-      const alongX = Math.random() < 0.5, len = rand(14, 26), x = rand(-L + 6, L - 6), z = rand(-L + 6, L - 6);
+      const alongX = rnd() < 0.5, len = rand(14, 26), x = rand(-L + 6, L - 6), z = rand(-L + 6, L - 6);
       if (!free(rect(x, z, alongX ? len : 1.4, alongX ? 1.4 : len), { gap: 1.2, bgap: 1.2 })) return false;
       const n = Math.max(2, Math.round(len / 5.5)), sup = [];
       for (let i = 0; i <= n; i++) { const t = -len / 2 + len * i / n, sx = alongX ? x + t : x, sz = alongX ? z : z + t; sup.push([sx, sz]); take(rect(sx, sz, 0.6, 0.6)); }
@@ -398,7 +398,7 @@ function generateMap(seed, opts = {}) {
     }, 400);
     // gantry cranes: only the legs are solid, so you can run underneath
     scatter(2, () => {
-      const alongX = Math.random() < 0.5, x = rand(-L + 8, L - 8), z = rand(-L + 8, L - 8), r = rect(x, z, alongX ? 14 : 8, alongX ? 8 : 14);
+      const alongX = rnd() < 0.5, x = rand(-L + 8, L - 8), z = rand(-L + 8, L - 8), r = rect(x, z, alongX ? 14 : 8, alongX ? 8 : 14);
       if (!free(r, { bgap: 2 })) return false;
       for (const a of [-1, 1]) for (const c of [-1, 1]) take(alongX ? rect(x + a * 6, z + c * 3, 1, 1) : rect(x + c * 3, z + a * 6, 1, 1));
       plan.cranes.push({ x, z, alongX });
@@ -406,14 +406,14 @@ function generateMap(seed, opts = {}) {
     }, 120);
   }
   scatter(harbour ? randi(15, 20) : randi(5, 8), () => {
-    const alongX = Math.random() < 0.5, w = alongX ? 6 : 2.44, d = alongX ? 2.44 : 6;
+    const alongX = rnd() < 0.5, w = alongX ? 6 : 2.44, d = alongX ? 2.44 : 6;
     const x = rand(-L, L), z = rand(-L, L), r = rect(x, z, w, d);
     if (!free(r)) return false;
     take(r);
-    const c = { x, z, alongX, mat: pick(mats), stack: Math.random() < (harbour ? 0.55 : 0.3) ? pick(mats) : null };
+    const c = { x, z, alongX, mat: pick(mats), stack: rnd() < (harbour ? 0.55 : 0.3) ? pick(mats) : null };
     plan.containers.push(c);
     // some stacks have a ladder up one end, and something worth the climb on top
-    if (c.stack && Math.random() < 0.6) {
+    if (c.stack && rnd() < 0.6) {
       const sg = pick([-1, 1]), lx = alongX ? x + sg * 3.06 : x, lz = alongX ? z : z + sg * 3.06, nx = alongX ? sg : 0, nz = alongX ? 0 : sg;
       if (free(rect(lx + nx * 0.8, lz + nz * 0.8, 1.2, 1.2), { gap: 0.4 })) {
         plan.ladders.push({ x: lx, z: lz, nx, nz, y0: 0, y1: 5.2 }); take(rect(lx + nx * 0.7, lz + nz * 0.7, 0.9, 0.9));
@@ -425,7 +425,7 @@ function generateMap(seed, opts = {}) {
   // red fuel drums: shoot one and it goes up, taking whatever is next to it along
   scatter(refinery ? randi(10, 14) : harbour ? randi(6, 9) : randi(4, 7), () => {
     let x = rand(-L, L), z = rand(-L, L);
-    if (items.length && Math.random() < 0.6) { const it = pick(items), sx = pick([-1, 1]); x = sx > 0 ? it.x1 + 0.75 : it.x0 - 0.75; z = rand(it.z0, it.z1); }
+    if (items.length && rnd() < 0.6) { const it = pick(items), sx = pick([-1, 1]); x = sx > 0 ? it.x1 + 0.75 : it.x0 - 0.75; z = rand(it.z0, it.z1); }
     const r = rect(x, z, 0.8, 0.8);
     if (!free(r, { gap: 0.25 })) return false;
     take(r); plan.fuelBarrels.push([x, z]);
@@ -435,20 +435,20 @@ function generateMap(seed, opts = {}) {
   scatter(randi(4, 7), () => {
     const rd = pick(roads), alongX = rd.x1 - rd.x0 > rd.z1 - rd.z0;
     let x, z;
-    if (Math.random() < 0.75) {
-      if (alongX) { x = rand(rd.x0 + 4, rd.x1 - 4); z = Math.random() < 0.5 ? rd.z0 + 1.2 : rd.z1 - 1.2; }
-      else { z = rand(rd.z0 + 4, rd.z1 - 4); x = Math.random() < 0.5 ? rd.x0 + 1.2 : rd.x1 - 1.2; }
+    if (rnd() < 0.75) {
+      if (alongX) { x = rand(rd.x0 + 4, rd.x1 - 4); z = rnd() < 0.5 ? rd.z0 + 1.2 : rd.z1 - 1.2; }
+      else { z = rand(rd.z0 + 4, rd.z1 - 4); x = rnd() < 0.5 ? rd.x0 + 1.2 : rd.x1 - 1.2; }
     } else { x = rand(-L, L); z = rand(-L, L); }
     const r = rect(x, z, alongX ? 4.4 : 2, alongX ? 2 : 4.4);
     if (!free(r, { road: true, gap: 1.8 })) return false;
     take(r);
-    plan.cars.push({ x, z, alongX, rusty: Math.random() < 0.45 });
+    plan.cars.push({ x, z, alongX, rusty: rnd() < 0.45 });
     return true;
   });
   // jersey barriers: chicanes on the streets and lines beside them
   scatter(randi(5, 9), () => {
     const rd = pick(roads), roadAlongX = rd.x1 - rd.x0 > rd.z1 - rd.z0;
-    const alongX = Math.random() < 0.6 ? roadAlongX : !roadAlongX;
+    const alongX = rnd() < 0.6 ? roadAlongX : !roadAlongX;
     const x = roadAlongX ? rand(rd.x0 + 3, rd.x1 - 3) : rand(rd.x0 - 2, rd.x1 + 2);
     const z = roadAlongX ? rand(rd.z0 - 2, rd.z1 + 2) : rand(rd.z0 + 3, rd.z1 - 3);
     const r = rect(x, z, alongX ? 3 : 0.7, alongX ? 0.7 : 3);
@@ -458,7 +458,7 @@ function generateMap(seed, opts = {}) {
     return true;
   });
   scatter(randi(5, 8), () => {
-    const alongX = Math.random() < 0.5, len = rand(3, 4.2);
+    const alongX = rnd() < 0.5, len = rand(3, 4.2);
     const x = rand(-L, L), z = rand(-L, L), r = rect(x, z, alongX ? len : 0.8, alongX ? 0.8 : len);
     if (!free(r)) return false;
     take(r);
@@ -473,12 +473,12 @@ function generateMap(seed, opts = {}) {
     const n = randi(1, 3);
     plan.crates.push({ x, z, s: 1.2, y: 0 });
     if (n > 1) plan.crates.push({ x: x + 1.2, z, s: 1.2, y: 0 });
-    if (n > 2) plan.crates.push({ x: x + 0.6, z: z + (Math.random() < 0.5 ? 0 : 1.2), s: 1.2, y: Math.random() < 0.5 ? 1.2 : 0 });
+    if (n > 2) plan.crates.push({ x: x + 0.6, z: z + (rnd() < 0.5 ? 0 : 1.2), s: 1.2, y: rnd() < 0.5 ? 1.2 : 0 });
     return true;
   });
   // low ruined walls, each with a rubble pile
   scatter(randi(3, 5), () => {
-    const alongX = Math.random() < 0.5, len = rand(4, 8), h = rand(1.6, 2.2);
+    const alongX = rnd() < 0.5, len = rand(4, 8), h = rand(1.6, 2.2);
     const x = rand(-L, L), z = rand(-L, L), r = rect(x, z, alongX ? len : 0.4, alongX ? 0.4 : len);
     if (!free(r)) return false;
     take(r);
@@ -487,7 +487,7 @@ function generateMap(seed, opts = {}) {
     return true;
   });
   // a monument with sandbags at a crossroads
-  if (pattern === 'cross' && Math.random() < 0.6) {
+  if (pattern === 'cross' && rnd() < 0.6) {
     const [jx, jz] = junction;
     if (!nearStart(jx, jz, 14)) {
       plan.monuments.push({ x: jx, z: jz });
@@ -499,7 +499,7 @@ function generateMap(seed, opts = {}) {
     if (b.role) continue;
     const dp = doorPoint(b, b.face, b.mainDoor.at);
     const corners = [[-1, -1], [-1, 1], [1, -1], [1, 1]].map(([a, c]) => [b.cx + a * (b.w / 2 - 1.0), b.cz + c * (b.d / 2 - 1.0)])
-      .filter(([x, z]) => Math.hypot(x - dp.x, z - dp.z) > 3.2).sort(() => Math.random() - 0.5);
+      .filter(([x, z]) => Math.hypot(x - dp.x, z - dp.z) > 3.2).sort(() => rnd() - 0.5);
     if (corners[0] && b.w > 6) plan.crates.push({ x: corners[0][0], z: corners[0][1], s: 1.2, y: 0 });
     for (const [x, z] of corners.slice(1, 3)) plan.crateSpots.push({ x: x + (b.cx - x) * 0.12, z: z + (b.cz - z) * 0.12, tag: b.kind === 'warehouse' ? 'warehouse' : 'house' });
   }
@@ -509,7 +509,7 @@ function generateMap(seed, opts = {}) {
     && !nearStart(x, z, 7) && !plan.extracts.some(([ex, ez]) => Math.hypot(ex - x, ez - z) < 4);
   const around = (r, tag) => {
     const cx = (r.x0 + r.x1) / 2, cz = (r.z0 + r.z1) / 2;
-    const opts = [[r.x0 - 1.3, cz], [r.x1 + 1.3, cz], [cx, r.z0 - 1.3], [cx, r.z1 + 1.3]].sort(() => Math.random() - 0.5);
+    const opts = [[r.x0 - 1.3, cz], [r.x1 + 1.3, cz], [cx, r.z0 - 1.3], [cx, r.z1 + 1.3]].sort(() => rnd() - 0.5);
     for (const [x, z] of opts) if (spotFree(x, z)) { plan.crateSpots.push({ x, z, tag }); return true; }
     return false;
   };

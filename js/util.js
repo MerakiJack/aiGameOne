@@ -6,10 +6,16 @@ const TAU = Math.PI * 2;
 
 function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
 function lerp(a, b, t) { return a + (b - a) * t; }
-function rand(a, b) { return a + Math.random() * (b - a); }
-function randi(a, b) { return Math.floor(a + Math.random() * (b - a + 1)); }
+// Every random choice in the game goes through rnd(). It is Math.random unless withSeed() has
+// swapped in a seeded stream (map generation, the daily raid). Math.random itself is left alone:
+// three.js draws from it for object ids, which would otherwise shift a seeded stream depending
+// on what happened to be cached, and the same seed would build two slightly different towns.
+const RNG = { next: Math.random };
+function rnd() { return RNG.next(); }
+function rand(a, b) { return a + rnd() * (b - a); }
+function randi(a, b) { return Math.floor(a + rnd() * (b - a + 1)); }
 function damp(a, b, lambda, dt) { return lerp(a, b, 1 - Math.exp(-lambda * dt)); }
-function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+function pick(arr) { return arr[Math.floor(rnd() * arr.length)]; }
 function smooth(t) { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }
 function angleDiff(a, b) {
   let d = (b - a) % TAU;
@@ -130,10 +136,10 @@ function noiseFill(g, size, base, spots) {
   g.fillRect(0, 0, size, size);
   for (const s of spots) {
     for (let i = 0; i < s.n; i++) {
-      g.globalAlpha = s.a !== undefined ? s.a * Math.random() : Math.random() * 0.15;
+      g.globalAlpha = s.a !== undefined ? s.a * rnd() : rnd() * 0.15;
       g.fillStyle = pick(s.colors);
       const r = rand(s.min, s.max);
-      const x = Math.random() * size, y = Math.random() * size;
+      const x = rnd() * size, y = rnd() * size;
       g.beginPath();
       g.arc(x, y, r, 0, TAU);
       g.fill();

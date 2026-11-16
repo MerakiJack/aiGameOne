@@ -56,7 +56,7 @@ const Foes = {
   pickArch(g, survival) {
     const day = survival ? g.wave : World.s.day, w = [['rusher', 30], ['sniper', (g.level.roofSpots || []).length ? 22 : 0], ['shield', day >= 3 ? 20 : 6], ['heavy', day >= 4 ? 20 : 4]];
     if (g.enemies.filter(e => !e.dead && e.arch === 'sniper').length >= 2) w[1][1] = 0;
-    let r = Math.random() * w.reduce((a, x) => a + x[1], 0);
+    let r = rnd() * w.reduce((a, x) => a + x[1], 0);
     for (const [k, n] of w) { if ((r -= n) <= 0) return k; }
     return 'rusher';
   },
@@ -160,9 +160,9 @@ const Foes = {
         let p = 0.92 - clamp(hs / 7.4, 0, 1) * 0.62 - (P.crouchT > 0.5 ? 0.08 : 0) - Math.abs(P.lean) * 0.25 - (P.slideT > 0 ? 0.2 : 0);
         p *= clamp(1.25 - dist / 160, 0.5, 1);
         const target = P.eyePos.clone(); target.y -= 0.3;
-        if (Math.random() < p) P.damage(62 * (1 + (this.tier || 0) * 0.12), this.pos);
+        if (rnd() < p) P.damage(62 * (1 + (this.tier || 0) * 0.12), this.pos);
         else { target.x += rand(-0.9, 0.9); target.y += rand(-0.4, 0.5); target.z += rand(-0.9, 0.9); Sound.whiz(rand(-0.7, 0.7)); const res = g.raycastWorld(mz, target.clone().sub(mz).normalize(), 200); if (res) { const pt = mz.clone().addScaledVector(target.clone().sub(mz).normalize(), res.t); g.effects.impact(pt, res.normal, true); } }
-        g.effects.tracer(mz, target, 520, 9); g.effects.muzzleFlash(mz, 1.1);
+        g.effects.tracer(mz, target, 520, 9); g.effects.muzzleFlash(mz, 1.1); Bus.emit('efire', this, target, 'sniper');
         const s = Sound.spatial(P.pos, P.yaw, this.pos, 220); Sound.gun('sniper', 0.3 + s.vol * 0.7, s.pan, s.dist > 40);
         this.revealT = 4; this.recoil = 0.2;
       }
@@ -277,11 +277,13 @@ class Dog extends Enemy {
   showIcon() { /* dogs don't do question marks */ }
   takeDamage(amount, head, dir, cause) {
     if (this.dead) return false;
+    if (this.puppet) return super.takeDamage(amount, head, dir, cause);
     if (this.neutral && this.faction && this.g.mode === 'raid') { this.neutral = false; this.g.raid.onDogAttacked(this); }
     return super.takeDamage(amount, head, dir, cause);
   }
   update(dt) {
     if (this.dead) { this.updateDeath(dt); return; }
+    if (this.puppet) { Coop.puppet(this, dt); return; }
     const g = this.g, P = g.player;
     if (this.neutral && g.mode === 'raid' && g.raid.hostile[this.faction]) this.neutral = false;
     this.flinch -= dt; this.biteT -= dt; this.barkT -= dt; this.blindT -= dt; this.revealT -= dt;

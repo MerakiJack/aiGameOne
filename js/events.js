@@ -16,7 +16,7 @@ const Weather = {
   plan(g, raid) {
     this.k = 0; this.state = 'clear'; this.base = null;
     const chance = raid.refinery ? 0.5 : raid.night ? 0.25 : 0.4;
-    this.at = !Tutorial.pending && !g.daily && Math.random() < chance ? rand(45, 170) : g.daily && g.dailyRng() < 0.4 ? 90 : null;
+    this.at = !Tutorial.pending && !g.daily && rnd() < chance ? rand(45, 170) : g.daily && g.dailyRng() < 0.4 ? 90 : null;
   },
   // how far raiders can see (1 clear .. 0.32 in the thick of it)
   sight() { return 1 - 0.68 * this.k; },
@@ -67,10 +67,10 @@ const EVENT_NAMES = { drop: 'SUPPLY DROP', fight: 'FIREFIGHT', convoy: 'CONVOY',
 const RaidEvents = {
   plan(g, raid) {
     raid.ev = null; raid.evDone = false;
-    const rnd = g.daily ? g.dailyRng : Math.random;
-    raid.evAt = Tutorial.pending ? null : rnd() < 0.7 ? 40 + rnd() * 110 : null;
+    const roll = g.daily ? g.dailyRng : rnd;
+    raid.evAt = Tutorial.pending ? null : roll() < 0.7 ? 40 + roll() * 110 : null;
     const kinds = ['drop', 'fight', 'convoy', 'hostage'];
-    raid.evKind = kinds[Math.floor(rnd() * kinds.length)];
+    raid.evKind = kinds[Math.floor(roll() * kinds.length)];
   },
   // a reachable spot some way from the player
   spot(raid, min, max) {
@@ -170,11 +170,11 @@ const RaidEvents = {
       // the two sides trade fire for real: tracers, noise, and people going down
       if (ev.shotT <= 0 && atk.length && def.length) {
         ev.shotT = rand(0.35, 0.8);
-        const a = pick(atk), d = pick(def), aTurn = Math.random() < 0.5;
+        const a = pick(atk), d = pick(def), aTurn = rnd() < 0.5;
         const from = aTurn ? a : d, to = aTurn ? d : a;
         if (from.pos.distanceTo(to.pos) < 42 && from.state !== 'combat' && g.lineClear(from.chest(new V3()), to.chest(new V3()))) {
           const mz = new V3(); from.muzzle.getWorldPosition(mz);
-          const hit = Math.random() < 0.2, tp = to.chest(new V3()); if (!hit) tp.add(new V3(rand(-1, 1), rand(-0.4, 0.8), rand(-1, 1)));
+          const hit = rnd() < 0.2, tp = to.chest(new V3()); if (!hit) tp.add(new V3(rand(-1, 1), rand(-0.4, 0.8), rand(-1, 1)));
           g.effects.tracer(mz, tp, 260, 2.5); g.effects.muzzleFlash(mz, 0.6);
           const sn = Sound.spatial(P.pos, P.yaw, from.pos, 130); Sound.gun('rifle', 0.2 + sn.vol * 0.5, sn.pan, sn.dist > 25);
           from.yaw = Math.atan2(-(to.pos.x - from.pos.x), -(to.pos.z - from.pos.z)); from.recoil = 0.06;
@@ -208,7 +208,7 @@ const RaidEvents = {
       }
       if (ev.mule.dead && !ev.paid) {
         ev.paid = true; ev.done = true;
-        const loot = richLoot(4), u = Math.random() < 0.5 && !World.s.found.blackbox ? 'blackbox' : null; if (u) bagAdd(loot, u);
+        const loot = richLoot(4), u = rnd() < 0.5 && !World.s.found.blackbox ? 'blackbox' : null; if (u) bagAdd(loot, u);
         raid.crates.push(new LootCrate(g, ev.mule.pos.x - 0.5, ev.mule.pos.z, loot, { kind: 'strongbox', label: 'CONVOY STRONGBOX', marked: true }));
         g.hud.banner('THE MULE IS DOWN', 'The convoy\'s strongbox is on the road.', 3.5); Perks.give(40, 'event');
       } else if (ev.mule.gone && !ev.mule.dead) { ev.done = true; g.hud.popup('THE CONVOY GOT THROUGH', 'warn'); }

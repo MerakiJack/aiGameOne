@@ -16,7 +16,7 @@ const RARE = { medkit: 1, radio: 1, antibiotics: 1, watch: 1, plate: 1, key: 1, 
 const LOOT_EXTRA = [['plate', 5], ['key', 3], ['gunparts', 4]];
 // what's worth a key or a climb: strongboxes, the storeroom, rooftop stashes, supply drops, warlords
 const LOOT_RICH = [['plate', 20], ['gunparts', 20], ['watch', 14], ['antibiotics', 10], ['radio', 10], ['key', 5], ['kit_sup', 6], ['kit_optic', 6], ['kit_mag', 6], ['kit_grip', 6]];
-function rollRich() { const tot = LOOT_RICH.reduce((a, [, w]) => a + w, 0); let r = Math.random() * tot; for (const [k, w] of LOOT_RICH) { if ((r -= w) <= 0) return k; } return 'plate'; }
+function rollRich() { const tot = LOOT_RICH.reduce((a, [, w]) => a + w, 0); let r = rnd() * tot; for (const [k, w] of LOOT_RICH) { if ((r -= w) <= 0) return k; } return 'plate'; }
 function richLoot(n) { const out = {}; for (let i = 0; i < n; i++) bagAdd(out, rollRich()); return out; }
 // a one-of-a-kind item this world hasn't turned up yet (the warlords carry their own)
 function pickUnique() { const open = ['locket', 'blackbox', 'dogtags', 'schematic'].filter(k => !World.s.found[k]); return open.length ? pick(open) : null; }
@@ -30,7 +30,7 @@ const TIER_TIMES = [0, 150, 300];
 function tierFor(t) {
   const p1 = clamp((t - TIER_TIMES[1]) / 150, 0, 1) * 0.6;
   const p2 = clamp((t - TIER_TIMES[2]) / 180, 0, 1) * 0.55;
-  const r = Math.random();
+  const r = rnd();
   if (t >= TIER_TIMES[2] && r < Math.max(p2, 0.15)) return 2;
   if (t >= TIER_TIMES[1] && r < Math.max(p2, 0.15) + Math.max(p1, 0.3)) return 1;
   return 0;
@@ -46,7 +46,7 @@ function rollLoot(tag = 'open', risk = 0.5) {
   const refinery = typeof game !== 'undefined' && game && game.level && game.level.biome === 'refinery';
   const table = (harbour ? LOOT_HARBOUR : refinery ? LOOT_REFINERY : LOOT_BY_TAG[tag] || LOOT_TABLE).concat(LOOT_EXTRA).map(([k, w]) => [k, w * (RARE[k] ? 0.7 + risk * 1.1 : 1)]);
   const tot = table.reduce((a, [, w]) => a + w, 0);
-  let r = Math.random() * tot;
+  let r = rnd() * tot;
   for (const [k, w] of table) { if ((r -= w) <= 0) return k; }
   return 'scrap';
 }
@@ -119,30 +119,30 @@ class Raid {
     // what's inside depends on the spot (houses, yards, cars, the warehouse, near the clinic).
     const risk = (x, z) => clamp(planDepth(L.plan, x, z) / 95 + (this.night ? 0.3 : 0), 0, 1);
     const ines = L.sites.ines;
-    const spots = L.crateSpots.map(sp => ({ ...sp, tag: ines && Math.hypot(sp.x - ines.pos[0], sp.z - ines.pos[1]) < 14 && sp.tag !== 'warehouse' ? 'clinic' : sp.tag, w: risk(sp.x, sp.z) * 0.6 + Math.random() }))
-      .sort((a, b) => b.w - a.w).slice(0, g.mut('scarce') ? Math.round(RAID_CRATES * 0.67) : RAID_CRATES).sort(() => Math.random() - 0.5);
+    const spots = L.crateSpots.map(sp => ({ ...sp, tag: ines && Math.hypot(sp.x - ines.pos[0], sp.z - ines.pos[1]) < 14 && sp.tag !== 'warehouse' ? 'clinic' : sp.tag, w: risk(sp.x, sp.z) * 0.6 + rnd() }))
+      .sort((a, b) => b.w - a.w).slice(0, g.mut('scarce') ? Math.round(RAID_CRATES * 0.67) : RAID_CRATES).sort(() => rnd() - 0.5);
     const must = ['fuel', 'fuel', 'radio', 'antibiotics', 'food', 'food'];   // job items always exist somewhere
     spots.forEach((sp, i) => {
       const loot = {}, rk = risk(sp.x, sp.z);
       if (must[i]) bagAdd(loot, must[i]);
-      const extra = (must[i] ? 0 : 1) + (rk > 0.55 ? 1 : 0) + (Math.random() < rk * 0.5 ? 1 : 0) + (this.night && Math.random() < 0.5 ? 1 : 0) + (Math.random() < g.diffMods().loot - 1 ? 1 : 0);
+      const extra = (must[i] ? 0 : 1) + (rk > 0.55 ? 1 : 0) + (rnd() < rk * 0.5 ? 1 : 0) + (this.night && rnd() < 0.5 ? 1 : 0) + (rnd() < g.diffMods().loot - 1 ? 1 : 0);
       for (let k = 0; k < extra; k++) bagAdd(loot, rollLoot(sp.tag, rk));
       if (!bagCount(loot)) bagAdd(loot, rollLoot(sp.tag, rk));
       this.crates.push(new LootCrate(g, sp.x, sp.z, loot, { yaw: rand(0, TAU) }));
     });
 
     // worth the climb: a stash on some of the roofs that have a way up
-    const roofs = L.roofLoot.slice().sort(() => Math.random() - 0.5).slice(0, 3);
+    const roofs = L.roofLoot.slice().sort(() => rnd() - 0.5).slice(0, 3);
     roofs.forEach((r, i) => {
       const loot = richLoot(1); for (let k = 0; k < 2; k++) bagAdd(loot, rollLoot('house', 1));
       // one of them is a strongbox that wants a key
-      if (i === 0) { const u = Math.random() < 0.4 ? pickUnique() : null; if (u) bagAdd(loot, u); bagAdd(loot, rollRich()); this.crates.push(new LootCrate(g, r.x, r.z, loot, { y: r.y, kind: 'strongbox', label: 'STRONGBOX', locked: true })); }
+      if (i === 0) { const u = rnd() < 0.4 ? pickUnique() : null; if (u) bagAdd(loot, u); bagAdd(loot, rollRich()); this.crates.push(new LootCrate(g, r.x, r.z, loot, { y: r.y, kind: 'strongbox', label: 'STRONGBOX', locked: true })); }
       else this.crates.push(new LootCrate(g, r.x, r.z, loot, { y: r.y, label: 'ROOFTOP STASH', yaw: rand(0, TAU) }));
     });
     // the locked storeroom: two good crates and a strongbox behind a door that needs a key
     if (L.locked && L.dyn.door) {
       for (const [x, z] of L.locked.crates) this.crates.push(new LootCrate(g, x, z, richLoot(2), { label: 'STOREROOM CRATE' }));
-      const sb = richLoot(2), u = Math.random() < 0.55 ? pickUnique() : null; if (u) bagAdd(sb, u);
+      const sb = richLoot(2), u = rnd() < 0.55 ? pickUnique() : null; if (u) bagAdd(sb, u);
       this.crates.push(new LootCrate(g, L.locked.strongbox[0], L.locked.strongbox[1], sb, { kind: 'strongbox', label: 'STOREROOM STRONGBOX' }));
     }
     this.spawnCache();
@@ -156,7 +156,7 @@ class Raid {
     }
 
     // extraction: two of this map's exits on the far side are open
-    const ex = L.extracts.slice().sort(() => Math.random() - 0.5).slice(0, 2);
+    const ex = L.extracts.slice().sort(() => rnd() - 0.5).slice(0, 2);
     for (const [x, z] of ex) this.zones.push(new ExtractZone(g, x, z));
 
     // radio room: the two richest crates are marked from the start
@@ -167,7 +167,7 @@ class Raid {
     for (let i = 0; i < n0; i++) this.spawnRaider(this.night && i < 2 ? 1 : (this.harbour || this.refinery) && i === 0 ? 1 : 0, null, i > 1 ? this.rollArch() : null);
     if (!Tutorial.pending) {
       // someone is usually watching from a roof
-      if (s.day >= 2 && Math.random() < 0.55) this.spawnRaider(0, null, 'sniper');
+      if (s.day >= 2 && rnd() < 0.55) this.spawnRaider(0, null, 'sniper');
       // the district's warlord, until somebody kills him
       const bid = Object.keys(BOSSES).find(k => BOSSES[k].district === L.biome);
       if (bid && !s.bosses[bid] && s.day >= 3 && L.bossSpot) {
@@ -200,7 +200,7 @@ class Raid {
   rollArch() {
     const s = World.s;
     if (Tutorial.pending || Tutorial.active || s.day < 2) return null;
-    return Math.random() < Math.min(0.36, 0.12 + s.day * 0.025 + (s.ngPlus || 0) * 0.06) ? Foes.pickArch(this.g) : null;
+    return rnd() < Math.min(0.36, 0.12 + s.day * 0.025 + (s.ngPlus || 0) * 0.06) ? Foes.pickArch(this.g) : null;
   }
 
   spawnRaider(tier = 0, near = null, arch = null) {
@@ -302,18 +302,33 @@ class Raid {
     const T = e.tier || 0, [chance, n, risk] = TIER_DROPS[T];
     if (T) this.tierKills[T] = (this.tierKills[T] || 0) + 1;
     if (e.boss) return;
-    if (Math.random() < chance + (e.arch ? 0.25 : 0)) {
+    if (rnd() < chance + (e.arch ? 0.25 : 0)) {
       const loot = {};
       for (let i = 0; i < n; i++) bagAdd(loot, rollLoot(pick(['open', 'house', 'clinic']), risk));
       // tougher raiders sometimes carry a key or a plate
-      if (T >= 1 && Math.random() < 0.3) bagAdd(loot, 'key');
-      if ((e.arch === 'heavy' || T === 2) && Math.random() < 0.4) bagAdd(loot, 'plate');
+      if (T >= 1 && rnd() < 0.3) bagAdd(loot, 'key');
+      if ((e.arch === 'heavy' || T === 2) && rnd() < 0.4) bagAdd(loot, 'plate');
       this.crates.push(new LootCrate(this.g, e.pos.x + 0.4, e.pos.z, loot, { kind: 'bag', label: TIER_PACK[T], yaw: rand(0, TAU) }));
     }
   }
 
   // ---------------------------------------------------------------- interaction
+  // co-op guest: you can search crates; the host does the talking and calls the exfil
+  findTargetGuest() {
+    const P = this.g.player;
+    let best = null, bd = 1e9;
+    for (const c of this.crates) {
+      if (c.opened) continue;
+      const d = Math.hypot(P.pos.x - c.pos.x, P.pos.z - c.pos.z);
+      if (d < 1.9 && d < bd && Math.abs(P.pos.y - c.pos.y) < 1.6) { bd = d; best = c.locked && !this.bag.key ? { kind: 'info', text: `${c.label}: LOCKED. NEEDS A RUSTED KEY`, passive: true } : { kind: 'loot', c, text: (c.locked ? 'UNLOCK THE ' : 'SEARCH ') + c.label }; }
+    }
+    if (!best) { const s = this.g.survivors.find(s => s.npcId && !s.dead && !s.hostile && Math.hypot(P.pos.x - s.pos.x, P.pos.z - s.pos.z) < 3.2); if (s) best = { kind: 'info', text: `ONLY THE HOST CAN TALK TO ${s.def.name.toUpperCase()}`, passive: true }; }
+    if (!best && !this.exfilZone && this.zones.some(z => z.inside(P.pos))) best = { kind: 'info', text: 'THE HOST CALLS THE EXFIL. BE ON THE FLARE WHEN IT LANDS', passive: true };
+    return best;
+  }
+
   findTarget() {
+    if (Coop.guest) return this.findTargetGuest();
     const P = this.g.player;
     let best = null, bd = 1e9;
     for (const s of this.g.survivors) {
@@ -371,6 +386,12 @@ class Raid {
       return;
     }
     const c = t.c, g = this.g;
+    if (Coop.guest) {
+      const room = bagLimit() - bagCount(this.bag);
+      if (room <= 0) { g.hud.popup('BAG FULL', 'warn'); return; }
+      if (!Coop.lootWait) { Coop.lootWait = true; Coop.send({ t: 'loot', i: this.crates.indexOf(c), room, key: c.locked && this.bag.key ? 1 : 0 }); setTimeout(() => { Coop.lootWait = false; }, 1500); }
+      return;
+    }
     if (c.locked) { if (!bagTake(this.bag, 'key')) return; c.locked = false; g.hud.popup('UNLOCKED', 'bonus'); Sound.mech(700, 0.6, 0.2); }
     if (bagCount(this.bag) >= bagLimit()) { g.hud.popup('BAG FULL', 'warn'); return; }
     if (t.theft) this.theft(c.owner);
@@ -462,6 +483,7 @@ class Raid {
       } else this.warnT = Math.max(0, this.warnT - dt);
     }
 
+    if (Coop.guest) return;      // the host's clock decides the extraction
     // extraction
     if (this.exfilZone) {
       if (!P.dead && this.exfilZone.inside(P.pos)) {

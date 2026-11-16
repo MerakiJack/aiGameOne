@@ -136,13 +136,13 @@ const Missions = {
     const out = [];
     // don't ask for the same kind of job twice in a row
     const last = Object.values(this.all()).filter(m => m.giver === id && m.state !== 'active').pop();
-    const blocks = MISSION_BLOCKS_BY[id].filter(b => !last || b !== last.block).sort(() => Math.random() - 0.5);
+    const blocks = MISSION_BLOCKS_BY[id].filter(b => !last || b !== last.block).sort(() => rnd() - 0.5);
     const hostileTo = (other) => World.trust(other) < -200;   // placeholder for future rules
     for (const block of blocks) {
       if (out.length >= 2) break;
       let p = null;
       if (block === 'fetch') { const [item, qty] = pick(MISSION_FETCH[id]); p = { item, qty }; }
-      else if (block === 'kill') p = s.day >= 4 && Math.random() < 0.4 ? { n: 2, minTier: 1 } : { n: randi(3, 5), minTier: 0 };
+      else if (block === 'kill') p = s.day >= 4 && rnd() < 0.4 ? { n: 2, minTier: 1 } : { n: randi(3, 5), minTier: 0 };
       else if (block === 'plant') {
         const target = id === 'vex' ? 'marlow' : 'vex';
         if (!L.sites[target] || !World.npc(target).alive || hostileTo(target)) continue;
@@ -612,9 +612,9 @@ class Ally extends Survivor {
     const g = this.g, P = g.player;
     const mz = Enemy._m; this.muzzle.getWorldPosition(mz);
     const d = this.targetD || 20;
-    const hit = !t.shieldMesh || t.shieldDownT > 0 ? Math.random() < clamp(0.62 - d / 90, 0.15, 0.6) * (this.escort ? 0.7 : 1) * (this.aimBonus || 1) : Math.random() < 0.12;
+    const hit = !t.shieldMesh || t.shieldDownT > 0 ? rnd() < clamp(0.62 - d / 90, 0.15, 0.6) * (this.escort ? 0.7 : 1) * (this.aimBonus || 1) : rnd() < 0.12;
     const to = new V3(t.pos.x + (hit ? 0 : rand(-1, 1)), 1.2 + (hit ? 0 : rand(-0.4, 0.8)), t.pos.z + (hit ? 0 : rand(-1, 1)));
-    if (Math.random() < 0.5) g.effects.tracer(mz, to, 260, 2.5);
+    if (rnd() < 0.5) g.effects.tracer(mz, to, 260, 2.5);
     g.effects.muzzleFlash(mz, rand(0.5, 0.7));
     const s = Sound.spatial(P.pos, P.yaw, this.pos, 130);
     Sound.gun('rifle', 0.2 + s.vol * 0.5, s.pan, s.dist > 25);

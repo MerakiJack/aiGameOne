@@ -67,7 +67,7 @@ function levelAssets() {
   const clothMats = [['#b8452f', '#e8dcc0'], ['#2f6a8a', '#e8dcc0'], ['#4f7a3a', '#efe2c4'], ['#c9a03a', '#5a4632']].map(cols => {
     const tex = canvasTexture(64, (g, s) => {
       for (let i = 0; i < 8; i++) { g.fillStyle = cols[i % 2]; g.fillRect(i * s / 8, 0, s / 8, s); }
-      g.fillStyle = 'rgba(0,0,0,0.12)'; for (let i = 0; i < 40; i++) g.fillRect(Math.random() * s, Math.random() * s, 2, 2);
+      g.fillStyle = 'rgba(0,0,0,0.12)'; for (let i = 0; i < 40; i++) g.fillRect(rnd() * s, rnd() * s, 2, 2);
     });
     const m = std({ map: tex, side: THREE.DoubleSide, roughness: 1 });
     m.userData.cloth = true;
@@ -179,7 +179,7 @@ function makeKit(scene, colliders) {
         along(o.at, o.b - 0.08, 0, o.w + 0.3, 0.08 + lip, t + 0.22, M.trim, nd);
         // wooden shutters swung open against the outside wall
         if (deco.shutters) for (const s2 of [-1, 1]) along(o.at + s2 * (o.w * 0.75 + 0.16), o.b + 0.04, out * (t / 2 + 0.04), o.w / 2, o.top - o.b - 0.08, 0.05, deco.shutters, nd);
-      } else if (deco.awnings && Math.random() < deco.awnings) {
+      } else if (deco.awnings && rnd() < deco.awnings) {
         awning(axis, o.at, c + out * (t / 2 + 0.02), o.top + 0.4, o.w + 0.8, out);
       }
     }
@@ -373,7 +373,7 @@ function makeKit(scene, colliders) {
       g.beginPath(); g.moveTo(w / 2 - 70, h * 0.18); g.lineTo(w / 2 - 95, h * 0.02); g.moveTo(w / 2 + 70, h * 0.18); g.lineTo(w / 2 + 95, h * 0.02); g.stroke();
       g.font = font(70, 800); g.textAlign = 'center'; g.fillText('RUST DOGS', w / 2, h * 0.86);
       g.globalCompositeOperation = 'destination-out';
-      for (let i = 0; i < 160; i++) { g.globalAlpha = Math.random() * 0.5; g.fillRect(Math.random() * w, Math.random() * h, 6, 6); }
+      for (let i = 0; i < 160; i++) { g.globalAlpha = rnd() * 0.5; g.fillRect(rnd() * w, rnd() * h, 6, 6); }
     },
   };
   // Asphalt with world-scale UVs (4 m per tile), sharing one material. The edges are ragged and

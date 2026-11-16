@@ -6,6 +6,7 @@ class GameApp {
   constructor() {
     this.state = 'menu';
     this.time = 0;
+    this.noRender = new URLSearchParams(location.search).has('norender');
     this.settings = Settings.data;
     try { this.best = +localStorage.getItem('iv_best') || 0; } catch (e) { this.best = 0; }
 
@@ -237,7 +238,7 @@ class GameApp {
     const first = mode === 'raid' && Tutorial.shouldRun();   // the guided first raid is always the town by day
     this.mapOpts = mode === 'raid' ? { power: Object.assign({}, Town.st()), biome: first ? 'town' : World.dest() } : {};
     this.nightRaid = mode === 'raid' && !first && !!World.s.night && World.s.extracted >= 1;
-    if (mode !== 'raid' && typeof Coop !== 'undefined' && Coop.guest) this.mapOpts = Coop.mapOpts || {};
+    if (Coop.guest) { this.mapOpts = Coop.mapOpts || {}; this.nightRaid = !!Coop.night; }
     setTimeout(() => {
       this.newMap();
       this.el('loading').classList.remove('show');
@@ -249,7 +250,8 @@ class GameApp {
   // If the playability check fails, the next seed is tried.
   newMap(seed) {
     const forced = new URLSearchParams(location.search).get('seed');
-    if (seed === undefined && this.forceSeed !== undefined && this.forceSeed !== null) seed = this.forceSeed;   // daily raid, co-op guest
+    // a seed someone else chose: the daily raid's (kept for the whole run) or a co-op host's (used once)
+    if (seed === undefined && this.forceSeed !== undefined && this.forceSeed !== null) { seed = this.forceSeed; if (!this.daily) this.forceSeed = null; }
     const base = seed !== undefined ? seed : forced !== null ? (parseInt(forced, 10) >>> 0) : newSeed();
     const t0 = performance.now();
     for (let tries = 0; tries < 8; tries++) {
@@ -299,10 +301,11 @@ class GameApp {
     if (mode === 'raid') {
       this.arsenal.nades = { frag: 2, smoke: 1, flash: 1 };
       for (const w of this.arsenal.weapons) w.reserve = Math.round(w.def.reserve * 0.55);
-      if (this.daily) withSeed((this.forceSeed ^ 0x51ed) >>> 0, () => this.raid.start()); else this.raid.start();
+      if (Coop.guest) { Tutorial.pending = false; Coop.guestRaidStart(this); }
+      else if (this.daily) withSeed((this.forceSeed ^ 0x51ed) >>> 0, () => this.raid.start()); else this.raid.start();
       const P = this.player;
       P.maxHealth = Upg.maxHealth(this.raid.meal); P.health = P.maxHealth; P.speedMult = Upg.speedMult();
-      const tod = Graphics.setTimeOfDay(this, this.nightRaid ? 'night' : pick(Object.keys(Graphics.TIMES).filter(k => !Graphics.TIMES[k].night)));
+      const tod = Graphics.setTimeOfDay(this, Coop.guest && Graphics.TIMES[Coop.info.tod] ? Coop.info.tod : this.nightRaid ? 'night' : pick(Object.keys(Graphics.TIMES).filter(k => !Graphics.TIMES[k].night)));
       const lg = World.s.lostGear;
       this.hud.banner(`DAY ${World.s.day} · ${tod.label}`, lg && !lg.takenBy ? 'Your lost pack is marked on the map. Scavenge, then reach a green flare.' : 'Scavenge, meet the survivors, then reach a green flare to extract.', 4);
     } else {
@@ -562,6 +565,7 @@ class GameApp {
 
   spawnGrenade(from, vel, byPlayer, fuse, kind = 'frag') {
     this.grenades.push(new Grenade(this, from, vel, byPlayer, fuse, kind));
+    if (!byPlayer) Bus.emit('enemyGrenade', this, from, vel, fuse, kind);
   }
 
   // ---------- smoke, flashbangs, fire ----------
@@ -603,17 +607,17 @@ class GameApp {
       s.t -= dt; s.r = Math.min(s.R, s.r + dt * 3.2) * (s.t < 3 ? Math.max(0.3, s.t / 3) : 1); s.e -= dt;
       if (s.e <= 0 && s.t > 1) {
         s.e = 0.07;
-        for (let i = 0; i < 3; i++) { const a = rand(0, TAU), d = Math.sqrt(Math.random()) * s.r * 0.85, c = rand(0.62, 0.78); fx.dust.emit(s.pos.x + Math.cos(a) * d, s.pos.y + rand(0.2, 2.6), s.pos.z + Math.sin(a) * d, rand(-0.25, 0.25), rand(0.05, 0.4), rand(-0.25, 0.25), rand(2.2, 3.4), rand(2.2, 3.6), 0.5, c, c, c * 1.02, 0.6, -0.02, 0.4); }
+        for (let i = 0; i < 3; i++) { const a = rand(0, TAU), d = Math.sqrt(rnd()) * s.r * 0.85, c = rand(0.62, 0.78); fx.dust.emit(s.pos.x + Math.cos(a) * d, s.pos.y + rand(0.2, 2.6), s.pos.z + Math.sin(a) * d, rand(-0.25, 0.25), rand(0.05, 0.4), rand(-0.25, 0.25), rand(2.2, 3.4), rand(2.2, 3.6), 0.5, c, c, c * 1.02, 0.6, -0.02, 0.4); }
       }
     }
     this.smokes = this.smokes.filter(s => s.t > 0);
     for (const f of this.firePools) {
       f.t -= dt; f.e -= dt; f.tick -= dt;
-      if (f.e <= 0) { f.e = 0.04; for (let i = 0; i < 3; i++) { const a = rand(0, TAU), d = Math.sqrt(Math.random()) * f.r; fx.glow.emit(f.pos.x + Math.cos(a) * d, f.pos.y + 0.1, f.pos.z + Math.sin(a) * d, rand(-0.3, 0.3), rand(1.2, 3), rand(-0.3, 0.3), rand(0.25, 0.5), rand(0.3, 0.6), 0.6, 1, rand(0.35, 0.6), 0.1, 0.9, -1, 2); } }
+      if (f.e <= 0) { f.e = 0.04; for (let i = 0; i < 3; i++) { const a = rand(0, TAU), d = Math.sqrt(rnd()) * f.r; fx.glow.emit(f.pos.x + Math.cos(a) * d, f.pos.y + 0.1, f.pos.z + Math.sin(a) * d, rand(-0.3, 0.3), rand(1.2, 3), rand(-0.3, 0.3), rand(0.25, 0.5), rand(0.3, 0.6), 0.6, 1, rand(0.35, 0.6), 0.1, 0.9, -1, 2); } }
       if (f.tick <= 0) {
         f.tick = 0.25;
         if (!P.dead && Math.hypot(P.pos.x - f.pos.x, P.pos.z - f.pos.z) < f.r && Math.abs(P.pos.y - f.pos.y) < 1.5) P.damage(5, f.pos);
-        if (Math.random() < 0.3) { const s = Sound.spatial(P.pos, P.yaw, f.pos, 30); Sound.fire(s.vol * 0.4, s.pan); }
+        if (rnd() < 0.3) { const s = Sound.spatial(P.pos, P.yaw, f.pos, 30); Sound.fire(s.vol * 0.4, s.pan); }
       }
     }
     this.firePools = this.firePools.filter(f => f.t > 0);
@@ -698,7 +702,14 @@ class GameApp {
   onEnemySpotted() { /* hook for callouts */ }
   onEnemyLost() { /* enemy killed by friendly fire */ }
 
-  onKill(e, head, weapon) {
+  // `peer`: the kill was the co-op partner's (it counts for the raid, the feed says whose it was)
+  onKill(e, head, weapon, peer = false) {
+    if (peer) {
+      this.score += 100 + ((ENEMY_TIERS[e.tier || 0] || {}).pts || 0);
+      this.hud.feed(`<span class="you">${esc((Coop.peer && Coop.peer.name) || 'PARTNER')}</span> <span class="wpn">killed</span> <span class="foe">${esc(e.label ? e.label() : 'HOSTILE')}</span>${head ? ' <span class="hs">◉</span>' : ''}`);
+      if (this.mode === 'raid') this.raid.onRaiderKilled(e);
+      return;
+    }
     this.stats.kills++;
     this.killPunch = head ? 1 : 0.6;   // brief zoom punch on a kill
     if (head) this.stats.headshots++;
@@ -711,9 +722,9 @@ class GameApp {
     this.score += pts;
     this.streak++;
     this.hud.feed(`<span class="you">YOU</span> <span class="wpn">[${weapon}]</span> <span class="foe">${esc(label)}</span>${head ? ' <span class="hs">◉</span>' : ''}`);
-    if (!e.isDog && Math.random() < 0.55) this.pickups.push(new Pickup(this, e.pos));
+    if (!e.isDog && rnd() < 0.55) this.pickups.push(new Pickup(this, e.pos));
     // specialists drop what they were carrying
-    if (e.dropGun && Math.random() < (e.boss ? 1 : 0.6)) this.gunPickups.push(new GunPickup(this, e.pos.clone().add(new V3(rand(-0.5, 0.5), 0, rand(-0.5, 0.5))), e.dropGun));
+    if (e.dropGun && rnd() < (e.boss ? 1 : 0.6)) this.gunPickups.push(new GunPickup(this, e.pos.clone().add(new V3(rand(-0.5, 0.5), 0, rand(-0.5, 0.5))), e.dropGun));
     Bus.emit('kill', this, e, head, weapon);
     if (this.mode === 'raid') this.raid.onRaiderKilled(e);
     if (this.streak % 6 === 0) {
@@ -771,7 +782,7 @@ class GameApp {
   // Survival now gets everything a raid gets: tiers as the waves climb, specialists from wave 3,
   // and a warlord every fifth wave.
   survivalTier() {
-    const n = this.wave, r = Math.random();
+    const n = this.wave, r = rnd();
     if (n >= 7 && r < Math.min(0.35, (n - 6) * 0.07)) return 2;
     if (n >= 4 && r < Math.min(0.6, 0.15 + (n - 3) * 0.08)) return 1;
     return 0;
@@ -788,7 +799,7 @@ class GameApp {
     const s = pick(cands);
     const p = this.level.nav.randomWalkableNear(s.x, s.z, 2);
     if (this.bossPending) { this.bossPending = false; Foes.spawnBoss(this, pick(Object.keys(BOSSES)), p, this.wave, true); return; }
-    const arch = this.wave >= 3 && Math.random() < Math.min(0.32, 0.1 + this.wave * 0.02) ? Foes.pickArch(this, true) : null;
+    const arch = this.wave >= 3 && rnd() < Math.min(0.32, 0.1 + this.wave * 0.02) ? Foes.pickArch(this, true) : null;
     const e = Foes.spawn(this, p.x, p.z, this.wave, this.survivalTier(), arch);
     if (e.arch === 'sniper') { e.patrol = false; }
   }
@@ -814,6 +825,7 @@ class GameApp {
       N.frag = Math.min(4, N.frag + 2); N.smoke = Math.min(2, N.smoke + 1); N.flash = Math.min(2, N.flash + 1);
       if (this.wave % 5 === 0) { this.airstrikes++; }
       this.hud.ammoDirty = true;
+      Bus.emit('waveCleared', this, this.wave);
       this.hud.banner(`WAVE ${this.wave} CLEARED`, `+${bonus} — regroup and resupply`, 4);
       Sound.reward();
       // a random upgrade for the rest of this run
@@ -825,6 +837,18 @@ class GameApp {
     this.state = 'dead';
     this.arsenal.root.visible = false;
     Bus.emit('playerDeath', this);
+    if (Coop.guest) {
+      // down, not out: the host's game goes on, and you can get back into it
+      setTimeout(() => {
+        if (this.state !== 'dead' || !Coop.guest) return;
+        this.el('goSub').textContent = 'YOU ARE DOWN';
+        this.el('goStats').innerHTML = `<p class="goText">Your partner is still fighting.${this.mode === 'raid' ? ' Whatever was in your bag is gone.' : ''}</p>`;
+        this.el('retryBtn').textContent = 'REJOIN';
+        this.el('gameover').classList.add('show');
+        if (document.pointerLockElement) document.exitPointerLock();
+      }, 1600);
+      return;
+    }
     if (this.mode === 'raid') {
       this.raid.onDeath();
       setTimeout(() => {
@@ -892,17 +916,19 @@ class GameApp {
     Squad.update(this, dt);
     // far-off raiders who aren't in the fight think at a third of the rate (same total time)
     this.lodTick = ((this.lodTick || 0) + 1) % 3;
+    const coHost = Coop.active && Coop.host;
     for (let i = 0; i < this.enemies.length; i++) {
       const e = this.enemies[i];
-      if (!e.dead && e.state !== 'combat' && !e.puppet && e.investT <= 0 && (e.sus || 0) < 0.05) {
+      if (!coHost && !e.dead && e.state !== 'combat' && !e.puppet && e.investT <= 0 && (e.sus || 0) < 0.05) {
         const dx = e.pos.x - P.pos.x, dz = e.pos.z - P.pos.z;
         if (dx * dx + dz * dz > 2500) { e.lodDt = (e.lodDt || 0) + dt; if ((i + this.lodTick) % 3) { if (!e.lodFar) Foes.setLod(e, true); continue; } e.update(Math.min(0.12, e.lodDt)); e.lodDt = 0; continue; }
       }
       if (e.lodFar) Foes.setLod(e, false);
-      e.update(dt);
+      // co-op host: this raider may be hunting the other operator
+      if (coHost && !e.dead && Coop.chooseTarget(this, e, dt)) Coop.asPeer(this, () => e.update(dt)); else e.update(dt);
     }
     this.enemies = this.enemies.filter(e => !e.gone);
-    for (const sv of this.survivors) sv.update(dt);
+    for (const sv of this.survivors) { if (coHost && sv.hostile && !sv.dead && Coop.chooseTarget(this, sv, dt)) Coop.asPeer(this, () => sv.update(dt)); else sv.update(dt); }
     for (const g of this.grenades) g.update(dt);
     this.grenades = this.grenades.filter(g => !g.done);
     this.updateHazards(dt);
@@ -914,7 +940,8 @@ class GameApp {
       t.t -= dt;
       if (t.t <= 0) { this.timers.splice(i, 1); t.fn(); }
     }
-    if (this.state === 'playing') { if (this.mode === 'raid') { if (this.raid.active) this.raid.update(dt); } else this.updateWaves(dt); }
+    // (in co-op a host who has paused or is talking still runs the raid for both players)
+    if (this.state === 'playing' || (Coop.active && this.isFrozen())) { if (this.mode === 'raid') { if (this.raid.active) this.raid.update(dt); } else this.updateWaves(dt); }
     Bus.emit('update', this, dt);
     // FOV: the player's setting at the hip; sights scale with it
     const A = this.arsenal, base = this.settings.fov;
@@ -939,10 +966,12 @@ class GameApp {
     this.last = t;
     Pad.update(this, dt);
     Stats.frame(this, raw);
+    // in co-op the world can't stop for one player's menu: it keeps running while you stand still
+    const co = Coop.active && this.isFrozen();
     if (this.state === 'playing') this.update(dt);
-    else if (this.state === 'dead') { this.update(dt); }
+    else if (this.state === 'dead' || co) { this.update(dt); }
     else if (this.state === 'menu' || this.state === 'hub') this.menuCamera(dt);
-    const frozen = this.isFrozen();
+    const frozen = this.isFrozen() && !co;
     this.updateAudio(dt, frozen);
     Bus.emit('frame', this, dt);
     Graphics.update(this, dt);
@@ -950,6 +979,8 @@ class GameApp {
     if (this.state !== 'menu' && this.state !== 'hub') this.hud.update(frozen ? 0 : dt);
     this.sky.position.copy(this.camera.position);
     this.sky.material.uniforms.time.value += frozen ? 0 : dt;
+    // (?norender: run the game without drawing it. For automated tests, where several software-rendered pages would starve each other)
+    if (this.noRender) { this.input.endFrame(); return; }
     // render
     const r = this.renderer;
     const weapon = this.state === 'playing' || frozen;
@@ -967,7 +998,7 @@ class GameApp {
   // what the music and the ambient bed should be doing, from what's going on
   updateAudio(dt, frozen) {
     const P = this.player, M = Sound.music.state, A = Sound.ambient.state, inGame = this.state === 'playing' || this.state === 'dead' || frozen;
-    Sound.listener(this.camera.position, P.yaw);
+    Sound.listener(this.camera.position, P.yaw, P.pos);
     if (inGame) {
       let fight = 0, tense = 0, boss = false;
       for (const e of this.enemies) {

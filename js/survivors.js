@@ -85,6 +85,7 @@ class Survivor extends Enemy {
 
   takeDamage(amount, head, dir, cause) {
     if (this.dead) return false;
+    if (this.puppet) return Enemy.prototype.takeDamage.call(this, amount, head, dir, cause);   // co-op guest: the host decides
     if (!this.hostile) this.g.raid.onSurvivorAttacked(this);
     const killed = super.takeDamage(amount, head, dir, cause);
     if (killed) this.g.raid.onSurvivorKilled(this);
@@ -93,6 +94,7 @@ class Survivor extends Enemy {
 
   update(dt) {
     if (this.dead) { this.tag.visible = false; this.updateDeath(dt); return; }
+    if (this.puppet) { Coop.puppet(this, dt); return; }
     if (this.hostile) { this.patrol = false; super.update(dt); this.updateTag(); return; }
     const g = this.g, P = g.player;
     const dx = P.pos.x - this.pos.x, dz = P.pos.z - this.pos.z, d = Math.hypot(dx, dz);

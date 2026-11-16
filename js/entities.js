@@ -72,7 +72,12 @@ class Grenade {
       if (this.kind === 'smoke') g.addSmoke(this.pos);
       else if (this.kind === 'flash') g.flashBang(this.pos, this.byPlayer);
       else if (this.kind === 'fire') g.addFire(this.pos, 3.2, 7);
-      else g.explode(this.pos, 7, 230, this.byPlayer, 'grenade');
+      else if (this.ghost) {
+        // co-op: a frag that belongs to the other machine. It looks and sounds real here; its owner works out the damage.
+        g.effects.explosion(this.pos);
+        const P = g.player, s = Sound.spatial(P.pos, P.yaw, this.pos, 200); Sound.explosion(0.35 + s.vol * 0.9, s.pan);
+        P.shake = Math.max(P.shake, clamp(1.1 - s.dist / 35, 0, 1));
+      } else g.explode(this.pos, 7, 230, this.byPlayer, 'grenade');
     }
   }
 }
@@ -102,7 +107,7 @@ class Pickup {
       for (const w of A.weapons) w.reserve = Math.min(w.def.maxReserve, w.reserve + w.def.mag);
       this.g.hud.popup('+AMMO', 'ammo');
       // now and then there's a grenade in the pouch too
-      if (Math.random() < 0.3) {
+      if (rnd() < 0.3) {
         const k = pick(GRENADE_TYPES);
         if (A.nades[k] < GRENADE_CAP[k]) { A.nades[k]++; this.g.hud.popup(`+1 ${GRENADE_NAMES[k]}`, 'ammo'); }
       }

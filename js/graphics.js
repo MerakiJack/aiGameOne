@@ -325,7 +325,7 @@ const Graphics = {
     return canvasTexture(256, (g, s) => {
       g.fillStyle = '#808080'; g.fillRect(0, 0, s, s);
       for (let i = 0; i < 70; i++) {
-        const x = Math.random() * s, y = Math.random() * s, r = rand(18, 60), v = randi(60, 200);
+        const x = rnd() * s, y = rnd() * s, r = rand(18, 60), v = randi(60, 200);
         const gr = g.createRadialGradient(x, y, 0, x, y, r);
         gr.addColorStop(0, `rgba(${v},${v},${v},0.45)`); gr.addColorStop(1, `rgba(${v},${v},${v},0)`);
         g.fillStyle = gr;
@@ -368,7 +368,7 @@ const Graphics = {
       const body = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 0.32), mat); g.add(body);
       const l = new THREE.Mesh(wingGeo, mat), r = new THREE.Mesh(wingGeo, mat); r.scale.x = -1; g.add(l); g.add(r);
       scene.add(g);
-      this.birds.push({ g, l, r, cx: cx + rand(-6, 6), cz: cz + rand(-6, 6), rad: rand(14, 28), h: rand(24, 36), a: rand(0, TAU), w: rand(0.12, 0.22) * (Math.random() < 0.5 ? -1 : 1), ph: rand(0, TAU) });
+      this.birds.push({ g, l, r, cx: cx + rand(-6, 6), cz: cz + rand(-6, 6), rad: rand(14, 28), h: rand(24, 36), a: rand(0, TAU), w: rand(0.12, 0.22) * (rnd() < 0.5 ? -1 : 1), ph: rand(0, TAU) });
     }
   },
 
@@ -394,7 +394,7 @@ const Graphics = {
         fx.glow.emit(f.x + rand(-0.15, 0.15), f.y, f.z + rand(-0.15, 0.15), rand(-0.2, 0.2), rand(1.2, 2.2), rand(-0.2, 0.2),
           rand(0.35, 0.6), rand(0.25, 0.45), -0.25, 1.0 * k, 0.5 * k, 0.12 * k, 0.75, -0.6, 1.2);
       }
-      if (Math.random() < (lite ? 0.15 : 0.3)) {
+      if (rnd() < (lite ? 0.15 : 0.3)) {
         const g = rand(0.1, 0.18);
         fx.dust.emit(f.x, f.y + 0.8, f.z, rand(0.2, 0.5), rand(0.8, 1.3), rand(-0.1, 0.2), rand(3, 4.5), rand(0.4, 0.6), 0.8, g, g, g, 0.3, -0.1, 0.1);
       }

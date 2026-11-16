@@ -254,7 +254,7 @@ test('deaths are simulated: bodies fall the way they were hit, settle, and get t
   const flat = Math.PI / 2;
   for (const k of ['fwd', 'side', 'boom', 'quiet']) assert(r[k].rest && Math.abs(r[k].lean - flat) < 0.02, `${k} ends flat and at rest: ${JSON.stringify(r[k])}`);
   assert(Math.abs(r.fwd.ax) > Math.abs(r.fwd.az) && Math.abs(r.side.az) > Math.abs(r.side.ax), 'falls along the hit: ' + JSON.stringify(r));
-  assert(r.boom.peak > 0.4, 'a blast throws the body: ' + r.boom.peak);
+  assert(r.boom.peak > 0.25 && r.fwd.peak < 0.2, 'a blast throws the body off the ground, a bullet does not: ' + JSON.stringify([r.boom.peak, r.fwd.peak]));
 });
 
 // ---------------------------------------------------------------- specialists

@@ -209,7 +209,7 @@ const World = {
         const F = s.npcs[from], T = s.npcs[to];
         if (!F.alive || !T.alive) continue;
         for (const m of F.memories) {
-          if (!m.gossip || T.heard[m.ev] || Math.random() > p * m.gossip) continue;
+          if (!m.gossip || T.heard[m.ev] || rnd() > p * m.gossip) continue;
           T.heard[m.ev] = true;
           const by = m.by || from, orig = m.orig || m.text;
           const text = by === from ? `${NPCS[from].name} told me: "${orig}"` : `${NPCS[from].name} told me that ${NPCS[by].name} said: "${orig}"`;
@@ -233,11 +233,11 @@ const World = {
     const lg = s.lostGear;
     if (lg && !lg.takenBy && lg.day < s.day && bagCount(lg.items)) {
       const vexAlive = s.npcs.vex.alive;
-      if (vexAlive && Math.random() < 0.75) {
+      if (vexAlive && rnd() < 0.75) {
         lg.takenBy = 'vex';
         this.remember('vex', `My crew found a dead operator's pack and brought it in: ${bagText(lg.items)}. It's ours now unless they make it worth my while.`, { gossip: 0.6 });
         news.push('Your pack is gone from where you fell. Scavengers say the Rust Dogs hauled a bag into the warehouse.');
-      } else if (Math.random() < 0.5) {
+      } else if (rnd() < 0.5) {
         news.push('Your pack is gone from where you fell. Raiders must have picked it clean.');
         s.lostGear = null;
       } else news.push('Your pack might still be where you fell. It\'s marked on your map.');

@@ -37,7 +37,7 @@ const Factions = {
       const w = s.war;
       if (!this.alive(w.a) || !this.alive(w.b)) { news.push(`The war over ${w.why} is finished: there is nobody left on one side to fight it.`); s.war = null; return; }
       // one clash a day. Strength, a little luck, and whichever side you stand with gets your weight.
-      const str = f => Town.power(f) + (s.pledge === f ? 1.2 : 0) + Math.random() * 2;
+      const str = f => Town.power(f) + (s.pledge === f ? 1.2 : 0) + rnd() * 2;
       const a = str(w.a), b = str(w.b), win = a >= b ? w.a : w.b, lose = win === w.a ? w.b : w.a;
       Town.credit(lose, -2); Town.credit(win, 0.5);
       w.score[win] = (w.score[win] || 0) + 1;
@@ -48,7 +48,7 @@ const Factions = {
         if (s.pledge === top) Perks.give(80, 'war');
         s.war = null;
       }
-    } else if (s.day >= 4 && Math.random() < 0.2) {
+    } else if (s.day >= 4 && rnd() < 0.2) {
       const open = RIVALS.filter(r => this.alive(r[0]) && this.alive(r[1]) && Town.power(r[0]) >= 1 && Town.power(r[1]) >= 1);
       if (open.length) {
         const [a, b, why] = pick(open);

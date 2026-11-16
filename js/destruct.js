@@ -19,7 +19,7 @@ const Destruct = {
       const mesh = new THREE.InstancedMesh(bevelBoxGeo(1.2, 1.2, 1.2, 1.2), M.wood, cr.length);
       mesh.castShadow = true; mesh.receiveShadow = true;
       cr.forEach((c, i) => {
-        const yaw = (Math.random() - 0.5) * 0.12;
+        const yaw = (rnd() - 0.5) * 0.12;
         m4.makeRotationY(yaw).setPosition(c.x, c.y + c.s / 2, c.z); mesh.setMatrixAt(i, m4);
         const o = { kind: 'crate', i, mesh, hp: this.CRATE_HP, x: c.x, y: c.y, z: c.z, s: c.s, dead: false };
         collider(o, c.x, c.y, c.z, c.s, c.s, c.s, 'wood'); dyn.crates.push(o);
@@ -37,7 +37,7 @@ const Destruct = {
       const band = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.305, 0.305, 0.16, 14), Destruct.bandMat || (Destruct.bandMat = new THREE.MeshStandardMaterial({ color: 0xe8c22a, roughness: 0.6, emissive: 0x3a2c00 })), fb.length);
       Destruct.bandMat.userData.keep = true;
       fb.forEach(([x, z], i) => {
-        m4.makeRotationY(Math.random() * TAU).setPosition(x, 0.46, z); mesh.setMatrixAt(i, m4);
+        m4.makeRotationY(rnd() * TAU).setPosition(x, 0.46, z); mesh.setMatrixAt(i, m4);
         m4.makeTranslation(x, 0.62, z); band.setMatrixAt(i, m4);
         const o = { kind: 'fuel', i, mesh, band, hp: this.FUEL_HP, x, y: 0, z, dead: false };
         collider(o, x, 0, z, 0.6, 0.92, 0.6, 'metal'); dyn.barrels.push(o);
@@ -66,6 +66,8 @@ const Destruct = {
   hit(obj, dmg, point, dir, byPlayer) {
     if (!obj || obj.dead || obj.kind === 'door') return;
     const g = window.game;
+    // co-op guest: the host owns what breaks. Show the chips, send the hit.
+    if (typeof Coop !== 'undefined' && Coop.guest && g && g.level.dyn) { Coop.send({ t: 'dhit', i: g.level.dyn.all.indexOf(obj), d: Math.round(dmg) }); if (obj.kind !== 'crate' || !point) return; for (let i = 0; i < 5; i++) g.effects.dust.emit(point.x, point.y, point.z, rand(-1.5, 1.5), rand(0.5, 2.5), rand(-1.5, 1.5), rand(0.4, 0.8), 0.05, 0, 0.5, 0.36, 0.2, 1, 12, 0.6); return; }
     obj.hp -= dmg;
     if (obj.kind === 'crate' && point && g) {
       for (let i = 0; i < 5; i++) g.effects.dust.emit(point.x, point.y, point.z, rand(-1.5, 1.5) - (dir ? dir.x : 0), rand(0.5, 2.5), rand(-1.5, 1.5) - (dir ? dir.z : 0), rand(0.4, 0.8), 0.05, 0, 0.5, 0.36, 0.2, 1, 12, 0.6);
@@ -79,6 +81,8 @@ const Destruct = {
   destroy(obj, byPlayer) {
     const g = window.game;
     if (!obj || obj.dead || !g || !g.level || !g.level.dyn || !g.level.dyn.all.includes(obj)) return;
+    const guest = typeof Coop !== 'undefined' && Coop.guest;
+    if (guest && !Coop.applying) return;
     obj.dead = true;
     const L = g.level, cols = L.colliders, k = cols.indexOf(obj.c);
     if (k >= 0) cols.splice(k, 1);
@@ -97,7 +101,7 @@ const Destruct = {
       for (const o of L.dyn.crates) if (!o.dead && o.y > obj.y + 0.1 && Math.abs(o.x - obj.x) < 1 && Math.abs(o.z - obj.z) < 1) g.timers.push({ t: 0.12, fn: () => this.destroy(o, byPlayer) });
       Bus.emit('destroyed', obj, byPlayer);
     } else if (obj.kind === 'fuel') {
-      g.explode(new V3(obj.x, 0.5, obj.z), 6.5, 240, byPlayer, 'barrel');
+      if (!guest) g.explode(new V3(obj.x, 0.5, obj.z), 6.5, 240, byPlayer, 'barrel');   // (a guest is sent the blast separately)
       Bus.emit('destroyed', obj, byPlayer);
     }
   },
@@ -141,6 +145,7 @@ const Destruct = {
     const lk = g.level.locked, ax = lk.nz, az = -lk.nx;
     o.mesh.position.set(lk.x + ax * (lk.w - 0.1) + lk.nx * 0.12, 0, lk.z + az * (lk.w - 0.1) + lk.nz * 0.12);
     Sound.mech(700, 0.7, 0.3);
+    Bus.emit('doorOpened', g);
     return true;
   },
 };

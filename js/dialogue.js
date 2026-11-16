@@ -165,7 +165,7 @@ const LocalBrain = {
     if (/\b(job|work|help|task|need|anything)\b/.test(t)) { const j = has('offer_job') || has('offer_mission'); return j ? out(j.id.startsWith('offer_mission') ? (MISSION_LINES[id][(Missions.candidates(ctx.game, id).find(c => 'offer_mission:' + c.key === j.id) || {}).block] || 'There is something.') : 'There is something.', j.id) : out(L.noJob); }
     if (/\b(trade|buy|sell|swap|price|medkit|med)\b/.test(t)) { const tr = has('offer_trade'); return tr ? out('Here\'s what I can do.', tr.id) : out('You\'ve got nothing I want right now. Come back with something worth trading.'); }
     if (/\b(loot|supplies|where|crate|intel|tip)\b/.test(t) && has('share_intel')) return out('There\'s a crate nobody\'s touched yet. I\'ll mark it for you.', 'share_intel');
-    if (/\b(thank|thanks|appreciate)\b/.test(t)) return out(ctx.trust >= 15 ? 'Anytime.' : 'Don\'t mention it.', has('give_gift') && Math.random() < 0.4 ? 'give_gift' : 'none', 1);
+    if (/\b(thank|thanks|appreciate)\b/.test(t)) return out(ctx.trust >= 15 ? 'Anytime.' : 'Don\'t mention it.', has('give_gift') && rnd() < 0.4 ? 'give_gift' : 'none', 1);
     return out(L.small);
   },
 };

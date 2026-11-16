@@ -48,7 +48,7 @@ export async function launch() {
   let chromium;
   try { ({ chromium } = require('playwright')); }
   catch { ({ chromium } = require(path.join(process.env.NODE_PATH || '/opt/node22/lib/node_modules', 'playwright'))); }
-  const opts = { args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', '--mute-audio'] };
+  const opts = { args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', '--mute-audio', '--disable-features=WebRtcHideLocalIpsWithMdns', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'] };
   if (process.env.CHROME_PATH) opts.executablePath = process.env.CHROME_PATH;
   return chromium.launch(opts);
 }
@@ -68,7 +68,12 @@ export async function openGame(browser, baseUrl, query = '', opts = {}) {
   });
   await page.addInitScript(() => { try { if (!sessionStorage.getItem('__keep')) localStorage.clear(); } catch (e) { /* ignore */ } });
   if (opts.init) await page.addInitScript(opts.init);
-  await page.goto(baseUrl + (query ? '?' + query : ''));
+  // nothing outside the test server (web fonts would hang the load in a sandbox)
+  await page.route(u => !u.href.startsWith(baseUrl), r => r.abort());
+  // tests check the game's logic, so by default it runs without drawing (software rendering is slow);
+  // pass { render: true } to draw every frame as a player's browser would
+  const q = [query, 'fastboot', opts.render ? '' : 'norender'].filter(Boolean).join('&');
+  await page.goto(baseUrl + '?' + q, { waitUntil: 'domcontentloaded', timeout: 60000 });
   await page.waitForFunction(() => window.game && window.game.level && window.IV, null, { timeout: 60000 });
   return page;
 }

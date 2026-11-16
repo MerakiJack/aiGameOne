@@ -63,7 +63,7 @@ const Squad = {
     if (this.t > 0) return;
     this.t = 1.1;
     if (P.dead) return;
-    const fighters = g.enemies.filter(e => !e.dead && e.state === 'combat' && e.seenT < 6 && !e.isDog && !e.fixed && e.blindT <= 0);
+    const fighters = g.enemies.filter(e => !e.dead && !e.puppet && e.state === 'combat' && e.seenT < 6 && !e.isDog && !e.fixed && e.blindT <= 0);
     if (!fighters.length) { this.campT = 0; return; }
     this.campT += 1.1;
     for (const e of fighters) e._d = e.pos.distanceTo(P.pos);
@@ -71,7 +71,7 @@ const Squad = {
 
     for (const e of fighters) {
       // wounded: fall back to cover once
-      if (!e.role && !e.retreated && !e.noRetreat && (e.tier || 0) < 2 && e.hp < e.maxHp * 0.35 && Math.random() < 0.7) {
+      if (!e.role && !e.retreated && !e.noRetreat && (e.tier || 0) < 2 && e.hp < e.maxHp * 0.35 && rnd() < 0.7) {
         const c = this.coverPoint(g, e);
         if (c) { e.setRole('retreat', c, 5); e.retreated = true; this.say(g, 'I\'m hit! Falling back!', e); }
       }
@@ -89,7 +89,7 @@ const Squad = {
       const flankers = fighters.filter(e => e.role === 'flank').length;
       for (const e of free) {
         if (flankers >= 2) break;
-        if (e._d < 8 || e._d > 45 || e.arch || Math.random() > 0.35 + 0.2 * (e.tier || 0)) continue;
+        if (e._d < 8 || e._d > 45 || e.arch || rnd() > 0.35 + 0.2 * (e.tier || 0)) continue;
         this.side = -this.side;
         const f = this.flankPoint(g, e, this.side);
         if (f) { e.setRole('flank', f, 9); this.say(g, this.side > 0 ? 'Going right! Cover me!' : 'Flanking left!', e); break; }

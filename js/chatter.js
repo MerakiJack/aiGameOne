@@ -37,7 +37,7 @@ const Chatter = {
     return { leader: L, out };
   },
   update(g, dt) {
-    if (g.mode !== 'raid' || !g.raid.active || g.state !== 'playing' || this.busy || (g.combatLv || 0) > 0.08 || g.player.dead) return;
+    if (g.mode !== 'raid' || !g.raid.active || g.state !== 'playing' || this.busy || Coop.guest || (g.combatLv || 0) > 0.08 || g.player.dead) return;
     this.t -= dt;
     if (this.t > 0) return;
     this.t = rand(20, 34);

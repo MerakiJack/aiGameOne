@@ -5,8 +5,10 @@ const { server, url } = await serve();
 const browser = await launch();
 
 test('boots to the menu without errors', async () => {
-  const page = await openGame(browser, url);
-  const st = await page.evaluate(() => ({ state: game.state, cols: game.level.colliders.length, gl: !!game.renderer.getContext() }));
+  const page = await openGame(browser, url, '', { render: true });
+  await page.waitForTimeout(1500);      // let it draw some frames
+  const st = await page.evaluate(() => ({ state: game.state, cols: game.level.colliders.length, gl: !!game.renderer.getContext(), calls: game.renderer.info.render.calls }));
+  assert(st.calls > 5, 'frames are being drawn: ' + st.calls);
   assert(st.state === 'menu' && st.cols > 50 && st.gl, 'menu state with a built level: ' + JSON.stringify(st));
   assert(!page.errors.length, page.errors.join('\n'));
   await page.context().close();

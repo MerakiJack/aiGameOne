@@ -29,11 +29,11 @@ const Sound = (() => {
     const len = ctx.sampleRate * 2;
     noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
     const d = noiseBuf.getChannelData(0);
-    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    for (let i = 0; i < len; i++) d[i] = rnd() * 2 - 1;
     // room reverb: a short burst of decaying noise as the impulse response
     try {
       const rl = Math.floor(ctx.sampleRate * 1.1), ir = ctx.createBuffer(2, rl, ctx.sampleRate);
-      for (let ch = 0; ch < 2; ch++) { const b = ir.getChannelData(ch); for (let i = 0; i < rl; i++) { const t = i / rl; b[i] = (Math.random() * 2 - 1) * Math.pow(1 - t, 3.2) * (i < 400 ? i / 400 : 1); } }
+      for (let ch = 0; ch < 2; ch++) { const b = ir.getChannelData(ch); for (let i = 0; i < rl; i++) { const t = i / rl; b[i] = (rnd() * 2 - 1) * Math.pow(1 - t, 3.2) * (i < 400 ? i / 400 : 1); } }
       const conv = ctx.createConvolver(); conv.buffer = ir;
       revWet = ctx.createGain(); revWet.gain.value = 0.04;
       sfx.connect(conv); conv.connect(revWet); revWet.connect(muffle);
@@ -48,7 +48,7 @@ const Sound = (() => {
     if (name === 'music' && musicBus) musicBus.gain.value = v * 0.5;
   }
   // where the player's ears are
-  function listener(pos, yaw) { L.x = pos.x; L.y = pos.y; L.z = pos.z; L.yaw = yaw; }
+  function listener(pos, yaw, feet) { L.x = pos.x; L.y = pos.y; L.z = pos.z; L.yaw = yaw; L.feet = feet || pos; L.set = true; }
   // 0 outdoors .. 1 in a room: how much reverb the effects get
   function setIndoor(k) { indoor = k; if (revWet) revWet.gain.setTargetAtTime(0.04 + 0.42 * k, ctx.currentTime, 0.25); }
   // 0 clear .. 1 heavily muffled (sandstorm); deafen(t) is the ringing after a flashbang
@@ -98,7 +98,7 @@ const Sound = (() => {
     const g = ctx.createGain();
     env(g, t, dur, o.gain || 1, o.attack || 0.001);
     src.connect(f); f.connect(g); g.connect(dest);
-    src.start(t, Math.random() * Math.max(0, 1.9 - dur), dur + 0.05);
+    src.start(t, rnd() * Math.max(0, 1.9 - dur), dur + 0.05);
   }
 
   function tone(dest, t, dur, o) {
@@ -376,11 +376,13 @@ const Sound = (() => {
   // Positional helper: volume + pan from the listener. Also arms the next voice (the one that is
   // passed this pan) to be placed in 3D and muffled if a wall is in the way.
   function spatial(listenerPos, yaw, srcPos, maxDist = 120) {
+    // (the listener is always the local player: in co-op a raider may be thinking about someone else)
+    if (L.set) { listenerPos = L.feet; yaw = L.yaw; }
     const dx = srcPos.x - listenerPos.x, dz = srcPos.z - listenerPos.z, dy = (srcPos.y || 0) - (listenerPos.y || 0);
     const d = Math.hypot(dx, dz, dy);
     const vol = clamp(1 - d / maxDist, 0, 1) ** 1.6;
     const rx = Math.cos(yaw), rz = -Math.sin(yaw);
-    const pan = (d > 0.1 ? (dx * rx + dz * rz) / d : 0) * 0.8 + 1e-7 * Math.random();   // unique, so out() can match it
+    const pan = (d > 0.1 ? (dx * rx + dz * rz) / d : 0) * 0.8 + 1e-7 * rnd();   // unique, so out() can match it
     if (ctx && d > 0.5) {
       const fx = -Math.sin(yaw), fz = -Math.cos(yaw), k = 2 / d;
       pending = { pan, lx: (dx * rx + dz * rz) * k, ly: dy * k, lz: -(dx * fx + dz * fz) * k, occ: false };
@@ -492,7 +494,7 @@ const Sound = (() => {
           tone(o, t, dur, { type: 'triangle', freq: f * 2.003, gain: 0.07, attack: spb * 6 });
         }
         // a slow, breathy line on top, most bars
-        if (Math.random() < 0.7) { const deg = pick(this.SCALE); tone(o, t + spb * pick([4, 6, 8]), spb * 9, { type: 'sine', freq: this.hz(293.66, deg), gain: 0.2, attack: spb * 2 }); }
+        if (rnd() < 0.7) { const deg = pick(this.SCALE); tone(o, t + spb * pick([4, 6, 8]), spb * 9, { type: 'sine', freq: this.hz(293.66, deg), gain: 0.2, attack: spb * 2 }); }
       }
       // pulse: two low thumps a bar
       if ((bar === 0 || bar === 6) && lv.pulse > 0.03) {
