@@ -525,6 +525,7 @@ export class Arsenal {
     this.bloom = 0; this.sinceShot = 9; this.shotCount = 0;
     this.meleeT = 0; this.meleeHit = false; this.throwT = 0; this.thrown = false;
     this.sprintT = 0; this.flashT = 0; this.pumpT = 0; this.slideT = 0;
+    this.flash.visible = false; this.flashLight.intensity = 0;      // a restart mid-shot used to leave the flash lit
     this.nades = { frag: 3, smoke: 1, flash: 1 }; this.nadeType = 'frag'; this.throwKind = 'frag';
     this.inspectT = 0; this.boltT = 0; this.ejectT = 0;
     for (const c of this.cases || []) { c.live = false; c.m.visible = false; }

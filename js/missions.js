@@ -205,7 +205,7 @@ export const Missions = {
   // ---- in-raid setup for one mission ----
   setup(raid, m) {
     if (!raid.active || m.state !== 'active') return;
-    const g = raid.g, L = g.level, nav = L.nav, s = World.s, P = g.player;
+    const g = raid.g, L = g.level, nav = L.nav, s = World.s;
     const deep = () => {
       const pts = L.spawnPoints.slice().sort((a, b) => planDepth(L.plan, b.x, b.z) - planDepth(L.plan, a.x, a.z));
       const sp = pts[randi(0, Math.min(5, pts.length - 1))] || L.playerStart;

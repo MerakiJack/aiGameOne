@@ -356,7 +356,7 @@ export const Daily = {
     } catch (e) { return `${own} The online board couldn't be reached.`; }
   },
   async post(score) {
-    const name = (document.getElementById('lbName').value || '').replace(/[^\w \-]/g, '').trim().slice(0, 12), box = document.getElementById('lbBox');
+    const name = (document.getElementById('lbName').value || '').replace(/[^\w -]/g, '').trim().slice(0, 12), box = document.getElementById('lbBox');
     if (name.length < 2) { box.textContent = 'Pick a name of at least 2 letters.'; return; }
     Meta.d.name = name; Meta.save();
     try {

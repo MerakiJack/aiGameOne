@@ -1,6 +1,6 @@
 // Feature tests: each one drives the real game in headless Chromium and checks that a system
 // actually does what it says (not just that it loads).
-import { serve, launch, openGame, step, test, assert, eq, run } from './harness.mjs';
+import { serve, launch, openGame, test, assert, eq, run } from './harness.mjs';
 
 const { server, url } = await serve();
 const browser = await launch();
@@ -151,7 +151,7 @@ test('grenades: types cycle; smoke blocks sight; a flashbang blinds raiders and 
 test('movement: lean shifts the eye, low cover is vaulted, a ladder reaches the roof', async () => {
   await fresh('seed=4242'); await raid({ quiet: true });
   const r = await page.evaluate(() => {
-    const { V3 } = IV, P = game.player, inp = game.input, L = game.level, out = {};
+    const P = game.player, inp = game.input, L = game.level, out = {};
     const tick = (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) { P.update(dt, inp); inp.endFrame(); } };
     // lean
     const sp = L.playerStart; P.pos.copy(sp); P.yaw = L.startYaw; tick(5);
@@ -296,9 +296,9 @@ test('specialists: shield stops frontal fire, heavy soaks body shots, rusher clo
     const d0 = e.pos.distanceTo(P.pos); for (let i = 0; i < 160; i++) { game.pathBudget = 1; e.update(0.05); }
     out.rushClosed = d0 - e.pos.distanceTo(P.pos); out.rushHurt = 5000 - P.health; P.maxHealth = 100; game.cheats.god = true;
     // sniper on a roof
-    reset(); const far = game.level.roofSpots.slice().sort((a, b) => Math.hypot(b.x - P.pos.x, b.z - P.pos.z) - Math.hypot(a.x - P.pos.x, a.z - P.pos.z))[0];
+    reset();
     e = Foes.spawn(game, 0, 0, 3, 0, 'sniper'); out.sniperOnRoof = e.pos.y > 3; out.sniperFixed = e.fixed;
-    e.state = 'combat'; e.sus = 1; e.canSee = true; e.losT = 99; e.seenT = 0; let fired = false; const r0 = e.revealT;
+    e.state = 'combat'; e.sus = 1; e.canSee = true; e.losT = 99; e.seenT = 0; let fired = false;
     for (let i = 0; i < 80; i++) { e.losT = 99; e.canSee = true; e.update(0.05); if (e.aimT < 0) fired = true; }
     out.sniperFired = fired; out.laser = e.laser.visible || fired;
     const hit = e.rayHit(new V3(e.pos.x - 5, e.pos.y + 1.0, e.pos.z), new V3(1, 0, 0), 20); out.roofHitbox = !!hit;

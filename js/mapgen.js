@@ -85,7 +85,6 @@ export function generateMap(seed, opts = {}) {
   // ---------------------------------------------------------------- entry and "depth" into town
   const s = pick([-1, 1]);                           // which end of the main road you enter from
   const inw = axis === 'x' ? [-s, 0] : [0, -s];      // unit vector pointing into town
-  const perp = axis === 'x' ? [0, 1] : [1, 0];
   const depth = (x, z) => 49.5 - s * (axis === 'x' ? x : z);       // 0 at the entry wall, 99 at the far wall
   const world = (dp, lat) => axis === 'x' ? [s * (49.5 - dp), lat] : [lat, s * (49.5 - dp)];
   const [sx, sz] = world(4, off + rand(-1.5, 1.5));

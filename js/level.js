@@ -205,8 +205,6 @@ export function makeKit(scene, colliders) {
     seg(cur, a1, 0, h);
   }
 
-  const DOOR = (at, w = 1.9) => ({ at, w, b: 0, top: 2.4 });
-  const WIN = (at, w = 1.4) => ({ at, w, b: 1.1, top: 2.1 });
 
   // sloped striped cloth over a doorway, attached to the wall at height y
   function awning(axis, at, wallC, y, width, out) {

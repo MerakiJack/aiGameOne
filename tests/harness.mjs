@@ -8,7 +8,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
 
 // Wrap a Node request/response the way Vercel hands them to a serverless function.
 export function vercelize(req, res, bodyText) {
@@ -68,8 +68,9 @@ export async function openGame(browser, baseUrl, query = '', opts = {}) {
   });
   await page.addInitScript(() => { try { if (!sessionStorage.getItem('__keep')) localStorage.clear(); } catch (e) { /* ignore */ } });
   if (opts.init) await page.addInitScript(opts.init);
-  // nothing outside the test server (web fonts would hang the load in a sandbox)
-  await page.route(u => !u.href.startsWith(baseUrl), r => r.abort());
+  // nothing outside the test server (web fonts would hang the load in a sandbox); { online: true } lets them through
+  const home = baseUrl.startsWith('file:') ? baseUrl.slice(0, baseUrl.lastIndexOf('/') + 1) : baseUrl;   // a file:// URL names index.html itself
+  if (!opts.online) await page.route(u => !u.href.startsWith(home), r => r.abort());
   // tests check the game's logic, so by default it runs without drawing (software rendering is slow);
   // pass { render: true } to draw every frame as a player's browser would
   const q = [query, 'fastboot', opts.render ? '' : 'norender'].filter(Boolean).join('&');

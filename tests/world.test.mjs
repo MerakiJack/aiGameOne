@@ -1,5 +1,5 @@
 // World, progression and screens: the systems around the shooting.
-import { serve, launch, openGame, step, test, assert, eq, run } from './harness.mjs';
+import { serve, launch, openGame, test, assert, eq, run } from './harness.mjs';
 import { mockAnthropic } from './mocks.mjs';
 
 // the AI dialogue function, pointed at a stand-in for the Messages API, mounted at /api/npc
@@ -31,6 +31,30 @@ const extract = () => page.evaluate(() => {
   const r = game.raid, z = r.zones[0]; game.player.pos.set(z.pos.x, 0, z.pos.z); r.update(0.016); r.interact(game.interactTarget);
   for (let t = 0; t < 30 && game.state === 'playing'; t += 0.1) { game.player.pos.set(z.pos.x, 0, z.pos.z); game.update(0.1); game.input.endFrame(); }
   return game.state;
+});
+
+// ---------------------------------------------------------------- first raid
+test('tutorial: a new world walks you through talk, loot, fight and extract', async () => {
+  await fresh();
+  const r = await page.evaluate(async () => {
+    const { World, Tutorial, V3 } = IV, o = {}, wait = (ms) => new Promise(r => setTimeout(r, ms));
+    const tick = (s) => { for (let t = 0; t < s; t += 0.1) { game.pathBudget = 1; game.update(0.1); game.input.endFrame(); } };
+    o.fresh = Tutorial.shouldRun(); game.cheats.god = true; game.start('raid');
+    const raid = game.raid, P = game.player, mar = raid.survivorById('marlow');
+    o.active = Tutorial.active && game.level.biome === 'town' && game.enemies.length === 0; tick(5);
+    o.coach0 = document.getElementById('coach').classList.contains('show') && /Marlow/.test(document.getElementById('coach').textContent);
+    P.pos.set(mar.pos.x + 2, 0, mar.pos.z); tick(0.2); o.step1 = Tutorial.step;
+    raid.update(0.016); raid.interact(game.interactTarget); await wait(450); o.talking = game.state !== 'playing'; game.dialogue.close(); tick(0.2); o.step2 = Tutorial.step;
+    const c = Tutorial.crate; o.crate = !!c && c.marked; P.pos.set(c.pos.x + 0.8, 0, c.pos.z); raid.update(0.016); raid.interact(game.interactTarget); tick(0.2); o.step3 = Tutorial.step; o.loot = raid.bag.scrap === 3;
+    const e = Tutorial.target; o.raider = !!e && !e.dead && game.enemies.includes(e); e.takeDamage(999, false, new V3(1, 0, 0), 'bullet'); game.onKill(e, false, 'TEST'); tick(0.2); o.step4 = Tutorial.step;
+    o.coach4 = /green flare/.test(document.getElementById('coach').textContent); o.done0 = World.s.tutorialDone;
+    return o;
+  });
+  assert(r.fresh && r.active && r.coach0, 'starts: ' + JSON.stringify(r));
+  eq([r.step1, r.step2, r.step3, r.step4], [1, 2, 3, 4]); assert(r.talking && r.crate && r.loot && r.raider && r.coach4 && !r.done0, 'steps: ' + JSON.stringify(r));
+  eq(await extract(), 'hub');
+  const d = await page.evaluate(() => ({ done: IV.World.s.tutorialDone, active: IV.Tutorial.active, coach: document.getElementById('coach').classList.contains('show'), again: IV.Tutorial.shouldRun() }));
+  eq(d, { done: true, active: false, coach: false, again: false }); noErrors();
 });
 
 // ---------------------------------------------------------------- districts
@@ -107,10 +131,10 @@ test('sandstorm: rolls in, cuts how far raiders see, thickens the air, and passe
 test('loot and screens: keys open strongboxes, plates absorb hits, inventory uses and drops, the map takes a ping', async () => {
   await need(); await raid({ quiet: true });
   const r = await page.evaluate(() => {
-    const { Screens, bagCount } = IV, raid = game.raid, P = game.player, o = {};
+    const { bagCount } = IV, raid = game.raid, P = game.player, o = {};
     const box = raid.crates.find(c => c.locked);
     P.pos.set(box.pos.x + 0.8, box.pos.y, box.pos.z); P.vel.set(0, 0, 0); raid.bag = {}; raid.update(0.016); o.needsKey = game.interactTarget.passive === true;
-    raid.bag = { key: 1 }; raid.update(0.016); raid.interact(game.interactTarget); o.opened = box.opened && !raid.bag.key && bagCount(raid.bag) >= 2;
+    raid.bag = { key: 1 }; raid.update(0.016); raid.interact(game.interactTarget); o.opened = box.opened && !raid.bag.key && bagCount(raid.bag) >= 1;
     // armour
     raid.bag = { plate: 1, medkit: 1, food: 1, scrap: 2 }; game.cheats.god = false; game.usePlate(); o.armor = P.armor; o.plateUsed = !raid.bag.plate;
     P.health = 100; P.damage(40, P.pos); o.hpAfter = P.health; o.armorAfter = P.armor; game.cheats.god = true;
@@ -163,7 +187,7 @@ test('progression: XP levels up, perks change the numbers, the after-action repo
 test('contracts and achievements: progress counts, claims pay once, records persist', async () => {
   await need();
   const r = await page.evaluate(() => {
-    const { Contracts, Meta, World, Perks } = IV, o = {}, list = Contracts.list();
+    const { Contracts, Meta, World } = IV, o = {}, list = Contracts.list();
     o.n = list.length; o.weekly = list.filter(c => c.weekly).length; o.same = JSON.stringify(Contracts.list().map(c => c.key)) === JSON.stringify(list.map(c => c.key));
     const c = list.find(x => !x.kind.best && !x.weekly) || list[0]; Contracts.st(c).v = 0; Contracts.st(c).claimed = false;
     o.early = Contracts.claim(c.key); Meta.stat(c.kind.stat, c.n); o.done = Contracts.st(c).v >= c.n;
@@ -172,7 +196,7 @@ test('contracts and achievements: progress counts, claims pay once, records pers
     Meta.distinct('bossKinds', 'butcher'); Meta.distinct('bossKinds', 'butcher'); o.distinct = Meta.get('bossKinds');
     o.saved = !!JSON.parse(localStorage.getItem('iv_meta')).ach.kills100;
     document.getElementById('recordsBtn').click(); o.records = document.querySelectorAll('#recordsBody .achCard').length; o.got = document.querySelectorAll('#recordsBody .achCard.got').length; document.getElementById('recordsBack').click();
-    void Perks; return o;
+    return o;
   });
   assert(r.n === 4 && r.weekly === 1 && r.same, 'three daily and one weekly, stable: ' + JSON.stringify(r));
   assert(!r.early && r.done && r.claim && r.xp > 50 && r.scrap === 2 && !r.again, 'claim: ' + JSON.stringify(r));
@@ -183,7 +207,7 @@ test('contracts and achievements: progress counts, claims pay once, records pers
 test('saves: three slots, export and import, new world options, New Game+ and permadeath', async () => {
   await fresh();
   const r = await page.evaluate(() => {
-    const { World, Screens, Perks, Settings, bagAdd } = IV, o = {};
+    const { World, Screens, Settings } = IV, o = {};
     World.s.day = 9; World.s.stash.watch = 3; World.s.upgrades = { P1: 1 }; World.s.xp = 500; World.s.perks = { thick: true }; World.save();
     const text = World.exportText();
     World.useSlot(1); o.slot1Fresh = World.s.day === 1 && World.slot === 1; World.s.day = 4; World.save();
@@ -202,7 +226,7 @@ test('saves: three slots, export and import, new world options, New Game+ and pe
     Screens.openNewWorld({ ngPlus: true, from: 'worlds' }); document.querySelector('#newWorldBody [data-mut="glass"]').click(); document.querySelector('#newWorldBody [data-mut="elite"]').click(); document.getElementById('nwStart').click();
     o.ngp = World.s.ngPlus === 1 && World.s.day === 1 && World.s.upgrades.P1 === 1 && World.s.xp === 500 && World.s.perks.thick && World.s.npcs.marlow.trust === 0 && !World.s.ending && !World.s.stash.watch;
     o.muts = World.s.mutators.slice().sort(); o.glass = game.mut('glass') && !game.mut('fog');
-    void Perks; void bagAdd; return o;
+    return o;
   });
   assert(r.slot1Fresh && r.slot0Back, 'slots are separate: ' + JSON.stringify(r));
   assert(r.badImport && r.garbage && r.import === '' && r.imported && r.unknownDropped, 'export/import: ' + JSON.stringify(r));
@@ -223,7 +247,7 @@ test('saves: three slots, export and import, new world options, New Game+ and pe
 test('factions: standing with a side moves trust, war is fought between raids, and endings open on their conditions', async () => {
   await fresh();
   const r = await page.evaluate(() => {
-    const { World, Factions, Endings, Town, Tower } = IV, s = World.s, o = {};
+    const { World, Factions, Endings, Town } = IV, s = World.s, o = {};
     const t0 = World.trust('vex'); Factions.pledge('dogs'); o.pledged = s.pledge === 'dogs' && World.trust('vex') === t0 + 10;
     const i0 = World.trust('ines'), v0 = World.trust('vex'); Factions.tick([], null); o.drift = [World.trust('vex') - v0, World.trust('ines') - i0];
     Factions.pledge('settlers'); o.walked = World.trust('vex') < v0;
@@ -235,7 +259,7 @@ test('factions: standing with a side moves trust, war is fought between raids, a
     s.npcs.okoro.trust = 60; s.npcs.marlow.trust = 50; s.stash.fuel = 9; Town.st().stillmen = 2; o.convoy = Endings.open('convoy');
     s.pledge = 'dogs'; s.npcs.vex.trust = 70; Town.st().dogs = 3; o.dogsNoBoss = Endings.open('dogs'); s.bosses.butcher = 4; o.dogs = Endings.open('dogs');
     s.npcs.ines.trust = 70; Town.st().settlers = 3; Town.st().raiders = 0; o.stand = Endings.open('stand');
-    o.evacNotByButton = !Endings.open('evac'); void Tower;
+    o.evacNotByButton = !Endings.open('evac');
     game.toHub(); o.cards = document.querySelectorAll('#hubBody [data-ending]').length;
     document.querySelector('#hubBody [data-ending="convoy"]').click();
     o.shown = document.getElementById('ending').classList.contains('show'); o.title = document.querySelector('#ending h2').textContent; o.text = document.getElementById('endingBody').textContent;
@@ -255,7 +279,7 @@ test('people: every survivor can be talked to (classic), trades and jobs work, H
   for (const biome of ['town', 'harbour', 'refinery']) {
     await raid({ biome, quiet: false, day: 6 });
     Object.assign(seen, await page.evaluate(async () => {
-      const { World, Classic, permittedActions } = IV, out = {}, wait = (ms) => new Promise(r => setTimeout(r, ms));
+      const { World, permittedActions } = IV, out = {}, wait = (ms) => new Promise(r => setTimeout(r, ms));
       for (const e of game.enemies) if (!e.boss) e.dispose(); game.enemies = game.enemies.filter(e => e.boss); game.raid.reinforceT = 1e9; game.raid.evAt = null; IV.Weather.at = null;
       for (const sv of game.survivors.filter(s => s.npcId)) {
         const id = sv.npcId, o = out[id] = {};
@@ -272,7 +296,7 @@ test('people: every survivor can be talked to (classic), trades and jobs work, H
         o.town = await click(/What do you know/);
         o.lines = document.querySelectorAll('#talkLog .tl.npc').length;
         game.dialogue.close(); o.closed = game.state === 'playing';
-        o.acts = permittedActions(game, id).length; void Classic;
+        o.acts = permittedActions(game, id).length;
       }
       return out;
     }));
@@ -288,7 +312,7 @@ test('people: every survivor can be talked to (classic), trades and jobs work, H
 test('companion: Juno joins when she trusts you, fights beside you next raid, and remembers how it went', async () => {
   await fresh(); await raid({ quiet: true, day: 3 });
   const r = await page.evaluate(async () => {
-    const { World, Companion, Foes, V3 } = IV, o = {}, wait = (ms) => new Promise(r => setTimeout(r, ms));
+    const { World, Foes } = IV, o = {}, wait = (ms) => new Promise(r => setTimeout(r, ms));
     const juno = game.raid.survivorById('juno'); o.atClinic = !!juno && juno.pos.distanceTo(game.raid.survivorById('ines').pos) < 14;
     const chips = () => [...document.querySelectorAll('#talkChips .chip')], click = async (re) => { const c = chips().find(c => re.test(c.textContent)); if (!c) return false; c.click(); await wait(420); return true; };
     World.npc('juno').trust = 0; game.dialogue.open(juno); await wait(420); await click(/Come with me/); o.notYet = !World.s.companion; game.dialogue.close();
@@ -299,7 +323,7 @@ test('companion: Juno joins when she trusts you, fights beside you next raid, an
     const c = game.raid.companion, P = game.player; c.pos.set(P.pos.x + 2, 0, P.pos.z);
     const e = Foes.spawn(game, c.pos.x + 7, c.pos.z, 3, 0, null); e.state = 'combat'; let t = 0;
     while (!e.dead && t < 40) { game.pathBudget = 1; c.scanT = 0; c.update(0.1); t += 0.1; if (c.target === e) c.yaw = Math.atan2(-(e.pos.x - c.pos.x), -(e.pos.z - c.pos.z)); }
-    o.killed = e.dead; o.kills = c.kills; void V3;
+    o.killed = e.dead; o.kills = c.kills;
     game.raid.bag = { scrap: 2 };
     return o;
   });

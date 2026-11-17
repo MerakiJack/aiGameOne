@@ -94,7 +94,7 @@ export const RaidEvents = {
   localLeader(raid) { const L = raid.g.level; return L.biome === 'harbour' ? 'sable' : L.biome === 'refinery' ? 'okoro' : 'ines'; },
 
   start(raid, kind) {
-    const g = raid.g, s = World.s, L = g.level, nav = L.nav, P = g.player;
+    const g = raid.g, s = World.s, L = g.level, nav = L.nav;
     const ev = { kind, t: 0, done: false };
     if (kind === 'drop') {
       const at = this.spot(raid, 22, 60);

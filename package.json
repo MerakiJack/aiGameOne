@@ -4,7 +4,13 @@
   "type": "module",
   "description": "Browser extraction shooter with AI-driven survivor dialogue",
   "scripts": {
-    "dev": "vercel dev"
+    "dev": "vercel dev",
+    "test": "node tests/run.mjs",
+    "test:quick": "node tests/run.mjs build api",
+    "lint": "eslint .",
+    "package": "node tools/package.mjs",
+    "shots": "node tools/trailer.mjs --shots",
+    "trailer": "node tools/trailer.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.8.0"
@@ -13,7 +19,9 @@
     "node": ">=20"
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
     "eslint": "^9.39.5",
-    "globals": "^17.14.0"
+    "globals": "^17.14.0",
+    "playwright": "1.63.0"
   }
 }

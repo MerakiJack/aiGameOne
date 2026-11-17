@@ -514,3 +514,6 @@ html.cb #hitmarker.kill i { background: #ff9a1f; }
 .bootTrack { height: 6px; margin: 18px 0 10px; background: rgba(255,255,255,0.12); }
 #bootFill { display: block; height: 100%; width: 0; background: var(--accent); transition: width .12s; }
 #bootLabel { font-size: 13px; letter-spacing: 3px; color: var(--dim); }
+
+/* ?clean: the picture only (trailer capture) */
+body.clean #hud, body.clean .overlay, body.clean #touch { opacity: 0 !important; pointer-events: none !important; }

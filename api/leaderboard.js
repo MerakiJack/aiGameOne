@@ -7,7 +7,7 @@
 import { durable, redis, pipeline, limited, clientIp, dayId, body } from './_store.js';
 
 const MAX_SCORE = 60000;      // a perfect run is well under this
-const cleanName = (v) => String(v || '').replace(/[^\w \-]/g, '').trim().slice(0, 12);
+const cleanName = (v) => String(v || '').replace(/[^\w -]/g, '').trim().slice(0, 12);
 
 export default async function handler(req, res) {
   res.setHeader('cache-control', 'no-store');

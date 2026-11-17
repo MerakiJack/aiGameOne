@@ -1,12 +1,17 @@
 'use strict';
 // Offline support: serve from the network when possible (so updates show up
 // right away) and fall back to the cached copy when offline.
-const CACHE = 'iron-vanguard-v16';
+const CACHE = 'iron-vanguard-v17';
+// every file the game needs to start offline (tests/static.test.mjs checks this list against index.html and js/main.js)
 const FILES = [
   './', 'index.html', 'style.css', 'manifest.webmanifest',
   'vendor/three.min.js',
-  'js/util.js', 'js/audio.js', 'js/mapgen.js', 'js/textures.js', 'js/level.js', 'js/props.js', 'js/effects.js', 'js/graphics.js', 'js/post.js', 'js/weapons.js', 'js/enemies.js', 'js/squad.js',
-  'js/world.js', 'js/upgrades.js', 'js/survivors.js', 'js/raid.js', 'js/missions.js', 'js/tutorial.js', 'js/endgame.js', 'js/voice.js', 'js/classic.js', 'js/dialogue.js', 'js/touch.js', 'js/gamepad.js', 'js/aimassist.js', 'js/stats.js', 'js/game.js',
+  'js/main.js', 'js/util.js', 'js/settings.js', 'js/audio.js', 'js/mapgen.js', 'js/textures.js', 'js/destruct.js', 'js/level.js',
+  'js/props.js', 'js/effects.js', 'js/graphics.js', 'js/post.js', 'js/weapons.js', 'js/enemies.js', 'js/foes.js', 'js/squad.js',
+  'js/world.js', 'js/progress.js', 'js/upgrades.js', 'js/survivors.js', 'js/raid.js', 'js/missions.js', 'js/tutorial.js', 'js/endgame.js',
+  'js/voice.js', 'js/classic.js', 'js/dialogue.js', 'js/people.js', 'js/events.js', 'js/factions.js', 'js/screens.js', 'js/chatter.js',
+  'js/coop.js', 'js/touch.js', 'js/gamepad.js', 'js/aimassist.js', 'js/stats.js', 'js/input.js', 'js/player.js', 'js/entities.js',
+  'js/hud.js', 'js/game.js',
   'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
 

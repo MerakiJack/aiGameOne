@@ -25,7 +25,7 @@ export class HUD {
       dmg: $('dmgIndicators'), wave: $('waveLabel'), enemies: $('enemyCount'), score: $('score'), scoreLbl: $('scoreLbl'),
       points: $('points'), feed: $('killfeed'), banner: $('banner'), bannerBig: $('bannerBig'), bannerSmall: $('bannerSmall'),
       mm: $('minimap'), wname: $('weaponName'), mag: $('mag'), reserve: $('reserve'), nades: $('nades'),
-      streak: $('streak'), prompt: $('prompt'), subtitle: $('subtitle'), nadeInd: $('nadeIndicators'), lowAmmo: $('lowAmmo'), reloadBar: $('reloadBar'),
+      streak: $('streak'), prompt: $('prompt'), subtitle: $('subtitle'), nadeInd: $('nadeIndicators'), lowAmmo: $('lowAmmo'),
     };
     this.mmCtx = this.el.mm.getContext('2d');
     this.ammoDirty = true;

@@ -43,6 +43,7 @@ export class GameApp {
     this.state = 'menu';
     this.time = 0;
     this.noRender = new URLSearchParams(location.search).has('norender');
+    if (new URLSearchParams(location.search).has('clean')) document.body.classList.add('clean');   // no HUD or menus: for trailer capture (toggle the class to bring them back)
     this.settings = Settings.data;
     try { this.best = +localStorage.getItem('iv_best') || 0; } catch (e) { this.best = 0; }
 

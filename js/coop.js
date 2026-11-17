@@ -395,7 +395,7 @@ export const Coop = {
     const g = window.game, P = g.player;
     switch (m.t) {
       case 'hello': if (!m.ack) this.send({ t: 'hello', ack: 1, name: Meta.d.name || (this.host ? 'HOST' : 'PARTNER') });
-        if (this.peer) this.peer.name = String(m.name || 'PARTNER').replace(/[^\w \-]/g, '').slice(0, 12).toUpperCase() || 'PARTNER'; else this.peer = { pos: new V3(), yaw: 0, pitch: 0, crouch: 0, dead: false, hp: 100, name: String(m.name || 'PARTNER').replace(/[^\w \-]/g, '').slice(0, 12).toUpperCase() || 'PARTNER', seen: false }; break;
+        if (this.peer) this.peer.name = String(m.name || 'PARTNER').replace(/[^\w -]/g, '').slice(0, 12).toUpperCase() || 'PARTNER'; else this.peer = { pos: new V3(), yaw: 0, pitch: 0, crouch: 0, dead: false, hp: 100, name: String(m.name || 'PARTNER').replace(/[^\w -]/g, '').slice(0, 12).toUpperCase() || 'PARTNER', seen: false }; break;
       case 'start': if (this.guest) this.guestStart(m); break;
       case 'p': this.pose(m.p); break;
       case 's': if (this.guest && this.ready) this.snapshot(g, m); break;

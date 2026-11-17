@@ -164,7 +164,7 @@ export const LocalBrain = {
     }
     if (/\b(come with|join me|travel with|with me|scout for)\b/.test(t) && id === 'juno') return has('join_operator') ? out('Alright. I\'m done sitting still. Lead on.', 'join_operator', 1) : out(ctx.trust < 0 ? 'With you? No.' : 'Not yet. Get me back on my feet first.');
     if (/\b(wait|stay|hold) (here|there|put)\b/.test(t) && has('wait_here')) return out('Holding. Don\'t be long.', 'wait_here');
-    if (/\b(follow|on me|let\'s go|move out)\b/.test(t) && has('follow_me')) return out('Right behind you.', 'follow_me');
+    if (/\b(follow|on me|let's go|move out)\b/.test(t) && has('follow_me')) return out('Right behind you.', 'follow_me');
     if (/\b(warlord|boss|butcher|moroz|foreman)\b/.test(t) && has('reveal_warlord')) return out('He does not hide. I will mark where he sleeps.', 'reveal_warlord');
     if (/\b(storeroom|locked|door|key)\b/.test(t) && has('reveal_storeroom')) return out('A rusted key opens it. Here, I will show you where.', 'reveal_storeroom');
     if (/(cache|secret|hidden|stash)/.test(t) && has('reveal_cache')) return out('You\'ve earned it. I\'ll mark it on your map. Don\'t tell the Dogs.', 'reveal_cache', 1);
@@ -529,7 +529,6 @@ export class Dialogue {
 
   // hand in a finished mission
   report(m) {
-    const before = Missions.progress(m, this.g.raid);
     if (!Missions.complete(this.g, m)) return;
     this.g.hud.popup('JOB COMPLETE', 'bonus');
     this.event(`You report "${m.title}" done and receive ${bagText(m.reward)}.`);
