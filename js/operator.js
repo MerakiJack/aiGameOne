@@ -58,6 +58,14 @@ export const OP_SHOP = [
   { id: 'exfil', name: 'Private exfil', desc: 'A chopper lands beside this station. Call it like any flare.', cost: 2500 },
 ];
 
+// what the broker packs for your next raid, paid from banked cash
+export const OP_KIT = [
+  { id: 'revive', name: 'Self-revive kit', cost: 1500, max: 1 },
+  { id: 'plate', name: 'Armour plate', cost: 450, max: 3 },
+  { id: 'key', name: 'Rusted key', cost: 400, max: 2 },
+  { id: 'uav', name: 'UAV on arrival', cost: 900, max: 1 },
+];
+
 // field contracts from the phones
 export const OP_CONTRACTS = {
   hunt: { name: 'Hunt squad', pay: 1200, brief: 'A raider squad is marked on your map. Put all three down.' },
@@ -103,7 +111,9 @@ export const Op = {
     return true;
   },
   restore() { const o = this.st(); if (!o.mia) return; Object.assign(o.skills, o.mia.skills); o.mia = null; Meta.best('opSkills', this.count(o.skills)); },
-  cashMult() { return this.has('qm2') ? 1.5 : 1; },
+  // active duty: every extraction in a row adds 10% to the cash you make, up to +50%
+  streakBonus() { return Math.min(5, this.st().streak || 0) * 0.1; },
+  cashMult() { return (this.has('qm2') ? 1.5 : 1) * (1 + this.streakBonus()); },
   price(it) { return Math.round(it.cost * (this.has('qm3') ? 0.7 : 1) / 10) * 10; },
   // pay out raid cash
   earn(raid, n, why) {
@@ -223,6 +233,14 @@ export const Op = {
   setupRaid(g, raid) {
     raid.cash = 0; raid.opThings = []; raid.contract = null; raid.fieldT = 0; raid.opDone = {};
     raid.revives = this.has('md3') ? 1 : 0;
+    // what you bought from the broker goes in with you
+    const kit = this.live() ? this.st().kit : null;
+    if (kit) {
+      raid.revives += kit.revive || 0;
+      for (const k of ['plate', 'key']) if (kit[k]) bagAdd(raid.bag, k, kit[k]);
+      if (kit.uav) g.timers.push({ t: 6, fn: () => { if (raid.active) { g.uavT = 30; g.hud.banner('UAV ONLINE', 'Paid for at the safehouse.', 2); } } });
+      this.st().kit = null;
+    }
     if (!this.live()) return;
     const L = g.level, nav = L.nav, st = L.playerStart;
     // a buy station near the gate and one in the middle of town
@@ -288,8 +306,8 @@ export const Op = {
         <div><button class="small${why ? ' ghost' : ''}" data-opshop="${it.id}" ${why ? 'disabled' : ''}>${why || 'BUY'}</button></div></div>`;
     }).join('');
     const h = document.querySelector('#inventory h2'); if (h) h.textContent = 'BUY STATION';
-    document.getElementById('invBody').innerHTML = `<h3>RAID CASH <span>${money(raid.cash || 0)}${this.has('qm3') ? ' · Connections: 30% off' : ''}</span></h3>${rows}
-      <div class="hint">Cash comes from kills, crates and contract phones. It's banked when you extract and lost if you die. Self-revive kits carried: ${raid.revives || 0}.</div>`;
+    document.getElementById('invBody').innerHTML = `<div class="opShop"><h3>RAID CASH <span>${money(raid.cash || 0)}${this.has('qm3') ? ' · Connections: 30% off' : ''}</span></h3>${rows}
+      <div class="hint">Cash comes from kills, crates and contract phones. It's banked when you extract and lost if you die. Self-revive kits carried: ${raid.revives || 0}.</div></div>`;
   },
   cantBuy(g, it) {
     const raid = g.raid;
@@ -404,6 +422,7 @@ export const Op = {
     const o = this.st(), tags = bagTake(raid.bag, 'optags');
     const res = { cash: raid.cash || 0, point: false, restored: false };
     o.cash += res.cash; if (res.cash) Meta.stat('cashBanked', res.cash);
+    o.streak = (o.streak || 0) + 1; res.streak = o.streak;
     if (o.earned < OP_MAX) { o.earned++; res.point = true; }
     if (tags && o.mia) { this.restore(); res.restored = true; Meta.stat('tagRecoveries'); World.s.news.unshift('You brought your dog tags home. Your operator is back on active duty.'); }
     this.last = { how: 'extract', ...res };
@@ -412,7 +431,8 @@ export const Op = {
     const o = this.st(), P = raid.g.player;
     bagTake(raid.bag, 'optags');
     const lost = raid.cash || 0; raid.cash = 0;
-    const res = { how: 'death', cash: lost, mia: false };
+    const res = { how: 'death', cash: lost, mia: false, streak: o.streak || 0 };
+    o.streak = 0;
     if (!World.s.permadeath && (this.count(o.skills) || o.mia)) {
       const m = o.mia || (o.mia = { skills: {}, deaths: 0 });
       Object.assign(m.skills, o.skills); o.skills = {};
@@ -424,8 +444,30 @@ export const Op = {
   report(how) {
     const L = this.last;
     if (!L || L.how !== how) return '';
-    if (how === 'extract') return `<h3>OPERATOR</h3><p class="goText">${L.cash ? `Banked ${money(L.cash)} (${money(this.st().cash)} total). ` : ''}${L.point ? 'You earned an operator skill point. ' : ''}${L.restored ? 'Dog tags recovered: your operator skills are back.' : ''}</p>`;
-    return `<h3>OPERATOR</h3><p class="goText">${L.cash ? `${money(L.cash)} of raid cash lost. ` : ''}${L.mia ? `Your operator is MIA: ${L.n} skill${L.n === 1 ? ' is' : 's are'} locked until you recover your dog tags from where you fell and extract with them, or pay the ${money(this.ransom())} ransom at the safehouse.` : ''}</p>`;
+    if (how === 'extract') return `<h3>OPERATOR</h3><p class="goText">${L.cash ? `Banked ${money(L.cash)} (${money(this.st().cash)} total). ` : ''}${L.point ? 'You earned an operator skill point. ' : ''}${L.restored ? 'Dog tags recovered: your operator skills are back. ' : ''}Active duty streak: ${L.streak} (+${Math.min(5, L.streak) * 10}% cash next raid).</p>`;
+    return `<h3>OPERATOR</h3><p class="goText">${L.cash ? `${money(L.cash)} of raid cash lost. ` : ''}${L.streak ? `Your ${L.streak}-raid active duty streak is over. ` : ''}${L.mia ? `Your operator is MIA: ${L.n} skill${L.n === 1 ? ' is' : 's are'} locked until you recover your dog tags from where you fell and extract with them, or pay the ${money(this.ransom())} ransom at the safehouse.` : ''}</p>`;
+  },
+
+  // ---------------------------------------------------------------- the broker (safehouse)
+  sellPrice(k) { return ITEMS[k] && !ITEMS[k].quest && !ITEMS[k].unique && !ITEMS[k].kit ? ITEMS[k].value * 70 : 0; },
+  sell(k) {
+    const p = this.sellPrice(k);
+    if (!p || !bagTake(World.s.stash, k)) return false;
+    this.st().cash += p; World.save(); return true;
+  },
+  kitCount(id) { const k = this.st().kit; return (k && k[id]) || 0; },
+  orderKit(id) {
+    const it = OP_KIT.find(x => x.id === id), o = this.st();
+    if (!it || o.cash < it.cost || this.kitCount(id) >= it.max) return false;
+    o.cash -= it.cost; o.kit = o.kit || {}; o.kit[id] = (o.kit[id] || 0) + 1; World.save(); return true;
+  },
+  renderBroker() {
+    const o = this.st(), s = World.s;
+    const sells = Object.keys(s.stash).filter(k => s.stash[k] > 0 && this.sellPrice(k)).map(k => `<button class="small ghost" data-opsell="${k}">${ITEMS[k].name} ×${s.stash[k]} · ${money(this.sellPrice(k))}</button>`).join(' ');
+    const kit = OP_KIT.map(it => { const n = this.kitCount(it.id), ok = o.cash >= it.cost && n < it.max; return `<button class="small${ok ? '' : ' ghost'}" data-opkit="${it.id}" ${ok ? '' : 'disabled'}>${it.name} ${money(it.cost)}${n ? ` (${n} packed)` : ''}</button>`; }).join(' ');
+    return `<div class="workshop opBroker"><h3>BROKER <span>${money(o.cash)} banked · active duty streak ${o.streak || 0} (+${Math.round(this.streakBonus() * 100)}% cash)</span></h3>
+      <div class="hint">Sell stash items for cash, or pay for gear that's waiting in your pack when you deploy. You lose packed gear if you die, like anything else you carry.</div>
+      <div class="opRow"><b>PACK FOR THE NEXT RAID</b> ${kit}</div><div class="opRow"><b>SELL</b> ${sells || '<span class="dl">Nothing in the stash the broker wants.</span>'}</div></div>`;
   },
 
   // ---------------------------------------------------------------- safehouse
@@ -444,7 +486,7 @@ export const Op = {
       Go back in, pick up your dog tags (marked on the map where you fell) and extract with them, or pay the ransom.
       <button class="small${o.cash >= R ? '' : ' ghost'}" data-opransom="1" ${o.cash >= R ? '' : 'disabled'}>PAY RANSOM ${money(R)}</button></div>` : '';
     return `<div class="workshop opTree"><h3>OPERATOR SKILLS <span>1 point per extraction · ${pts} point${pts === 1 ? '' : 's'} to spend · ${this.count(o.skills)}/${OP_MAX} active · ${money(o.cash)} banked</span></h3>
-      ${miaBox}<div class="hint">These ride on top of your XP perks. Die and they go MIA with your dog tags.</div><div class="perkGrid opGrid">${trees}</div></div>`;
+      ${miaBox}<div class="hint">These ride on top of your XP perks. Die and they go MIA with your dog tags.</div><div class="perkGrid opGrid">${trees}</div></div>${this.renderBroker()}`;
   },
 };
 
@@ -530,8 +572,9 @@ Bus.on('frame', (g) => {
 if (typeof document !== 'undefined') {
   const hub = document.getElementById('hubBody');
   if (hub) hub.addEventListener('click', (ev) => {
-    const b = ev.target.closest('[data-opskill],[data-opransom]'); if (!b) return;
-    if (b.dataset.opskill ? Op.learn(b.dataset.opskill) : Op.payRansom()) Sound.reward();
+    const b = ev.target.closest('[data-opskill],[data-opransom],[data-opsell],[data-opkit]'); if (!b) return;
+    const d = b.dataset, ok = d.opskill ? Op.learn(d.opskill) : d.opsell ? Op.sell(d.opsell) : d.opkit ? Op.orderKit(d.opkit) : Op.payRansom();
+    if (ok) Sound.reward();
     const ov = hub.closest('.overlay'), y = ov ? ov.scrollTop : 0;
     renderHub(g0()); if (ov) ov.scrollTop = y;
   });

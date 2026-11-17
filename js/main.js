@@ -1,4 +1,4 @@
-// Entry point. The game is 41 modules that grew up as ordered scripts, and some of them
+// Entry point. The game is 42 modules that grew up as ordered scripts, and some of them
 // still do work as they load (registering event hooks, extending a class from an earlier file).
 // So the order is kept exactly: each module's first import is the one before it in this list,
 // which makes them run top to bottom whatever else they import from one another.

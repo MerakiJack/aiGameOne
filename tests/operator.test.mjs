@@ -149,6 +149,27 @@ test('contracts and the drone: phones hand out jobs that pay, Most Wanted brings
   noErrors();
 });
 
+test('broker and streak: sell stash for cash, pack gear for the next raid, extractions in a row pay more', async () => {
+  await fresh();
+  const r = await page.evaluate(() => {
+    const { Op, World } = IV, o = {};
+    delete World.s.op; World.s.stash = { watch: 2, scrap: 1 };
+    o.sell = Op.sell('watch') && Op.st().cash === 350 && World.s.stash.watch === 1;
+    Op.st().cash = 2000; o.order = Op.orderKit('revive') && Op.orderKit('plate'); o.twice = Op.orderKit('revive'); o.cash = Op.st().cash;
+    Op.st().streak = 3; o.mult = Op.cashMult();
+    game.toHub(); o.broker = /BROKER/.test(document.getElementById('hubBody').textContent);
+    document.querySelector('[data-opsell="scrap"]').click(); o.clicked = !World.s.stash.scrap && Op.st().cash === 120;
+    return o;
+  });
+  assert(r.sell && r.order && !r.twice && r.cash === 50 && Math.abs(r.mult - 1.3) < 1e-9 && r.broker && r.clicked, 'broker: ' + JSON.stringify(r));
+  await raid({});
+  const k = await page.evaluate(() => ({ revives: game.raid.revives, plate: game.raid.bag.plate, kit: IV.Op.st().kit }));
+  eq(k, { revives: 1, plate: 1, kit: null });
+  eq(await extract(), 'hub');
+  eq(await page.evaluate(() => IV.Op.st().streak), 4);
+  noErrors();
+});
+
 const failed = await run('operator');
 await browser.close(); plain.server.close();
 process.exit(failed ? 1 : 0);

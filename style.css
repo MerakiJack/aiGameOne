@@ -537,3 +537,8 @@ html.touch #opHud { top: calc(var(--st) + 62px); right: calc(var(--sr) + 70px); 
 .opMia button { margin-left: 8px; }
 @media (max-width: 1100px) { .opGrid { grid-template-columns: repeat(3, 1fr); } }
 @media (max-width: 900px) { .opGrid { grid-template-columns: 1fr; } }
+.opBroker .opRow { margin: 6px 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.opBroker .opRow > b { font-size: 12px; letter-spacing: 2px; color: var(--dim); margin-right: 4px; }
+.opShop .invRow > span:first-child { flex: 1; }
+.opShop .invRow > .dl { width: 90px; text-align: right; }
+.opShop .invRow > div { width: 160px; text-align: right; }
