@@ -256,6 +256,38 @@ New points earned while MIA can go into other skills. Permadeath worlds don't us
 
 The code is in `js/operator.js`; the costs and contract payouts are the tables at its top.
 
+### Missions, the armory, modifiers, mercs and rogue squads
+
+The **front line** sections of the safehouse give a single-player run longer goals.
+
+**Missions** come in three tiers of five. Only the current tier counts, and finishing it pays out and opens the next:
+
+| Tier | Missions | Reward |
+|---|---|---|
+| Recruit | 10 headshot kills · 2 field contracts · 5 shotgun kills · extract with $1,500+ raid cash · extract with a modifier on | $2,500 and an operator point |
+| Veteran | 8 Enforcer/Elite kills · 3 rogue operators · extract with a merc alive · a gun to level 3 · extract from a night raid | $5,000, an operator point, a second insurance slot |
+| Elite | a high-value target · survive Most Wanted · extract holding contraband · wipe a rogue squad · extract with 3 modifiers on | $10,000, two operator points, a free merc on every raid |
+
+**Gun levels.** Every gun levels up with its own kills (10, 25, 50, 90): Tuned (10% less recoil) → Extended (+20% magazine) → Match barrel (+8% damage) → Mastered (15% faster reload and aim, and a ★ on its name). Levels apply at once, mid-raid.
+
+**Contraband and insurance.** Any gun you take off a dead specialist or warlord and carry out goes into your **armory**. Choose one with **TAKE IN** to deploy with it as your main gun. Die with it and it's gone, unless it's **insured** ($1,000 and one contraband copy per slot). An insured gun is always yours, but after a death it's back only after two raids.
+
+**Raid modifiers** are opt-in and stack. Each pays extra cash (and half that in extra XP):
+
+| Modifier | What it does | Bonus |
+|---|---|---|
+| Radiation storm | From 7:00 anywhere but an exfil flare burns 4 health a second | +40% |
+| Blackout | Always night, and no minimap | +35% |
+| High-value target | A triple-health Elite with an escort roams town; his marked pack has a one-of-a-kind item, and he's worth $2,000 | +25% |
+| Hardened | Enforcers and Elites arrive two and a half minutes sooner | +30% |
+| Contested | Two rogue squads instead of the usual chance of one | +35% |
+
+**Mercs.** Hire one at the safehouse ($1,200, one raid) and he follows you and shoots anything that shoots at you. Nobody in town minds if he dies or catches a stray round.
+
+**Rogue operators.** From day 3 there's often a rival squad of three (Enforcer or Elite, plated) working the town. They go from crate to crate emptying them into their packs, and they fight you on sight. Each one you drop leaves a pack with a share of what they took, an armour plate and $400.
+
+The code is in `js/frontline.js`; the mission list, gun levels and modifiers are tables at its top.
+
 ### Raider tiers: the longer you stay, the harder it gets
 
 Reinforcements arrive every minute or so. Who shows up depends on how long you've been in the raid:
@@ -314,6 +346,7 @@ The **town**, the **harbour** and the **refinery** are separate raids chosen at 
 ### Progression
 
 - **Operator skills:** a second, 20-skill tree earned one point per extraction, lost (MIA) when you die until you recover your dog tags or pay the ransom. See [Operator skills](#operator-skills-mia-and-the-field-economy).
+- **Missions, gun levels, contraband, modifiers, mercs and rogue squads:** see [Missions, the armory…](#missions-the-armory-modifiers-mercs-and-rogue-squads).
 - **XP and perks:** kills, jobs and extractions earn XP; each level gives a point for the perk tree at the safehouse (faster hands, steadier aim, a bigger bag, a second wind…).
 - **Contracts:** three daily and one weekly challenge, each paying XP and scrap.
 - **Achievements and records** are on the main menu under **RECORDS**.
@@ -518,6 +551,7 @@ The game is tested in a real headless Chromium. Most suites run the simulation w
 | `tests/rules.test.mjs` | Thirty map seeds across the three districts; what survivors are allowed to do; gossip; deadlines; upgrade costs; loot |
 | `tests/features.test.mjs` | Guns, grenades, movement, destruction, stealth, specialists, bosses, audio, settings |
 | `tests/operator.test.mjs` | The operator tree, MIA and recovery, the ransom, cash, buy stations, self-revive, contract phones, the drone, the broker |
+| `tests/frontline.test.mjs` | Mission tiers, gun levels, contraband and insurance, raid modifiers, mercs, rogue squads |
 | `tests/world.test.mjs` | The tutorial, districts, events, weather, progression, saves, factions and endings, every survivor, the companion, the daily raid, streamed AI dialogue end to end |
 | `tests/coop.test.mjs` | Two browsers connected over WebRTC playing a raid and a Survival wave together |
 
@@ -567,6 +601,7 @@ js/factions.js    allegiance, faction wars, the four endings
 js/screens.js     inventory, full map, records, save slots, new world / New Game+, after-action report, daily raid, radio bulletin
 js/chatter.js     overheard conversations
 js/operator.js    operator skill tree (earned by extracting), MIA dog tags and ransom, cash, buy stations, contract phones, self-revive, recon drone, broker
+js/frontline.js   mission tiers, gun levels, contraband and insurance, raid modifiers, mercs, rogue operator squads
 js/coop.js        two-player co-op over WebRTC (host-authoritative)
 js/touch.js       touch controls (stick, look, buttons) for phones and tablets
 js/gamepad.js     controller support (Gamepad API) and menu focus
