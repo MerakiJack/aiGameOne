@@ -552,3 +552,6 @@ html.touch #opHud { font-size: 13px; }
 .flMod.on { border-color: rgba(255,170,60,0.6); background: rgba(255,170,60,0.08); }
 .flGuns { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-bottom: 8px; font-size: 14px; }
 .flGun b { color: var(--fg, #fff); margin-right: 4px; }
+.nemRow .uniq { margin-right: 6px; font-size: 12px; }
+.nemLine { display: block; margin-top: 2px; font-style: italic; }
+.nemNote { color: #ff8a9a; }

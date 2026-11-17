@@ -288,6 +288,33 @@ The **front line** sections of the safehouse give a single-player run longer goa
 
 The code is in `js/frontline.js`; the mission list, gun levels and modifiers are tables at its top.
 
+### Nemeses: raiders who remember you
+
+Some raiders get a name.
+
+- **How they're made:** the raider who kills you becomes a nemesis, and so does the raider you hurt worst (40% of his health or more) and left standing when you extract. The death or after-action report tells you who he is now.
+- **What they learn:** each nemesis picks up a counter to how you fought him, and adds another every time he survives a fight with you.
+
+| Counter | Learned when | Effect |
+|---|---|---|
+| Hunter | He killed you | Every so often he heads straight for wherever you are |
+| Heavy helmet | You shot him in the head | Headshots do 45% less |
+| Closes in | You hit him from over 25 m | Much faster on his feet |
+| Marksman | You fought him inside 10 m | Shoots a lot straighter |
+| Grenadier | You hit him from a rooftop | Throws grenades far more often |
+| Plated | You hit him anywhere else | Body shots do 30% less |
+| Tough | Nothing new to learn | +25% health |
+
+- **They come back:** a nemesis who killed you is waiting in that district on your next raid there. The others turn up some of the time, more often the higher their rank. Each arrives 35–80 seconds in with an escort, announces himself over the radio, and has his name, rank and counters over his head.
+- **They rise:** Marked → Sergeant → Lieutenant → Captain. They rank up by surviving you, killing you, or (one in three, at most every three days) being left alone. Rank makes them tougher and brings Enforcer or Elite kit and a second escort.
+- **Killing one** ends him for good: cash ($400, plus $400 per rank and $300 per time he killed you), XP, and his marked pack. The town hears about it.
+- **The town talks:** survivors you've met pick up the gossip, and it goes into the news and the Radio Al-Qasr bulletin.
+- **The NEMESES board** at the safehouse lists who's out there, by district and warlord, with their record, their counters and what they'll say when they show up.
+
+At most six are alive at once. When a seventh appears, the weakest is "found dead, settled by his own side".
+
+**With or without AI.** Every rule above is the same either way. With AI dialogue off, a nemesis's lines are written ones assembled from his own record. With it on, Claude rewrites his intro, kill and last-words lines from that same record. This happens between raids, when the safehouse opens, so a fight never waits on the network. A new event in his record makes the old lines stale, and the written ones are used until Claude's new ones arrive. The board marks Claude's lines. The code is in `js/nemesis.js`.
+
 ### Raider tiers: the longer you stay, the harder it gets
 
 Reinforcements arrive every minute or so. Who shows up depends on how long you've been in the raid:
@@ -347,6 +374,7 @@ The **town**, the **harbour** and the **refinery** are separate raids chosen at 
 
 - **Operator skills:** a second, 20-skill tree earned one point per extraction, lost (MIA) when you die until you recover your dog tags or pay the ransom. See [Operator skills](#operator-skills-mia-and-the-field-economy).
 - **Missions, gun levels, contraband, modifiers, mercs and rogue squads:** see [Missions, the armory…](#missions-the-armory-modifiers-mercs-and-rogue-squads).
+- **Nemeses:** raiders who kill you or get away earn a name, learn counters and climb the ranks. See [Nemeses](#nemeses-raiders-who-remember-you).
 - **XP and perks:** kills, jobs and extractions earn XP; each level gives a point for the perk tree at the safehouse (faster hands, steadier aim, a bigger bag, a second wind…).
 - **Contracts:** three daily and one weekly challenge, each paying XP and scrap.
 - **Achievements and records** are on the main menu under **RECORDS**.
@@ -436,7 +464,7 @@ Classic mode uses the same list of allowed actions as AI mode, so the rules are 
 
 Three serverless functions live in `api/`. All are optional.
 
-- `api/npc.js` asks Claude for a survivor's next line and one allowed action, using the [Anthropic TypeScript SDK](https://github.com/anthropics/anthropic-sdk-typescript). Character personalities live in `api/_personas.js` on the server, so players can't read or change them. It also writes the radio bulletin.
+- `api/npc.js` asks Claude for a survivor's next line and one allowed action, using the [Anthropic TypeScript SDK](https://github.com/anthropics/anthropic-sdk-typescript). Character personalities live in `api/_personas.js` on the server, so players can't read or change them. It also writes the radio bulletin and the nemeses' radio lines.
 - `api/leaderboard.js` keeps the daily raid's top scores.
 - `api/signal.js` holds co-op room codes for a few minutes so two players can find each other.
 
@@ -602,6 +630,7 @@ js/screens.js     inventory, full map, records, save slots, new world / New Game
 js/chatter.js     overheard conversations
 js/operator.js    operator skill tree (earned by extracting), MIA dog tags and ransom, cash, buy stations, contract phones, self-revive, recon drone, broker
 js/frontline.js   mission tiers, gun levels, contraband and insurance, raid modifiers, mercs, rogue operator squads
+js/nemesis.js     nemeses: named raiders who remember you, learn counters, rank up; written or Claude-written radio lines
 js/coop.js        two-player co-op over WebRTC (host-authoritative)
 js/touch.js       touch controls (stick, look, buttons) for phones and tablets
 js/gamepad.js     controller support (Gamepad API) and menu focus
@@ -612,7 +641,7 @@ js/player.js      the player: movement, lean, vault, ladders, armour, damage
 js/entities.js    grenades (frag, smoke, flash, fire), pickups, dropped guns
 js/hud.js         HUD: vitals, minimap, detection meter, boss bar, banners, pings
 js/game.js        the game itself: world queries, combat, waves, streaks, main loop
-api/npc.js        Vercel function: asks Claude for a line + one allowed action; radio bulletin; rate limits and spend cap
+api/npc.js        Vercel function: asks Claude for a line + one allowed action; radio bulletin; nemesis lines; rate limits and spend cap
 api/leaderboard.js  Vercel function: daily raid scores
 api/signal.js     Vercel function: co-op room codes
 api/_personas.js  survivor personalities (server-only)

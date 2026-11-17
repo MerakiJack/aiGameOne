@@ -1,4 +1,5 @@
-// Vercel serverless function: one line of dialogue for a survivor, or the radio bulletin.
+// Vercel serverless function: one line of dialogue for a survivor, the radio bulletin, or what
+// the player's nemeses (named raiders who remember them) say over the radio.
 //
 // The browser sends the game state it is willing to share (memories, situation, and the
 // list of actions the game rules currently allow). Claude replies in character and picks
@@ -53,6 +54,14 @@ The game engine owns every rule: inventory, prices, jobs, combat, locations, and
 const BULLETIN_SYSTEM = `You write the nightly bulletin for Radio Al-Qasr, a one-man pirate station in an abandoned desert town in a gritty extraction shooter. The broadcaster is dry, weary and fond of the town. He calls the player "the operator".
 
 You are given a list of facts about what happened today and how the town stands. Write the bulletin he reads out: 3 to 5 short sentences of plain spoken English, no stage directions, no lists, no emoji, no headings. Lead with what the operator did or what happened to them. Mention at most three other facts. Use only the facts given: do not invent names, places, events, numbers or items. End with a short sign-off.`;
+
+const NEMESIS_SYSTEM = `You write radio lines for named raiders in a gritty extraction shooter set in Al-Qasr, an abandoned desert town. Each raider is the player's nemesis: he killed "the operator" (the player), or survived a fight with them, and he remembers it.
+
+For each raider you are given his name, rank, district, warlord, what he has learned from fighting the operator, and his history with them. Write three lines for each, spoken by him to the operator:
+- "intro": what he says over the radio when he arrives in a raid to hunt the operator. Refer to something specific from his history or what he has learned.
+- "kill": what he says if he kills the operator this time.
+- "death": his last words if the operator kills him.
+Each line is 1 or 2 short sentences of plain spoken English: menacing, personal, dry. No stage directions, no emoji, no slurs, no graphic gore. Use only the facts given: do not invent other people, places, items or events. Return one entry per raider, with his id exactly as given.`;
 
 const str = (v, n) => (typeof v === 'string' ? v : '').slice(0, n);
 const strList = (v, maxItems, n) => (Array.isArray(v) ? v : []).slice(-maxItems).map(x => str(x, n)).filter(Boolean);
@@ -120,6 +129,28 @@ function schema(actionIds) {
   };
 }
 const BULLETIN_SCHEMA = { type: 'object', properties: { say: { type: 'string', description: 'The bulletin as read out: 3 to 5 short sentences.' } }, required: ['say'], additionalProperties: false };
+
+const NEMESIS_SCHEMA = {
+  type: 'object',
+  properties: {
+    lines: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: { id: { type: 'string' }, intro: { type: 'string' }, kill: { type: 'string' }, death: { type: 'string' } },
+        required: ['id', 'intro', 'kill', 'death'], additionalProperties: false,
+      },
+    },
+  },
+  required: ['lines'], additionalProperties: false,
+};
+// at most four raiders, each with only the fields the prompt uses, as short strings
+function validateNemeses(list) {
+  return (Array.isArray(list) ? list : []).slice(0, 4).filter(n => n && /^n\d{1,5}$/.test(n.id)).map(n => ({
+    id: n.id, name: str(n.name, 60), rank: str(n.rank, 20), district: str(n.district, 20), boss: str(n.boss, 60),
+    traits: strList(n.traits, 7, 160), history: strList(n.history, 8, 200),
+  })).filter(n => n.name);
+}
 
 // The reply text: whatever was written after the last hand-over to a fallback model.
 function replyText(content) {
@@ -194,6 +225,27 @@ export default async function handler(req, res) {
       if (response.stop_reason === 'refusal' || response.stop_reason === 'max_tokens') return res.status(502).json({ error: response.stop_reason });
       let out; try { out = JSON.parse(replyText(response.content)); } catch { return res.status(502).json({ error: 'unparseable' }); }
       return res.status(200).json({ say: str(out.say, 700), model: response.model });
+    } catch (err) { return fail(res, err); }
+  }
+
+  // ---- nemesis radio lines (written between raids, never during a fight) ----
+  if (body && body.kind === 'nemesis') {
+    const list = validateNemeses(body.nemeses);
+    if (!list.length) return res.status(400).json({ error: 'bad request' });
+    const ids = list.map(n => n.id);
+    const text = list.map(n => `<raider id="${n.id}">\nName: ${n.name}\nRank: ${n.rank} in the ${n.district}${n.boss ? `, under the warlord ${n.boss}` : ''}\nWhat he has learned:\n${n.traits.map(t => '- ' + t).join('\n') || '- Nothing yet.'}\nHistory with the operator:\n${n.history.map(h => '- ' + h).join('\n') || '- None yet.'}\n</raider>`).join('\n\n');
+    try {
+      const response = await getClient().beta.messages.create({
+        ...base, max_tokens: 1500, system: NEMESIS_SYSTEM,
+        output_config: { effort: EFFORT, format: { type: 'json_schema', schema: NEMESIS_SCHEMA } },
+        messages: [{ role: 'user', content: `Day ${Math.max(1, Math.round(+body.day || 1))}.\n\n${text}\n\nWrite the lines for each raider.` }],
+      });
+      await recordSpend(response);
+      if (response.stop_reason === 'refusal' || response.stop_reason === 'max_tokens') return res.status(502).json({ error: response.stop_reason });
+      let out; try { out = JSON.parse(replyText(response.content)); } catch { return res.status(502).json({ error: 'unparseable' }); }
+      const lines = (Array.isArray(out && out.lines) ? out.lines : []).filter(l => l && ids.includes(l.id))
+        .map(l => ({ id: l.id, intro: str(l.intro, 200), kill: str(l.kill, 200), death: str(l.death, 200) }));
+      return res.status(200).json({ lines, model: response.model });
     } catch (err) { return fail(res, err); }
   }
 
