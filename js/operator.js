@@ -398,6 +398,7 @@ export const Op = {
     const got = this.earn(raid, C.pay, false);
     g.hud.banner('CONTRACT COMPLETE', `${C.name}: +${money(got)}`, 3.5);
     Sound.reward(); Meta.stat('opContracts'); Perks.give(90, 'contract');
+    Bus.emit('opContract', g, c.kind);
   },
   hudText(raid) {
     const c = raid.contract; if (!c) return '';

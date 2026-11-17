@@ -90,6 +90,7 @@ export function weaponMods(key, raid) {
   };
 }
 // a weapon's stats with this player's upgrades applied
+export const WEAPON_HOOKS = [];   // later modules adjust a gun's stats here (gun levels)
 export function weaponDef(key, raid) {
   const d = Object.assign({}, WEAPONS[key]);
   d.falloff = d.falloff.slice();
@@ -108,6 +109,7 @@ export function weaponDef(key, raid) {
   d.recoilV *= Perks.val('recoil'); d.recoilH *= Perks.val('recoil'); d.ads *= Perks.val('recoil');
   d.headMult *= Perks.val('head');
   d.dmg *= Perks.val('dmg');
+  if (raid) for (const h of WEAPON_HOOKS) h(key, d);
   if (raid && typeof game !== 'undefined' && game && game.mut && game.mut('glass')) d.dmg *= 1.5;
   return d;
 }
