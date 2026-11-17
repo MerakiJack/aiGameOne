@@ -134,7 +134,8 @@ test('loot and screens: keys open strongboxes, plates absorb hits, inventory use
     const { bagCount } = IV, raid = game.raid, P = game.player, o = {};
     const box = raid.crates.find(c => c.locked);
     P.pos.set(box.pos.x + 0.8, box.pos.y, box.pos.z); P.vel.set(0, 0, 0); raid.bag = {}; raid.update(0.016); o.needsKey = game.interactTarget.passive === true;
-    raid.bag = { key: 1 }; raid.update(0.016); raid.interact(game.interactTarget); o.opened = box.opened && !raid.bag.key && bagCount(raid.bag) >= 1;
+    const inside = box.loot.key || 0;        // a strongbox can hold a key of its own
+    raid.bag = { key: 1 }; raid.update(0.016); raid.interact(game.interactTarget); o.opened = box.opened && (raid.bag.key || 0) === inside && bagCount(raid.bag) >= 1;
     // armour
     raid.bag = { plate: 1, medkit: 1, food: 1, scrap: 2 }; game.cheats.god = false; game.usePlate(); o.armor = P.armor; o.plateUsed = !raid.bag.plate;
     P.health = 100; P.damage(40, P.pos); o.hpAfter = P.health; o.armorAfter = P.armor; game.cheats.god = true;
@@ -400,10 +401,11 @@ test('AI dialogue: the line streams in from the server function, then the checke
     const { AI, World } = IV, o = {}, wait = (ms) => new Promise(r => setTimeout(r, ms));
     o.partial = [AI.partialSay('{"say":"Back ag'), AI.partialSay('{"say":"He said \\"no\\" and le'), AI.partialSay('{"sa'), AI.partialSay('{"say":"Done.","action":"none"')];
     const marlow = game.raid.survivorById('marlow'), t0 = World.trust('marlow'), seen = [];
-    const mo = new MutationObserver(() => { const s = document.querySelector('#talkLog .tl.streaming'); if (s) seen.push(s.textContent.length); }); mo.observe(document.getElementById('talkLog'), { childList: true, subtree: true, characterData: true });
+    // every piece of the line as the client receives it (a slow machine may get several in one network read, so the page is not watched for repaints)
+    const ask = AI.ask; let shown = false; AI.ask = function (p, onText) { return ask.call(this, p, onText && ((t) => { onText(t); seen.push(t.length); shown = shown || !!document.querySelector('#talkLog .tl.streaming'); })); };
     game.dialogue.open(marlow); o.mode = document.getElementById('talkMode').textContent;
     for (let i = 0; i < 200; i++) { await wait(15); if (document.querySelectorAll('#talkLog .tl.npc:not(.typing):not(.streaming)').length) break; }
-    await wait(100); mo.disconnect(); o.seen = seen.length;
+    await wait(100); AI.ask = ask; o.seen = seen.length; o.shown = shown;
     o.grew = seen.length >= 2 && seen[seen.length - 1] > seen[0]; o.line = [...document.querySelectorAll('#talkLog .tl.npc')].pop().textContent;
     o.trust = World.trust('marlow') - t0; o.note = World.npc('marlow').notes.slice(-1)[0];
     document.getElementById('talkInput').value = 'Want to trade?'; document.getElementById('talkSend').click(); await wait(700);
@@ -412,7 +414,7 @@ test('AI dialogue: the line streams in from the server function, then the checke
     return o;
   });
   eq(r.partial, ['Back ag', 'He said "no" and le', '', 'Done.']); eq(r.mode, 'AI');
-  assert(r.grew && /Buying/.test(r.line) && r.trust === 2 && r.note === 'Polite enough.' && r.lines === 2 && r.typed === 1, 'streamed turn: ' + JSON.stringify(r));
+  assert(r.grew && r.shown && /Buying/.test(r.line) && r.trust === 2 && r.note === 'Polite enough.' && r.lines === 2 && r.typed === 1, 'streamed turn: ' + JSON.stringify(r));
   const sent = claude.calls.filter(c => c.body.stream).pop().body;
   assert(/<character>\s*Marlow/.test(sent.messages[0].content) && /Want to trade\?/.test(sent.messages[0].content), 'the game state reached the model');
   await page.evaluate(() => { game.raid.bag = { scrap: 1 }; });

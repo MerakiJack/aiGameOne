@@ -368,7 +368,7 @@ export class Raid {
     }
     // the storeroom door
     const door = this.g.level.dyn && this.g.level.dyn.door, lk = this.g.level.locked;
-    if (door && !door.dead && lk && Math.hypot(P.pos.x - (lk.x + lk.nx), P.pos.z - (lk.z + lk.nz)) < 2 && (!best || best.kind !== 'talk')) {
+    if (door && !door.dead && lk && P.pos.y < 1.5 && Math.hypot(P.pos.x - (lk.x + lk.nx), P.pos.z - (lk.z + lk.nz)) < 2 && (!best || best.kind !== 'talk')) {   // (not from the roof above it)
       best = this.bag.key ? { kind: 'door', text: 'UNLOCK THE STOREROOM (1 RUSTED KEY)' } : { kind: 'info', text: 'STOREROOM: LOCKED. NEEDS A RUSTED KEY', passive: true };
     }
     const ev = RaidEvents.target(this); if (ev && (!best || best.passive || !ev.passive)) best = ev;   // cutting someone loose beats a crate or a chat
