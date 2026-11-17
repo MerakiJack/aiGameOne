@@ -3,6 +3,7 @@ import { clamp } from './util.js';
 import { Settings, SettingsUI } from './settings.js';
 import { Screens } from './screens.js';
 import { IS_TOUCH } from './touch.js';
+import { Op } from './operator.js';
 // Controller support through the browser Gamepad API (Xbox, PlayStation, Steam Deck, clip-on
 // phone pads: anything that reports the "standard" layout). In a raid the pad feeds the same
 // Input object the keyboard, mouse and touch controls use. In menus it moves a focus ring.
@@ -71,7 +72,7 @@ export const Pad = {
       }
       if (hit(B.nextWeapon)) tap('KeyQ');
       if (hit(B.grenade)) tap('KeyG');
-      if (hit(B.airstrike)) tap('KeyF');
+      if (hit(B.airstrike)) tap(g.airstrikes > 0 || !Op.has('fo1') ? 'KeyF' : 'KeyN');   // LB: airstrike, or the drone when there's none
       if (hit(B.melee)) tap('KeyV');
       if (hit(B.medkit)) tap('KeyH');
       if (hit(B.reload)) tap('KeyR');

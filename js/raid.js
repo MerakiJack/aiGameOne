@@ -237,10 +237,10 @@ export class Raid {
 
   // Standing on a flare draws attention: a squad heads for you (at most once every 30 s).
   extractAlarm() {
-    if (this.time - this.alarmT < 30) return;
+    if (this.time - this.alarmT < (this.alarmGap || 30)) return;
     this.alarmT = this.time;
     const g = this.g, P = g.player;
-    const n = 2 + (this.time > TIER_TIMES[1] ? 1 : 0) + (this.time > TIER_TIMES[2] ? 1 : 0);
+    const n = 2 + (this.time > TIER_TIMES[1] ? 1 : 0) + (this.time > TIER_TIMES[2] ? 1 : 0) - (this.alarmLess || 0);
     for (let i = 0; i < n; i++) {
       const e = this.spawnRaider(tierFor(this.time + this.clockBonus), [18, 38]);
       e.state = 'combat'; e.lastSeen.copy(P.pos); e.seenT = 1; e.alertT = 20; e.patrol = false;

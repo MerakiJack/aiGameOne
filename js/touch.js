@@ -1,6 +1,7 @@
 import './coop.js';   // load order: see main.js
 import { Survivor } from './survivors.js';
 import { Screens } from './screens.js';
+import { Op } from './operator.js';
 // Touch controls for phones and tablets: floating move stick, drag-to-look,
 // and on-screen buttons that feed the same Input object the keyboard/mouse use.
 
@@ -133,6 +134,7 @@ export class TouchControls {
       case 'strike': tap('KeyF'); break;
       case 'use': tap('KeyE'); break;
       case 'heal': tap('KeyH'); break;
+      case 'field': tap('KeyN'); break;
       case 'nade': tap('KeyG'); break;
       case 'nadetype': tap('KeyB'); break;
       case 'melee': tap('KeyV'); break;
@@ -194,5 +196,6 @@ export class TouchControls {
     this.btns.use.classList.toggle('show', canUse);
     this.btns.heal.classList.toggle('show', g.mode === 'raid' && !!g.raid.bag.medkit && P.health < P.maxHealth - 5);
     this.btns.strike.classList.toggle('show', g.airstrikes > 0);
+    if (this.btns.field) this.btns.field.classList.toggle('show', g.mode === 'raid' && Op.has('fo1') && !(g.raid.fieldT > 0));
   }
 }

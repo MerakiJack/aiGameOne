@@ -246,7 +246,7 @@ export const Screens = {
 };
 
 // the extra hub sections: contracts, who you stand with, the ways out, your companion
-export function hubExtras(game) { return `${Contracts.render()}${Factions.render()}${Endings.render()}${Companion.render()}`; }
+export function hubExtras(game) { const out = { html: '' }; Bus.emit('hubExtras', game, out); return `${out.html}${Contracts.render()}${Factions.render()}${Endings.render()}${Companion.render()}`; }
 
 // ------------------------------------------------------------------ after-action report
 export const Debrief = {

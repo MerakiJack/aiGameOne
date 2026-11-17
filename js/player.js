@@ -5,6 +5,7 @@ import { Perks } from './progress.js';
 import { IS_TOUCH } from './touch.js';
 import { Pad } from './gamepad.js';
 import { AimAssist } from './aimassist.js';
+import { Op } from './operator.js';
 // The player: looking, moving, leaning, climbing over cover, ladders, health and armour.
 
 export class Player {
@@ -26,7 +27,7 @@ export class Player {
     this.ladder = null; this.ladderCd = 0;
     this.mantleT = 0; this.mantle = null;
     this.noise = 0;                                  // 0 silent, 1 walking, 2 running (what raiders can hear)
-    this.blindT = 0; this.secondWind = false; this.invulnT = 0;
+    this.blindT = 0; this.secondWind = false; this.invulnT = 0; this.downed = null;
     this.surface = 'sand';
     this.eyePos.set(start.x, 1.62, start.z);
   }
@@ -175,7 +176,7 @@ export class Player {
     else if (this.ladder) this.updateLadder(dt, fz, jump);
     else {
       this.sprintCancel -= dt;
-      const wantSprint = (inp.key('ShiftLeft') || inp.key('ShiftRight') || inp.touchSprint) && fz > 0 && this.sprintCancel <= 0 && !inp.mouse[2] && !ars.reloading;
+      const wantSprint = !this.downed && (inp.key('ShiftLeft') || inp.key('ShiftRight') || inp.touchSprint) && fz > 0 && this.sprintCancel <= 0 && !inp.mouse[2] && !ars.reloading;
       if (wantSprint && this.crouched && this.slideT <= 0 && this.canStand()) this.crouched = false;
       this.sprinting = wantSprint && !this.crouched && this.slideT <= 0;
 
@@ -193,7 +194,7 @@ export class Player {
       }
       // hold-to-crouch: stand up when the key is let go
       if (set.holdCrouch && this.crouched && this.slideT <= 0 && !inp.key('KeyC') && !inp.key('ControlLeft') && !IS_TOUCH && !Pad.active && this.canStand()) this.crouched = false;
-      if (jump) {
+      if (jump && !this.downed) {
         if (this.crouched && this.slideT <= 0) { if (this.canStand()) this.crouched = false; }
         else if (this.onGround && !(fz > 0.2 && this.tryMantle())) {
           this.vel.y = 6.6; this.onGround = false;
@@ -201,11 +202,12 @@ export class Player {
         }
       }
 
+      if (this.downed) { this.crouched = true; this.sprinting = false; this.slideT = 0; }   // crawling
       // ---- velocity ----
       let wx = cy * fx - sy * fz, wz = -sy * fx - cy * fz;
       const wl = Math.hypot(wx, wz); if (wl > 0) { wx *= moveMag / wl; wz *= moveMag / wl; }
       let speed = this.sprinting ? 7.4 : this.crouched ? 2.7 : 4.7;
-      speed *= lerp(1, 0.62, smooth(ars.adsT)) * this.speedMult * (ars.w.def.moveMult || 1) * (1 - Math.abs(this.lean) * 0.35);
+      speed *= lerp(1, 0.62, smooth(ars.adsT)) * this.speedMult * (ars.w.def.moveMult || 1) * (1 - Math.abs(this.lean) * 0.35) * (this.downed ? 0.45 : 1);
       if (this.slideT > 0) {
         this.slideT -= dt;
         const s = 3 + 8 * clamp(this.slideT / 0.8, 0, 1);
@@ -267,7 +269,7 @@ export class Player {
     // ---- health regen (difficulty and mutators decide how fast) ----
     const D = g.diffMods();
     this.lastHurt += dt; this.blindT = Math.max(0, this.blindT - dt);
-    if (!g.mut('noregen') && this.lastHurt > D.regenDelay * Perks.val('regenDelay') && this.health < this.maxHealth) this.health = Math.min(this.maxHealth, this.health + D.regen * dt);
+    if (!g.mut('noregen') && this.lastHurt > D.regenDelay * Perks.val('regenDelay') && this.health < this.maxHealth) this.health = Math.min(this.maxHealth, this.health + D.regen * Op.regenMult() * dt);
     if (this.health < 35) {
       this.heartT -= dt;
       if (this.heartT <= 0) { this.heartT = 0.85; Sound.heartbeat(); }
@@ -280,6 +282,7 @@ export class Player {
   damage(amt, from, force = false) {
     const g = this.g;
     if (this.dead || g.state !== 'playing') return;
+    if (this.downed) { if (!force) { if (!g.cheats.god) Op.downHit(this, amt, from); return; } this.downed = null; }
     if (g.cheats.god && !force) { g.hud.damageFrom(from); return; }   // cheat: hits register but do nothing
     if (!force) {
       if (this.invulnT > 0) return;
@@ -300,6 +303,7 @@ export class Player {
     if (this.health <= 0) {
       // perk: once per raid, a killing blow leaves you standing
       if (!force && Perks.has('secondwind') && !this.secondWind) { this.secondWind = true; this.health = 12; this.invulnT = 1.2; g.hud.banner('SECOND WIND', 'That should have killed you. It won\'t work twice.', 2.5); return; }
+      if (!force && Op.tryDown(this)) return;   // a self-revive kit
       this.health = 0; this.die();
     }
   }
