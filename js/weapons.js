@@ -107,6 +107,7 @@ export function weaponDef(key, raid) {
   d.reload *= Perks.val('reload'); if (d.reloadEmpty) d.reloadEmpty *= Perks.val('reload');
   d.recoilV *= Perks.val('recoil'); d.recoilH *= Perks.val('recoil'); d.ads *= Perks.val('recoil');
   d.headMult *= Perks.val('head');
+  d.dmg *= Perks.val('dmg');
   if (raid && typeof game !== 'undefined' && game && game.mut && game.mut('glass')) d.dmg *= 1.5;
   return d;
 }

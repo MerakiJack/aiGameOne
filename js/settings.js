@@ -20,7 +20,7 @@ export const ACTIONS = {
   leanL: ['Lean left', 'KeyZ'], leanR: ['Lean right', 'KeyX'],
   reload: ['Reload', 'KeyR'], nextWeapon: ['Next weapon', 'KeyQ'], melee: ['Melee / takedown', 'KeyV'],
   grenade: ['Throw grenade', 'KeyG'], nadeType: ['Change grenade type', 'KeyB'], airstrike: ['Call airstrike', 'KeyF'],
-  use: ['Use / talk / search', 'KeyE'], medkit: ['Use medkit', 'KeyH'], plate: ['Fit armour plate', 'KeyJ'],
+  use: ['Use / talk / search', 'KeyE'], medkit: ['Use medkit', 'KeyH'], plate: ['Fit armour plate', 'KeyJ'], field: ['Field upgrade (drone)', 'KeyN'],
   inventory: ['Inventory', 'Tab'], map: ['Map', 'KeyM'], inspect: ['Inspect weapon', 'KeyY'],
   pause: ['Pause', 'KeyP'], skip: ['Skip tutorial', 'KeyT'],
 };

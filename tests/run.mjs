@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const all = ['build', 'api', 'smoke', 'rules', 'features', 'world', 'coop'];
+const all = ['build', 'api', 'smoke', 'rules', 'features', 'world', 'operator', 'coop'];
 const pick = process.argv.slice(2), suites = pick.length ? pick : all;
 const unknown = suites.filter(s => !all.includes(s));
 if (unknown.length) { console.error(`unknown suite: ${unknown.join(', ')} (there are: ${all.join(', ')})`); process.exit(2); }

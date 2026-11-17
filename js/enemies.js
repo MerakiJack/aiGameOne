@@ -418,7 +418,8 @@ export class Enemy {
           if (P.crouchT > 0.5) rate *= 0.5;
           if (P.sprinting) rate *= 1.6;
           rate *= Perks.val('stealth');
-        } else if (dist < (P.noise === 2 ? 12 : P.noise === 1 ? 5.5 : 0)) rate = 0.8 * Perks.val('stealth');
+          if (P.ghost && P.crouchT > 0.5 && dist > 12) rate = 0;   // operator skill: Ghost
+        } else if (dist < (P.noise === 2 && !P.ghost ? 12 : P.noise === 2 ? 5.5 : P.noise === 1 ? 5.5 : 0)) rate = 0.8 * Perks.val('stealth');
         this.sus = clamp(this.sus + (rate > 0 ? rate : -0.28) * step, 0, 1);
         if (rate > 0 && this.sus > 0.45 && this.sus < 1) { this.investT = 5; this.investPos.copy(P.pos); }
         this.canSee = this.sus >= 1 && los;

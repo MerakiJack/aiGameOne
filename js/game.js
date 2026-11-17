@@ -27,6 +27,7 @@ import { Companion } from './people.js';
 import { Weather } from './events.js';
 import { Endings, Factions } from './factions.js';
 import { Debrief, Screens } from './screens.js';
+import { Op } from './operator.js';
 import { Coop } from './coop.js';
 import { IS_TOUCH, TouchControls } from './touch.js';
 import { Pad } from './gamepad.js';
@@ -669,8 +670,9 @@ export class GameApp {
     if (this.mode !== 'raid' || P.dead) return false;
     if (P.armor >= P.maxArmor - 5) { this.hud.popup('ARMOUR IS ALREADY FULL', 'warn'); return false; }
     if (!bagTake(raid.bag, 'plate')) { this.hud.popup('NO ARMOUR PLATES', 'warn'); return false; }
-    P.armor = Math.min(P.maxArmor, P.armor + 60);
-    this.hud.popup('+60 ARMOUR', 'ammo'); Sound.mech(700, 0.6, 0.18);
+    const amt = Op.plate();
+    P.armor = Math.min(P.maxArmor, P.armor + amt);
+    this.hud.popup(`+${amt} ARMOUR`, 'ammo'); Sound.mech(700, 0.6, 0.18);
     return true;
   }
 
@@ -764,11 +766,12 @@ export class GameApp {
     if (e.dropGun && rnd() < (e.boss ? 1 : 0.6)) this.gunPickups.push(new GunPickup(this, e.pos.clone().add(new V3(rand(-0.5, 0.5), 0, rand(-0.5, 0.5))), e.dropGun));
     Bus.emit('kill', this, e, head, weapon);
     if (this.mode === 'raid') this.raid.onRaiderKilled(e);
-    if (this.streak % 6 === 0) {
+    const [uavEvery, strikeEvery] = Op.streakEvery();
+    if (this.streak % strikeEvery === 0) {
       this.airstrikes++;
       this.hud.banner('AIRSTRIKE READY', Pad.active ? 'Press LB to mark a target' : IS_TOUCH ? 'Tap STRIKE to mark a target' : 'Press F to mark a target', 2.5);
       Sound.reward();
-    } else if (this.streak % 3 === 0) {
+    } else if (this.streak % uavEvery === 0) {
       this.uavT = 30;
       this.hud.banner('UAV ONLINE', 'Enemy positions revealed on minimap', 2.5);
       Sound.reward();
@@ -924,7 +927,7 @@ export class GameApp {
     const inp = this.input, P = this.player;
     if (this.touch) this.touch.frame(dt);
     P.update(dt, inp);
-    if (!P.dead) {
+    if (!P.dead && !P.downed) {
       this.arsenal.root.visible = true;
       this.arsenal.update(dt, inp, P);
       if (inp.pressed.has('KeyF')) this.callAirstrike();

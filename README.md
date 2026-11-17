@@ -45,7 +45,7 @@ Touch controls:
 | **⇄** | Switch weapon |
 | **JUMP** | Jump |
 | **USE** | Talk to a survivor, search a crate, or resupply |
-| **HEAL** / **STRIKE** | Appear when you have a medkit and are hurt, or an airstrike is ready |
+| **HEAL** / **STRIKE** / **DRONE** | Appear when you have a medkit and are hurt, an airstrike is ready, or your recon drone is charged |
 | **NADE** / **⟳** | Throw a grenade / change the grenade type |
 | **KNIFE** | Melee, or a silent takedown from behind |
 | **DUCK** | Crouch (slide while sprinting) |
@@ -80,6 +80,7 @@ Every key can be rebound in **SETTINGS → CONTROLS**. These are the defaults.
 | `F` | Call in an airstrike at your crosshair (when earned) |
 | `E` | Talk, search a crate, pick up a dropped gun, or resupply (Survival) |
 | `H` | Use a medkit (Extraction) |
+| `N` | Field upgrade: the recon drone (operator skill) |
 | `J` | Fit an armour plate (Extraction) |
 | `Tab` | Inventory: use or drop what's in your bag |
 | `M` | Full map. Click it to place a ping |
@@ -95,7 +96,7 @@ Any controller the browser reports with the standard layout works (Xbox, PlaySta
 | RT | Fire | LT | Aim |
 | A | Jump / climb over | B | Crouch / slide |
 | X | Use; reload when there's nothing to use | Y | Switch weapon |
-| RB | Grenade | LB | Airstrike |
+| RB | Grenade | LB | Airstrike (the recon drone when no airstrike is ready) |
 | D-pad up | Medkit | D-pad down | Reload |
 | D-pad left | Change grenade type | D-pad right | Map |
 | Start | Pause | Back | Skip the tutorial |
@@ -224,6 +225,37 @@ The safehouse screen has a **WORKSHOP** section where you spend stash items on p
 
 Each attachment is visible on the gun. Once you own the SMG or Marksman rifle, choose your main gun under **LOADOUT**. The shotgun and pistol always come along.
 
+### Operator skills, MIA and the field economy
+
+Beside the XP perks there's a second, bigger tree: the **operator**. It's earned differently and it can be lost.
+
+- **One skill point per extraction.** Kills and loot don't count; getting out alive does. Worlds that already had extractions start with that many points waiting.
+- **Five branches of four**, each ending in a capstone. Learn them in order within a branch.
+
+| Branch | Skills |
+|---|---|
+| Point man | Bandolier (+50% reserve ammo, an extra frag) → Hardline (UAV every 2 kills, airstrike every 5) → Bloodlust (+15 health per kill) → **Overkill** (+15% damage) |
+| Ghost | Soft step (raiders notice you 25% slower) → Cold-blooded (the exfil flare draws less, less often) → Executioner (takedowns pay $250 and a frag) → **Ghost** (crouched, unnoticeable beyond 12 m; silent running) |
+| Field medic | Tough (+15 health) → Plate carrier (90-point plates, 150 armour) → Self-revive (deploy with a kit) → **Combat medic** (regen twice as fast and soon; revive on full health) |
+| Quartermaster | Deep pockets (+3 bag) → Cash flow (+50% cash) → Connections (buy stations 30% off) → **Loot magnet** (40% chance of an extra item per crate; the pouch keeps one more) |
+| Field ops | Recon drone (field upgrade: raiders within 45 m on the minimap) → Quick exfil (35% faster) → Supply drone (the drone tops up ammo) → **Overwatch** (half the cooldown; marks crates) |
+
+**MIA.** When you die, every operator skill you had goes missing with your dog tags. You play without them (your XP perks still work) until you get them back:
+
+- **Recover the tags:** they're marked on the map where you fell. Pick them up and extract with them and everything comes back. Die on the way and they drop again where you fell this time.
+- **Pay the ransom** at the safehouse: $300 plus $250 per skill, and 50% more each extra time you've been lost before recovering.
+
+New points earned while MIA can go into other skills. Permadeath worlds don't use MIA: the world ends instead.
+
+**Cash.** Kills ($60 / $140 / $260 by tier, more for specialists and warlords), crates and contracts pay cash during a raid. It's banked when you extract and lost if you die. Every extraction in a row adds 10% to the cash you make (up to +50%); dying resets the streak.
+
+- **Buy stations** (one by the gate, one mid-town, `$` on the map): armour plates, medkits, keys, an ammo resupply, a self-revive kit, a UAV, an airstrike, or a private exfil that lands beside the station.
+- **Contract phones** (two per raid, `☎` on the map): take one field contract at a time. **Hunt squad** (kill three marked raiders, $1,200), **Secure intel** (hold an uplink for 30 s while raiders come, $1,500), **Supply cache** (open a marked cache, $800), **Most Wanted** (every raider in town is sent at you for 2 minutes, $2,500).
+- **Self-revive:** a killing blow with a kit puts you down instead. You can crawl but not shoot, and you're back up after 4 seconds unless they finish you.
+- **The broker** at the safehouse buys stash items for cash and packs gear for your next raid (a self-revive kit, plates, keys, a UAV on arrival).
+
+The code is in `js/operator.js`; the costs and contract payouts are the tables at its top.
+
 ### Raider tiers: the longer you stay, the harder it gets
 
 Reinforcements arrive every minute or so. Who shows up depends on how long you've been in the raid:
@@ -281,6 +313,7 @@ The **town**, the **harbour** and the **refinery** are separate raids chosen at 
 
 ### Progression
 
+- **Operator skills:** a second, 20-skill tree earned one point per extraction, lost (MIA) when you die until you recover your dog tags or pay the ransom. See [Operator skills](#operator-skills-mia-and-the-field-economy).
 - **XP and perks:** kills, jobs and extractions earn XP; each level gives a point for the perk tree at the safehouse (faster hands, steadier aim, a bigger bag, a second wind…).
 - **Contracts:** three daily and one weekly challenge, each paying XP and scrap.
 - **Achievements and records** are on the main menu under **RECORDS**.
@@ -484,6 +517,7 @@ The game is tested in a real headless Chromium. Most suites run the simulation w
 | `tests/smoke.test.mjs` | Boot, a minute of Survival, a full raid and extraction |
 | `tests/rules.test.mjs` | Thirty map seeds across the three districts; what survivors are allowed to do; gossip; deadlines; upgrade costs; loot |
 | `tests/features.test.mjs` | Guns, grenades, movement, destruction, stealth, specialists, bosses, audio, settings |
+| `tests/operator.test.mjs` | The operator tree, MIA and recovery, the ransom, cash, buy stations, self-revive, contract phones, the drone, the broker |
 | `tests/world.test.mjs` | The tutorial, districts, events, weather, progression, saves, factions and endings, every survivor, the companion, the daily raid, streamed AI dialogue end to end |
 | `tests/coop.test.mjs` | Two browsers connected over WebRTC playing a raid and a Survival wave together |
 
@@ -532,6 +566,7 @@ js/events.js      sandstorms and mid-raid events (supply drop, firefight, convoy
 js/factions.js    allegiance, faction wars, the four endings
 js/screens.js     inventory, full map, records, save slots, new world / New Game+, after-action report, daily raid, radio bulletin
 js/chatter.js     overheard conversations
+js/operator.js    operator skill tree (earned by extracting), MIA dog tags and ransom, cash, buy stations, contract phones, self-revive, recon drone, broker
 js/coop.js        two-player co-op over WebRTC (host-authoritative)
 js/touch.js       touch controls (stick, look, buttons) for phones and tablets
 js/gamepad.js     controller support (Gamepad API) and menu focus

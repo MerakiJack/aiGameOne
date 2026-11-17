@@ -521,3 +521,24 @@ html.touch #vitals { right: auto; left: 50%; transform: translateX(-50%); bottom
 
 /* ?clean: the picture only (trailer capture) */
 body.clean #hud, body.clean .overlay, body.clean #touch { opacity: 0 !important; pointer-events: none !important; }
+
+/* ---- operator: cash line, skill tree, MIA ---- */
+#opHud { position: absolute; top: 78px; right: 26px; text-align: right; font-size: 15px; font-weight: 600; letter-spacing: 1px; color: #d8e6d0; text-shadow: 0 1px 3px #000; line-height: 1.35; display: none; }
+#opHud b { color: #7dff9a; font-size: 18px; }
+#opHud .ok { color: #7dff9a; }
+#opHud .warnTxt { color: #ff8a6a; }
+html.touch #opHud { top: calc(var(--st) + 62px); right: calc(var(--sr) + 70px); font-size: 13px; }
+#tField { width: 58px; height: 58px; left: calc(var(--sl) + 24px); top: calc(var(--st) + 224px); border-color: #7dff9a; color: #a8ffbc; font-size: 12px; }
+.opGrid { grid-template-columns: repeat(5, 1fr); }
+.opTree .upCard.mia { border-color: rgba(255,120,90,0.45); opacity: 0.75; }
+.opTree .upCard.cap { background: rgba(255,211,74,0.05); }
+.opMia { border: 1px solid rgba(255,120,90,0.5); background: rgba(255,90,60,0.08); padding: 10px 12px; margin: 6px 0 10px; line-height: 1.45; }
+.opMia b { color: #ff8a6a; letter-spacing: 2px; }
+.opMia button { margin-left: 8px; }
+@media (max-width: 1100px) { .opGrid { grid-template-columns: repeat(3, 1fr); } }
+@media (max-width: 900px) { .opGrid { grid-template-columns: 1fr; } }
+.opBroker .opRow { margin: 6px 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.opBroker .opRow > b { font-size: 12px; letter-spacing: 2px; color: var(--dim); margin-right: 4px; }
+.opShop .invRow > span:first-child { flex: 1; }
+.opShop .invRow > .dl { width: 90px; text-align: right; }
+.opShop .invRow > div { width: 160px; text-align: right; }

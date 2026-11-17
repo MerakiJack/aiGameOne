@@ -13,6 +13,7 @@ import { RaidEvents, Weather } from './events.js';
 import { Coop } from './coop.js';
 import { IS_TOUCH } from './touch.js';
 import { Pad, useHint } from './gamepad.js';
+import { Op } from './operator.js';
 // Heads-up display: crosshair, ammo, minimap, prompts, banners, indicators.
 
 // ------------------------------------------------------------------ HUD
@@ -211,8 +212,8 @@ export class HUD {
     }
     if (typeof Coop !== 'undefined' && Coop.active) parts.push(`<div class="sk on">CO-OP <span>${esc(Coop.status())}</span></div>`);
     if (g.cheats.god) parts.push('<div class="sk warnTxt">GOD MODE</div>');
-    const nextAt = g.streak < 3 ? 3 : g.streak < 6 ? 6 : Math.ceil((g.streak + 1) / 3) * 3;
-    parts.push(`<div class="sk">STREAK ${g.streak} <span>→ ${nextAt % 6 === 0 ? 'AIRSTRIKE' : 'UAV'} @${nextAt}</span></div>`);
+    const [ue, ae] = Op.streakEvery(); let nextAt = g.streak + 1; while (nextAt % ue && nextAt % ae) nextAt++;
+    parts.push(`<div class="sk">STREAK ${g.streak} <span>→ ${nextAt % ae === 0 ? 'AIRSTRIKE' : 'UAV'} @${nextAt}</span></div>`);
     const sh = parts.join('');
     if (sh !== this.lastStreak) { el.streak.innerHTML = sh; this.lastStreak = sh; }
     // prompt

@@ -1,11 +1,11 @@
-// Entry point. The game is 41 modules that grew up as ordered scripts, and some of them
+// Entry point. The game is 42 modules that grew up as ordered scripts, and some of them
 // still do work as they load (registering event hooks, extending a class from an earlier file).
 // So the order is kept exactly: each module's first import is the one before it in this list,
 // which makes them run top to bottom whatever else they import from one another.
 //   util → settings → audio → mapgen → textures → destruct → level → props →
 //   effects → graphics → post → weapons → enemies → foes → squad → world →
 //   progress → upgrades → survivors → raid → missions → tutorial → endgame → voice →
-//   classic → dialogue → people → events → factions → screens → chatter → coop →
+//   classic → dialogue → people → events → factions → screens → chatter → operator → coop →
 //   touch → gamepad → aimassist → stats → input → player → entities → hud →
 //   game
 import './game.js';
@@ -40,6 +40,7 @@ import * as events from './events.js';
 import * as factions from './factions.js';
 import * as screens from './screens.js';
 import * as chatter from './chatter.js';
+import * as operator from './operator.js';
 import * as coop from './coop.js';
 import * as touch from './touch.js';
 import * as gamepad from './gamepad.js';
@@ -52,5 +53,5 @@ import * as hud from './hud.js';
 import * as game from './game.js';
 
 // Everything the tests and the console need, by name: IV.World, IV.Perks, ...
-const modules = [util, settings, audio, mapgen, textures, destruct, level, props, effects, graphics, post, weapons, enemies, foes, squad, world, progress, upgrades, survivors, raid, missions, tutorial, endgame, voice, classic, dialogue, people, events, factions, screens, chatter, coop, touch, gamepad, aimassist, stats, input, player, entities, hud, game];
+const modules = [util, settings, audio, mapgen, textures, destruct, level, props, effects, graphics, post, weapons, enemies, foes, squad, world, progress, upgrades, survivors, raid, missions, tutorial, endgame, voice, classic, dialogue, people, events, factions, screens, chatter, operator, coop, touch, gamepad, aimassist, stats, input, player, entities, hud, game];
 window.IV = new Proxy({}, { get: (_, k) => { for (const m of modules) if (k in m) return m[k]; return undefined; }, has: () => true });
