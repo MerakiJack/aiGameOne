@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+    branches: [develop]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      # the game is tested in a real (headless) Chromium with a software renderer
+      - run: npx playwright install --with-deps chromium
+      - run: npm test
+      - name: Build the itch.io package
+        run: npm run package
+      - uses: actions/upload-artifact@v4
+        with:
+          name: iron-vanguard-itch
+          path: dist/iron-vanguard-itch.zip
+          if-no-files-found: error

@@ -1,22 +1,37 @@
-// Vercel serverless function: one line of dialogue for a survivor.
+// Vercel serverless function: one line of dialogue for a survivor, or the radio bulletin.
 //
 // The browser sends the game state it is willing to share (memories, situation, and the
 // list of actions the game rules currently allow). Claude replies in character and picks
 // exactly one of those actions; the JSON schema's enum makes any other choice impossible,
 // and the browser validates the reply again before anything happens in the game.
 //
+// With { stream: true } the reply is sent as server-sent events while it is written, so the line
+// appears in the game word by word:  data: {"delta":"..."}  ...  data: {"final":{...}}
+//
 // Env vars:
-//   ANTHROPIC_API_KEY  required
-//   NPC_MODEL          optional, default claude-opus-5-5
-//   NPC_EFFORT         optional, default low (low | medium | high)
-//   GAME_ACCESS_CODE   optional; if set, players must enter it in the game to use AI dialogue
+//   ANTHROPIC_API_KEY     required
+//   NPC_MODEL             optional, default claude-opus-5-5
+//   NPC_EFFORT            optional, default low (low | medium | high)
+//   GAME_ACCESS_CODE      optional; if set, players must enter it in the game to use AI dialogue
+//   NPC_RATE_PER_MIN      optional, default 30 requests a minute per address
+//   NPC_RATE_PER_DAY      optional, default 600 requests a day per address
+//   NPC_DAILY_BUDGET_USD  optional spend cap: once the day's estimated cost reaches it, AI dialogue
+//                         switches off until 00:00 UTC and the game uses its written lines
+//   NPC_PRICE_IN / NPC_PRICE_OUT  optional, $ per million tokens, if the built-in price list is out of date
+// Limits and the spend total are durable when a Redis REST store is configured (see _store.js).
 
 import Anthropic from '@anthropic-ai/sdk';
 import { PERSONAS } from './_personas.js';
+import { durable, bump, read, limited, clientIp, dayId, body as readBody } from './_store.js';
 
 const MODEL = process.env.NPC_MODEL || 'claude-opus-5-5';
 const EFFORT = ['low', 'medium', 'high'].includes(process.env.NPC_EFFORT) ? process.env.NPC_EFFORT : 'low';
 const ACCESS = process.env.GAME_ACCESS_CODE || '';
+const PER_MIN = +process.env.NPC_RATE_PER_MIN || 30, PER_DAY = +process.env.NPC_RATE_PER_DAY || 600;
+const BUDGET = +process.env.NPC_DAILY_BUDGET_USD || 0;
+// list prices, $ per million tokens [input, output]; used only to estimate spend for the cap
+const PRICES = { 'claude-opus-5-5': [4, 20], 'claude-sonnet-5-5': [2, 10], 'claude-haiku-5-5': [0.1, 0.5], 'claude-fable-5-2': [8, 40], 'claude-opus-5': [5, 25], 'claude-opus-4-8': [5, 25], 'claude-sonnet-5': [2, 10] };
+const price = (model) => [+process.env.NPC_PRICE_IN || (PRICES[model] || PRICES[MODEL] || [5, 25])[0], +process.env.NPC_PRICE_OUT || (PRICES[model] || PRICES[MODEL] || [5, 25])[1]];
 
 let client = null;
 const getClient = () => (client ||= new Anthropic());
@@ -35,15 +50,9 @@ The game engine owns every rule: inventory, prices, jobs, combat, locations, and
 - "trust_shift": how much this exchange changed your opinion of the operator, from -2 to 2. Usually 0. Use ±1 for small courtesies or slights, ±2 for something that really matters to your character.
 - "remember": one short private note (under 20 words) worth recalling in future meetings, such as a promise, a claim, a name, or an insult. Use an empty string if nothing is worth remembering.`;
 
-// ---- tiny per-instance rate limit (best effort; instances are short-lived) ----
-const hits = new Map();
-function limited(ip) {
-  const now = Date.now(), w = 60_000, max = 40;
-  const arr = (hits.get(ip) || []).filter(t => now - t < w);
-  arr.push(now); hits.set(ip, arr);
-  if (hits.size > 5000) hits.clear();
-  return arr.length > max;
-}
+const BULLETIN_SYSTEM = `You write the nightly bulletin for Radio Al-Qasr, a one-man pirate station in an abandoned desert town in a gritty extraction shooter. The broadcaster is dry, weary and fond of the town. He calls the player "the operator".
+
+You are given a list of facts about what happened today and how the town stands. Write the bulletin he reads out: 3 to 5 short sentences of plain spoken English, no stage directions, no lists, no emoji, no headings. Lead with what the operator did or what happened to them. Mention at most three other facts. Use only the facts given: do not invent names, places, events, numbers or items. End with a short sign-off.`;
 
 const str = (v, n) => (typeof v === 'string' ? v : '').slice(0, n);
 const strList = (v, maxItems, n) => (Array.isArray(v) ? v : []).slice(-maxItems).map(x => str(x, n)).filter(Boolean);
@@ -53,7 +62,7 @@ function validate(body) {
   const npc = PERSONAS[body.npc];
   if (!npc) return null;
   const actions = (Array.isArray(body.actions) ? body.actions : []).slice(0, 30)
-    .filter(a => a && /^[a-z_]{2,32}(:[a-z_]{2,32})?$/.test(a.id))
+    .filter(a => a && /^[a-z_]{2,32}(:[a-z0-9_]{2,32})?$/.test(a.id))
     .map(a => ({ id: a.id, desc: str(a.desc, 300) }));
   if (!actions.some(a => a.id === 'none')) actions.unshift({ id: 'none', desc: 'Just talk.' });
   const history = (Array.isArray(body.history) ? body.history : []).slice(-14).map(h => ({
@@ -66,7 +75,7 @@ function validate(body) {
     trust: Math.max(-100, Math.min(100, Math.round(+body.trust || 0))),
     memories: strList(body.memories, 20, 300),
     notes: strList(body.notes, 10, 200),
-    situation: strList(body.situation, 20, 400),
+    situation: strList(body.situation, 24, 400),
     actions, history,
     opening: !!body.opening,
   };
@@ -94,6 +103,7 @@ function buildPrompt(v) {
   return lines.join('\n\n');
 }
 
+// "say" comes first so a streamed reply can be shown while the rest is still being written
 function schema(actionIds) {
   return {
     type: 'object',
@@ -109,6 +119,46 @@ function schema(actionIds) {
     additionalProperties: false,
   };
 }
+const BULLETIN_SCHEMA = { type: 'object', properties: { say: { type: 'string', description: 'The bulletin as read out: 3 to 5 short sentences.' } }, required: ['say'], additionalProperties: false };
+
+// The reply text: whatever was written after the last hand-over to a fallback model.
+function replyText(content) {
+  let from = 0;
+  content.forEach((b, i) => { if (b.type === 'fallback') from = i + 1; });
+  return content.slice(from).filter(b => b.type === 'text').map(b => b.text).join('');
+}
+function clean(out, ids, model) {
+  return {
+    say: str(out.say, 400),
+    action: ids.includes(out.action) ? out.action : 'none',
+    trust_shift: [-2, -1, 0, 1, 2].includes(out.trust_shift) ? out.trust_shift : 0,
+    remember: str(out.remember, 160),
+    mission_title: str(out.mission_title, 40),
+    mission_reward: ['low', 'fair', 'high'].includes(out.mission_reward) ? out.mission_reward : 'fair',
+    model,
+  };
+}
+
+// ---- spend cap: add up each reply's estimated cost for the day ----
+const spendKey = () => `spend:${dayId()}`;
+async function overBudget() {
+  if (!BUDGET) return false;
+  try { return (+(await read(spendKey())) || 0) >= BUDGET; } catch { return false; }
+}
+async function recordSpend(message) {
+  const u = message && message.usage; if (!u) return;
+  const [pin, pout] = price(message.model);
+  // cache writes cost more than plain input and cache reads far less; close enough for a cap
+  const cost = ((u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) * 1.25 + (u.cache_read_input_tokens || 0) * 0.1) * pin / 1e6 + (u.output_tokens || 0) * pout / 1e6;
+  try { await bump(spendKey(), 90000, +cost.toFixed(6)); } catch { /* ignore */ }
+}
+
+function fail(res, err) {
+  if (err instanceof Anthropic.RateLimitError) return res.status(429).json({ error: 'rate limited' });
+  if (err instanceof Anthropic.AuthenticationError) return res.status(503).json({ error: 'bad API key' });
+  if (err instanceof Anthropic.APIError) return res.status(502).json({ error: `api ${err.status}` });
+  return res.status(500).json({ error: 'server error' });
+}
 
 export default async function handler(req, res) {
   res.setHeader('cache-control', 'no-store');
@@ -116,50 +166,73 @@ export default async function handler(req, res) {
   const codeOk = !ACCESS || req.headers['x-game-code'] === ACCESS;
 
   if (req.method === 'GET') {
-    return res.status(200).json({ ai: hasKey, locked: hasKey && !codeOk, model: hasKey ? MODEL : '' });
+    const capped = hasKey && await overBudget();
+    return res.status(200).json({ ai: hasKey && !capped, locked: hasKey && !codeOk, model: hasKey ? MODEL : '', stream: true, capped, durable });
   }
   if (req.method !== 'POST') return res.status(405).json({ error: 'method' });
   if (!hasKey) return res.status(503).json({ error: 'AI not configured' });
   if (!codeOk) return res.status(401).json({ error: 'access code required' });
 
-  const ip = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').split(',')[0].trim();
-  if (limited(ip)) return res.status(429).json({ error: 'slow down' });
+  const why = await limited(clientIp(req), 'npc', PER_MIN, PER_DAY);
+  if (why) return res.status(429).json({ error: why });
+  if (await overBudget()) return res.status(429).json({ error: 'budget', capped: true });
 
-  let body = req.body;
-  if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = null; } }
+  const body = readBody(req);
+  const base = { model: MODEL, max_tokens: 2000, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' };
+
+  // ---- the radio bulletin ----
+  if (body && body.kind === 'bulletin') {
+    const facts = strList(body.facts, 16, 300);
+    if (!facts.length) return res.status(400).json({ error: 'bad request' });
+    try {
+      const response = await getClient().beta.messages.create({
+        ...base, max_tokens: 1200, system: BULLETIN_SYSTEM,
+        output_config: { effort: EFFORT, format: { type: 'json_schema', schema: BULLETIN_SCHEMA } },
+        messages: [{ role: 'user', content: `Day ${Math.max(1, Math.round(+body.day || 1))}.\n\n<facts>\n${facts.map(f => '- ' + f).join('\n')}\n</facts>\n\nWrite tonight's bulletin.` }],
+      });
+      await recordSpend(response);
+      if (response.stop_reason === 'refusal' || response.stop_reason === 'max_tokens') return res.status(502).json({ error: response.stop_reason });
+      let out; try { out = JSON.parse(replyText(response.content)); } catch { return res.status(502).json({ error: 'unparseable' }); }
+      return res.status(200).json({ say: str(out.say, 700), model: response.model });
+    } catch (err) { return fail(res, err); }
+  }
+
+  // ---- a line of dialogue ----
   const v = validate(body);
   if (!v) return res.status(400).json({ error: 'bad request' });
   const ids = v.actions.map(a => a.id);
+  const params = { ...base, system: SYSTEM, output_config: { effort: EFFORT, format: { type: 'json_schema', schema: schema(ids) } }, messages: [{ role: 'user', content: buildPrompt(v) }] };
+
+  if (body.stream) {
+    let started = false;
+    const send = (o) => res.write(`data: ${JSON.stringify(o)}\n\n`);
+    try {
+      const stream = getClient().beta.messages.stream(params);
+      for await (const event of stream) {
+        if (!started) { started = true; res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store, no-transform', 'x-accel-buffering': 'no' }); }
+        // a fallback model took over: what was streamed so far is void
+        if (event.type === 'content_block_start' && event.content_block.type === 'fallback') send({ reset: true });
+        else if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') send({ delta: event.delta.text });
+      }
+      const final = await stream.finalMessage();
+      await recordSpend(final);
+      if (!started) res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store, no-transform' });
+      if (final.stop_reason === 'refusal' || final.stop_reason === 'max_tokens') send({ error: final.stop_reason });
+      else { let out = null; try { out = JSON.parse(replyText(final.content)); } catch { /* handled below */ } send(out ? { final: clean(out, ids, final.model) } : { error: 'unparseable' }); }
+      return res.end();
+    } catch (err) {
+      if (!started) return fail(res, err);
+      send({ error: err instanceof Anthropic.APIError ? `api ${err.status}` : 'server error' });
+      return res.end();
+    }
+  }
 
   try {
-    const response = await getClient().beta.messages.create({
-      model: MODEL,
-      max_tokens: 2000,
-      betas: ['server-side-fallback-2026-07-01'],
-      fallbacks: 'default',
-      system: SYSTEM,
-      output_config: { effort: EFFORT, format: { type: 'json_schema', schema: schema(ids) } },
-      messages: [{ role: 'user', content: buildPrompt(v) }],
-    });
-    if (response.stop_reason === 'refusal' || response.stop_reason === 'max_tokens') {
-      return res.status(502).json({ error: response.stop_reason });
-    }
-    const text = response.content.filter(b => b.type === 'text').map(b => b.text).join('');
+    const response = await getClient().beta.messages.create(params);
+    await recordSpend(response);
+    if (response.stop_reason === 'refusal' || response.stop_reason === 'max_tokens') return res.status(502).json({ error: response.stop_reason });
     let out;
-    try { out = JSON.parse(text); } catch { return res.status(502).json({ error: 'unparseable' }); }
-    return res.status(200).json({
-      say: str(out.say, 400),
-      action: ids.includes(out.action) ? out.action : 'none',
-      trust_shift: [-2, -1, 0, 1, 2].includes(out.trust_shift) ? out.trust_shift : 0,
-      remember: str(out.remember, 160),
-      mission_title: str(out.mission_title, 40),
-      mission_reward: ['low', 'fair', 'high'].includes(out.mission_reward) ? out.mission_reward : 'fair',
-      model: response.model,
-    });
-  } catch (err) {
-    if (err instanceof Anthropic.RateLimitError) return res.status(429).json({ error: 'rate limited' });
-    if (err instanceof Anthropic.AuthenticationError) return res.status(503).json({ error: 'bad API key' });
-    if (err instanceof Anthropic.APIError) return res.status(502).json({ error: `api ${err.status}` });
-    return res.status(500).json({ error: 'server error' });
-  }
+    try { out = JSON.parse(replyText(response.content)); } catch { return res.status(502).json({ error: 'unparseable' }); }
+    return res.status(200).json(clean(out, ids, response.model));
+  } catch (err) { return fail(res, err); }
 }

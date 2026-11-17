@@ -1,10 +1,11 @@
-'use strict';
+import './mapgen.js';   // load order: see main.js
+import { RNG, TAU, rnd } from './util.js';
 // Procedural surface textures. Every surface gets three maps built from the same data:
 // colour, a normal map from a floating-point height field (so slopes are smooth, not banded),
 // and a roughness map. Noise is tileable; details that are easier to draw than to compute
 // (cracks, pebbles, nail heads) are drawn with the 2D canvas and folded into the height.
 
-const Tex = (() => {
+export const Tex = (() => {
   const lerpN = (a, b, t) => a + (b - a) * t;
   const sat = (v) => v < 0 ? 0 : v > 1 ? 1 : v;
   const step = (lo, hi, v) => { const t = sat((v - lo) / (hi - lo)); return t * t * (3 - 2 * t); };
@@ -12,7 +13,7 @@ const Tex = (() => {
   // one octave of tileable value noise added into `out` (fx by fy lattice cells across the tile)
   function octave(out, S, fx, fy, amp) {
     const L = new Float32Array(fx * fy);
-    for (let i = 0; i < L.length; i++) L[i] = Math.random();
+    for (let i = 0; i < L.length; i++) L[i] = rnd();
     const x0 = new Int32Array(S), x1 = new Int32Array(S), tx = new Float32Array(S);
     for (let x = 0; x < S; x++) { const f = x * fx / S, i = Math.floor(f), t = f - i; x0[x] = i % fx; x1[x] = (i + 1) % fx; tx[x] = t * t * (3 - 2 * t); }
     for (let y = 0; y < S; y++) {
@@ -111,7 +112,7 @@ const Tex = (() => {
   // a wandering hairline crack
   function crack(gC, gR, x, y, len, ang, w, alpha) {
     const pts = [[x, y]];
-    for (let i = 0; i < len; i++) { ang += (Math.random() - 0.5) * 0.9; x += Math.cos(ang) * 9; y += Math.sin(ang) * 9; pts.push([x, y]); }
+    for (let i = 0; i < len; i++) { ang += (rnd() - 0.5) * 0.9; x += Math.cos(ang) * 9; y += Math.sin(ang) * 9; pts.push([x, y]); }
     for (const [g, style, lw] of [[gC, `rgba(38,30,24,${alpha})`, w], [gR, 'rgb(0,255,0)', w + 1]]) {
       g.strokeStyle = style; g.lineWidth = lw; g.lineJoin = 'round'; g.lineCap = 'round';
       g.beginPath(); pts.forEach(([px, py], i) => i ? g.lineTo(px, py) : g.moveTo(px, py)); g.stroke();
@@ -137,8 +138,8 @@ const Tex = (() => {
       }, (gC, gR) => {
         const n = Math.round(240 * (S / 1024) ** 2);
         for (let k = 0; k < n; k++) {
-          const x = Math.random() * S, y = Math.random() * S, r = 1.2 + Math.random() ** 3 * 6 * S / 1024, a = Math.random() * TAU, sq = 0.6 + Math.random() * 0.4;
-          const v = 85 + Math.random() * 90, warm = Math.random() * 14;
+          const x = rnd() * S, y = rnd() * S, r = 1.2 + rnd() ** 3 * 6 * S / 1024, a = rnd() * TAU, sq = 0.6 + rnd() * 0.4;
+          const v = 85 + rnd() * 90, warm = rnd() * 14;
           drawWrapped(S, gC, gR, x < 12 || y < 12 || x > S - 12 || y > S - 12, (c, rl) => {
             c.fillStyle = `rgba(40,30,20,0.35)`; c.beginPath(); c.ellipse(x + r * 0.35, y + r * 0.35, r * 1.15, r * sq * 1.15, a, 0, TAU); c.fill();
             c.fillStyle = `rgb(${v + warm},${v + warm * 0.5},${v - 8})`; c.beginPath(); c.ellipse(x, y, r, r * sq, a, 0, TAU); c.fill();
@@ -171,12 +172,12 @@ const Tex = (() => {
         px[0] = r * e; px[1] = gg * e; px[2] = b * e; px[3] = h; px[4] = ro;
       }, (gC, gR) => {
         for (let k = 0; k < 5; k++) {
-          const x = Math.random() * S, y = Math.random() * S, a = Math.random() * TAU, len = 10 + Math.random() * 22;
+          const x = rnd() * S, y = rnd() * S, a = rnd() * TAU, len = 10 + rnd() * 22;
           drawWrapped(S, gC, gR, true, (c, rl) => {
-            const sv = Math.random; Math.random = mulberry(k * 977 + 13);
+            const sv = RNG.next; RNG.next = mulberry(k * 977 + 13);
             const [ex, ey, ea] = crack(c, rl, x, y, len, a, 1.3, 0.5);
             if (k % 2) crack(c, rl, ex, ey, len * 0.5, ea + 0.9, 1, 0.4);
-            Math.random = sv;
+            RNG.next = sv;
           });
         }
       }, { normal: 3.4, relief: 0.2 });
@@ -194,8 +195,8 @@ const Tex = (() => {
       }, (gC, gR) => {
         const n = Math.round(900 * (S / 1024) ** 2);
         for (let k = 0; k < n; k++) {
-          const x = Math.random() * S, y = Math.random() * S, r = 0.6 + Math.random() ** 4 * 3.5;
-          gC.fillStyle = `rgba(40,38,34,${0.25 + Math.random() * 0.4})`; gC.beginPath(); gC.arc(x, y, r, 0, TAU); gC.fill();
+          const x = rnd() * S, y = rnd() * S, r = 0.6 + rnd() ** 4 * 3.5;
+          gC.fillStyle = `rgba(40,38,34,${0.25 + rnd() * 0.4})`; gC.beginPath(); gC.arc(x, y, r, 0, TAU); gC.fill();
           gR.fillStyle = 'rgb(0,200,0)'; gR.beginPath(); gR.arc(x, y, r, 0, TAU); gR.fill();
         }
         drawWrapped(S, gC, gR, true, (c, rl) => {
@@ -206,10 +207,10 @@ const Tex = (() => {
             rl.fillStyle = 'rgb(0,255,0)'; rl.beginPath(); rl.arc(tx * S, ty * S, S / 140, 0, TAU); rl.fill();
           }
         });
-        const sv = Math.random;
+        const sv = RNG.next;
         for (let k = 0; k < 2; k++) {
-          const x = Math.random() * S, y = Math.random() * S, a = Math.random() * TAU;
-          drawWrapped(S, gC, gR, true, (c, rl) => { Math.random = mulberry(k * 31 + 5); crack(c, rl, x, y, 26, a, 1.2, 0.45); Math.random = sv; });
+          const x = rnd() * S, y = rnd() * S, a = rnd() * TAU;
+          drawWrapped(S, gC, gR, true, (c, rl) => { RNG.next = mulberry(k * 31 + 5); crack(c, rl, x, y, 26, a, 1.2, 0.45); RNG.next = sv; });
         }
       }, { normal: 2.8, relief: 0.25 });
     },
@@ -224,10 +225,10 @@ const Tex = (() => {
         px[3] = 0.4 + chip * 0.22 + (fine[i] - 0.5) * 0.2 + dust * 0.08;
         px[4] = 0.86 - chip * 0.12 + dust * 0.1;
       }, (gC, gR) => {
-        const sv = Math.random;
+        const sv = RNG.next;
         for (let k = 0; k < 5; k++) {
-          const x = Math.random() * S, y = Math.random() * S, a = Math.random() * TAU, len = 22 + Math.random() * 30;
-          drawWrapped(S, gC, gR, true, (c, rl) => { Math.random = mulberry(k * 53 + 7); const [ex, ey, ea] = crack(c, rl, x, y, len, a, 2.2, 0.75); crack(c, rl, ex, ey, len * 0.4, ea - 1, 1.4, 0.6); Math.random = sv; });
+          const x = rnd() * S, y = rnd() * S, a = rnd() * TAU, len = 22 + rnd() * 30;
+          drawWrapped(S, gC, gR, true, (c, rl) => { RNG.next = mulberry(k * 53 + 7); const [ex, ey, ea] = crack(c, rl, x, y, len, a, 2.2, 0.75); crack(c, rl, ex, ey, len * 0.4, ea - 1, 1.4, 0.6); RNG.next = sv; });
         }
       }, { normal: 3.2, relief: 0.35 });
     },
@@ -236,7 +237,7 @@ const Tex = (() => {
     wood(S) {
       const grainV = fbm2(S, 48, 3, 3, 0.6), grainH = fbm2(S, 3, 48, 3, 0.6), mid = fbm(S, 8, 4), fine = fbm(S, S / 4, 2);
       const N = 6, fw = S * 0.1;
-      const tones = Array.from({ length: N + 4 }, () => 0.82 + Math.random() * 0.3);
+      const tones = Array.from({ length: N + 4 }, () => 0.82 + rnd() * 0.3);
       return surface(S, (i, x, y, px) => {
         const frame = x < fw || x > S - fw || y < fw || y > S - fw;
         let gr, tone, gap = 0, h;
@@ -302,7 +303,7 @@ const Tex = (() => {
     // plain sawn boards with no frame: shutters, sign boards, power poles
     timber(S) {
       const grain = fbm2(S, 48, 3, 3, 0.6), mid = fbm(S, 8, 4), fine = fbm(S, S / 4, 2), N = 4, pw = S / N;
-      const tones = Array.from({ length: N }, () => 0.85 + Math.random() * 0.25);
+      const tones = Array.from({ length: N }, () => 0.85 + rnd() * 0.25);
       return surface(S, (i, x, y, px) => {
         const k = Math.floor(x / pw), xx = x - k * pw, gap = xx < 2 ? 1 : 0;
         const gr = grain[(i + k * 131 * S) % (S * S)], ring = Math.pow(Math.abs(Math.sin(gr * 26)), 3);

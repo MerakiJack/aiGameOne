@@ -1,4 +1,8 @@
-'use strict';
+import './gamepad.js';   // load order: see main.js
+import { V3, angleDiff, clamp, lerp, smooth } from './util.js';
+import { Survivor } from './survivors.js';
+import { IS_TOUCH } from './touch.js';
+import { Pad } from './gamepad.js';
 // Light aim assist (on by default for touch, off for mouse; toggle in the menu).
 //  - slowdown: look sensitivity eases off while the crosshair is over an enemy
 //  - pull: while the player is moving, turning, firing or aiming, the view drifts gently
@@ -6,7 +10,7 @@
 //  - ADS nudge: a brief, stronger pull right after aiming down sights
 // Only visible hostiles count: no assist through walls, and never toward friendly survivors.
 
-const AimAssist = {
+export const AimAssist = {
   target: null,      // { e, yawT, pitchT, score } for this frame
   losFor: null, losOk: false, losT: 0,
   adsT: 0,           // seconds since aim-down-sights started

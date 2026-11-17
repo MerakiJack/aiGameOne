@@ -1,24 +1,28 @@
 # Iron Vanguard — Al-Qasr
 
-A single-player, modern-military first-person shooter that runs in the browser, with two modes:
+A modern-military first-person shooter that runs in the browser: an extraction shooter in a desert city whose people remember what you did.
 
-- **Extraction:** raid an abandoned desert town, scavenge supplies, take jobs from the survivors who live there, and get out alive. The survivors remember how you treat them and gossip with each other. Their dialogue can be written live by Claude.
-- **Survival:** the original wave-defence mode. Hold the compound against waves of hostile soldiers that keep getting bigger and deadlier.
+- **Extraction:** raid one of three districts of Al-Qasr, scavenge supplies, take jobs from the survivors who live there, and get out alive. The survivors remember how you treat them and gossip with each other. Their dialogue can be written live by Claude, or it falls back to written lines.
+- **Survival:** hold the compound against waves that bring tougher raiders, specialists, and a warlord every fifth wave.
+- **Daily raid:** the same town and the same kit for everyone, once a day, with a score and a leaderboard.
+- **Co-op:** a second player can join your raid or your Survival run, browser to browser.
 
-Built with [three.js](https://threejs.org) (vendored in `vendor/`). There's no build step and no asset files: every texture and sound is generated in code. The only server code is one optional serverless function for AI dialogue.
+Built with [three.js](https://threejs.org) (vendored in `vendor/`). There's no build step and no asset files: every texture and sound is generated in code. The server side is three small optional serverless functions (AI dialogue, leaderboard, co-op room codes); the game runs without them.
 
 ## Play
 
-Open `index.html` in a desktop browser (Chrome, Edge or Firefox). It works straight from the file system, with scripted dialogue. AI dialogue needs the server function (see below).
-
-If your browser blocks local files, serve the folder instead:
+The game is plain ES modules, so it needs to be served over HTTP (browsers don't load modules from `file://`):
 
 ```sh
 python3 -m http.server 8000
 # then open http://localhost:8000
 ```
 
-Pick **EXTRACTION** or **SURVIVAL**. Once you deploy, the mouse is captured for aiming. Press `Esc` to release it and pause.
+That gives you the whole game with written dialogue. AI dialogue, the leaderboard and co-op room codes need the server functions (see [Server setup](#server-setup-vercel)): run `npm install` and `npm run dev` (Vercel's dev server), or deploy to Vercel.
+
+To play straight from disk with no server at all, build the single-file package: `npm run package`, then open `dist/itch/index.html`.
+
+Pick **EXTRACTION**, **SURVIVAL**, **DAILY RAID** or **CO-OP**. Once you deploy, the mouse is captured for aiming. Press `Esc` to release it and pause. There is a [landing page](landing/index.html) at `/landing/`.
 
 ### iPhone / iPad
 
@@ -42,29 +46,44 @@ Touch controls:
 | **JUMP** | Jump |
 | **USE** | Talk to a survivor, search a crate, or resupply |
 | **HEAL** / **STRIKE** | Appear when you have a medkit and are hurt, or an airstrike is ready |
+| **NADE** / **⟳** | Throw a grenade / change the grenade type |
+| **KNIFE** | Melee, or a silent takedown from behind |
+| **DUCK** | Crouch (slide while sprinting) |
+| **◁** / **▷** | Lean left / right |
+| Tap the minimap | Full map (tap it to place a ping) |
+| Tap the bag counter | Inventory |
 | **II** | Pause |
 
 If there's no sound, check that the phone's silent switch is off.
 
 ## Controls
 
+Every key can be rebound in **SETTINGS → CONTROLS**. These are the defaults.
+
 | Key | Action |
 | --- | --- |
 | `W A S D` | Move |
 | Mouse | Look / aim |
 | Left mouse | Fire |
-| Right mouse | Aim down sights |
+| Right mouse | Aim down sights (hold, or toggle in Settings) |
 | `Shift` | Sprint |
 | `C` | Crouch (slide if pressed while sprinting) |
-| `Space` | Jump |
+| `Space` | Jump; vault low cover or pull yourself up a ledge when you're against one |
+| Walk into a ladder | Climb it (look down to descend) |
+| `Z` / `X` | Lean left / right |
 | `R` | Reload |
+| `Y` | Inspect your weapon |
 | `1` `2` `3` / `Q` / wheel | Switch weapon |
-| `G` | Throw frag grenade |
-| `V` | Melee |
+| `G` | Throw a grenade |
+| `B` | Change grenade type (frag, smoke, flash) |
+| `V` | Melee. From behind, on a raider who hasn't noticed you, it's a silent takedown |
 | `F` | Call in an airstrike at your crosshair (when earned) |
-| `E` | Talk, search a crate, or resupply (Survival) |
+| `E` | Talk, search a crate, pick up a dropped gun, or resupply (Survival) |
 | `H` | Use a medkit (Extraction) |
-| `Esc` / `P` | Pause |
+| `J` | Fit an armour plate (Extraction) |
+| `Tab` | Inventory: use or drop what's in your bag |
+| `M` | Full map. Click it to place a ping |
+| `Esc` / `P` | Pause (Settings are reachable from the pause menu) |
 
 ## Controller
 
@@ -74,11 +93,14 @@ Any controller the browser reports with the standard layout works (Xbox, PlaySta
 |---|---|---|---|
 | Left stick | Move (click to sprint) | Right stick | Look (click for melee) |
 | RT | Fire | LT | Aim |
-| A | Jump | B | Crouch / slide |
+| A | Jump / climb over | B | Crouch / slide |
 | X | Use; reload when there's nothing to use | Y | Switch weapon |
 | RB | Grenade | LB | Airstrike |
 | D-pad up | Medkit | D-pad down | Reload |
+| D-pad left | Change grenade type | D-pad right | Map |
 | Start | Pause | Back | Skip the tutorial |
+
+Every button can be reassigned in **SETTINGS → CONTROLS**.
 
 In menus and conversations the d-pad or left stick moves a focus ring, A selects, and B goes back. The controller rumbles when you fire and when you're hit, where the browser supports it. Typing your own lines in AI dialogue still needs a keyboard; the quick replies work with a controller.
 
@@ -214,6 +236,81 @@ Reinforcements arrive every minute or so. Who shows up depends on how long you'v
 
 A banner warns you when each tier first moves in. After that, a growing share of each wave is Enforcers and Elites. Tougher kills also score more and show their tier in the kill feed. Survival mode and the survivors don't use tiers. The timings are in `TIER_TIMES` in `js/raid.js`, and the stats are in `ENEMY_TIERS` in `js/enemies.js`.
 
+## What else is in the city
+
+### Settings, difficulty and accessibility
+
+**SETTINGS** is on the main menu and the pause menu.
+
+- **Game:** difficulty (Recruit, Veteran, Hardcore: damage taken, raider accuracy, health regeneration, loot and XP), aim toggle, hold-to-crouch.
+- **Controls:** rebind every key and controller button; sensitivity; invert Y.
+- **Audio:** separate master, music, effects and voice volumes.
+- **Video:** field of view and a graphics preset (Auto, Low, Medium, High).
+- **Accessibility:** colourblind-safe HUD colours, subtitle size, reduced camera shake, reduced flashes.
+
+### Three districts
+
+The **town**, the **harbour** and the **refinery** are separate raids chosen at the safehouse, each generated from a seed. The refinery (storage tanks, pipe racks, a flare stack, and a lot of fuel) belongs to the Stillmen and their foreman, Okoro. Buildings have stairs and ladders now, and the rooftops hold stashes and snipers.
+
+### Guns and gear
+
+- Seven guns, each with its own sound and reload: carbine, pump shotgun, sidearm, SMG, marksman rifle, the bolt-action **L96 Longbow** and the belt-fed **M60 "Hog"**.
+- A **suppressor** (workshop upgrade W6): raiders only hear a shot within 11 m instead of 45 m.
+- **Frag, smoke and flash** grenades. Smoke blocks sight for both sides; a flash blinds whoever is looking at it, including you.
+- **Fuel drums explode** and set off their neighbours; wooden crates and thin cover break under fire.
+- **Armour plates** soak part of each hit until they crack.
+
+### Who you're fighting
+
+- **Specialists:** rooftop snipers (watch for the glint), rushers who close fast, armoured heavies with machine guns, and riot shields that have to be flanked. The Rust Dogs keep attack dogs.
+- **A warlord in each district:** the Butcher (town), Captain Moroz (harbour), the Foreman (refinery). Each has a health bar, a fighting style, and something worth taking.
+- **Stealth:** raiders notice you gradually (a detection meter shows who is close to spotting you), investigate noises, and shout before they open fire. Crouching, a suppressor and staying out of sight keep a raid quiet.
+- **Callouts:** raiders speak, and you hear where from: reloading, flanking, grenade out, man down.
+
+### Things that happen mid-raid
+
+- **Sandstorms** roll in with a warning. Visibility collapses for everyone, raiders included.
+- **Events:** a supply drop that both sides race for, a firefight between raiders and a faction you can join, a convoy moving a strongbox across town, a captive to cut loose.
+
+### Loot, inventory and map
+
+- Rarer finds: weapon parts, attachment kits that skip the workbench, armour plates, **rusted keys** for strongboxes and the locked storeroom, and four one-of-a-kind items that particular survivors want.
+- `Tab` opens the **inventory**: eat, patch up, fit a plate, or drop things for later.
+- `M` opens the **full map** with everything you've discovered; click to place a ping that shows in the world.
+- Extracting shows an **after-action report**: loot value, kills, accuracy, time, XP, and what the city made of it.
+
+### Progression
+
+- **XP and perks:** kills, jobs and extractions earn XP; each level gives a point for the perk tree at the safehouse (faster hands, steadier aim, a bigger bag, a second wind…).
+- **Contracts:** three daily and one weekly challenge, each paying XP and scrap.
+- **Achievements and records** are on the main menu under **RECORDS**.
+
+### People
+
+- Four more survivors: **Tamsin** (a gunsmith with a workshop), **Haddad** (the well-keeper, who knows where the warlord is), **Okoro** (the refinery foreman) and **Juno** (a medic's apprentice).
+- **Juno can be recruited.** Once she trusts you she comes on raids, fights, levels up, and remembers how each one went.
+- **Overheard conversations:** stand near two survivors and they talk about what the world actually remembers, including you.
+- **Radio Al-Qasr:** a bulletin at the safehouse after every raid, written by Claude from the day's real events when AI dialogue is on.
+- With AI dialogue on, lines **stream in as they're written**, and you can **speak** your side with the microphone button (where the browser supports speech recognition).
+
+### Factions and endings
+
+Pledge to a faction at the safehouse and your standing with its rivals shifts. Wars between factions are fought between raids, with or without your help. The story can end four ways: the evacuation from the radio tower, a convoy out with the Stillmen, taking the city with the Rust Dogs, or holding it with the settlers.
+
+### Saves, New Game+ and permadeath
+
+- **Three save slots** (main menu → **SAVES**), each a separate world with its own difficulty. Worlds can be exported to a text file and imported again.
+- **Permadeath** is a per-world option: one death ends the world.
+- After an ending, **New Game+** restarts the story with your upgrades, XP and perks, harder raiders, and optional mutators (glass cannon, no regeneration, elite city, scarce loot, hunted, thick fog).
+
+### Daily raid
+
+One fixed town a day, the same for every player, with a standard loadout so only the run counts. Your world is untouched. The score is loot value plus kills, headshots, silent takedowns and speed. With a store configured on the server (see below) scores go on a daily leaderboard; scores are reported by the browser, so treat the board as friendly rather than cheat-proof.
+
+### Co-op
+
+**CO-OP** on the main menu connects two browsers directly (WebRTC). The host creates an invite; the guest joins with a five-letter room code when the server has a store configured, or by pasting the host's invite text and sending a reply code back when it doesn't. The host's game is the real one: the guest sees the same town, raiders and loot, shares the fight, and each player carries their own bag. The host talks to survivors and calls the exfil; be on the flare when it lands, and what the guest carried out goes into the host's stash. Most home networks connect; some strict or mobile networks can't without a relay server, which this doesn't include.
+
 ## The town
 
 The town is procedurally generated for every Extraction raid and every Survival game. It always sits inside the same 100 × 100 m walled compound.
@@ -269,19 +366,31 @@ Classic mode uses the same list of allowed actions as AI mode, so the rules are 
 - If a key is set, AI dialogue is the default. The **DIALOGUE** button in the safehouse switches between AI and Classic, and your choice is remembered on that device.
 - In AI mode, if the server stops responding, typed lines are answered by a small scripted fallback.
 
-## AI dialogue setup (Vercel)
+## Server setup (Vercel)
 
-`api/npc.js` is a Vercel serverless function that calls Claude with the [Anthropic TypeScript SDK](https://github.com/anthropics/anthropic-sdk-typescript). Character personalities live in `api/_personas.js` on the server, so players can't edit them from the browser.
+Three serverless functions live in `api/`. All are optional.
+
+- `api/npc.js` asks Claude for a survivor's next line and one allowed action, using the [Anthropic TypeScript SDK](https://github.com/anthropics/anthropic-sdk-typescript). Character personalities live in `api/_personas.js` on the server, so players can't read or change them. It also writes the radio bulletin.
+- `api/leaderboard.js` keeps the daily raid's top scores.
+- `api/signal.js` holds co-op room codes for a few minutes so two players can find each other.
 
 1. Import the repo into Vercel: **Framework Preset: Other**, no build command, root directory `./`.
 2. In **Settings → Environment Variables**, add `ANTHROPIC_API_KEY`. Without it, the game runs in Classic dialogue mode.
 3. Optional variables:
-   - `GAME_ACCESS_CODE`: players must enter this code in the safehouse before AI dialogue works. Set it so strangers who find your URL can't spend your API credits.
-   - `NPC_MODEL`: defaults to `claude-opus-5-5`.
-   - `NPC_EFFORT`: `low` (default), `medium` or `high`.
+
+| Variable | What it does |
+| --- | --- |
+| `GAME_ACCESS_CODE` | Players must enter this code in the safehouse before AI dialogue works. Set it so strangers who find your URL can't spend your API credits. |
+| `NPC_MODEL` | Defaults to `claude-opus-5-5`. |
+| `NPC_EFFORT` | `low` (default), `medium` or `high`. |
+| `NPC_RATE_PER_MIN`, `NPC_RATE_PER_DAY` | Requests allowed per IP address. Defaults: 30 a minute, 600 a day. |
+| `NPC_DAILY_BUDGET_USD` | A daily spend cap. When the day's estimated cost reaches it, dialogue falls back to Classic until midnight UTC. Unset means no cap. |
+| `NPC_PRICE_IN`, `NPC_PRICE_OUT` | Dollars per million tokens, used for that estimate, if you run a model whose price isn't built in. |
+| `KV_REST_API_URL` + `KV_REST_API_TOKEN` (or `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN`) | A Redis store (Vercel KV or Upstash). With it, rate limits and the spend cap hold across every server instance, and the leaderboard and co-op room codes are switched on. Without it, limits are kept per instance in memory (best effort) and those two features are off. |
+
 4. Redeploy. The safehouse screen shows **AI DIALOGUE ONLINE** when it's working.
 
-Each line of dialogue is one API request. Requests use server-side refusal fallbacks (`fallbacks: "default"`), so if the model declines a line, the API retries it on a fallback model.
+Each line of dialogue is one API request, streamed to the browser as it's written. Requests use server-side refusal fallbacks (`fallbacks: "default"`), so if the model declines a line, the API retries it on a fallback model. Whatever the model returns is checked against the list of actions the game allowed for that moment before anything happens.
 
 ## Features
 
@@ -290,7 +399,8 @@ Each line of dialogue is one API request. Requests use server-side refusal fallb
   - AR-7 Carbine: full-auto rifle.
   - M12 Breacher: pump shotgun that reloads one shell at a time, and firing interrupts the reload.
   - P9 Sidearm: semi-auto pistol.
-  - Frag grenades and a melee strike.
+  - SMG and marksman rifle (workshop), the bolt-action L96 Longbow and the belt-fed M60 "Hog".
+  - Frag, smoke and flash grenades, and a melee strike that is a silent takedown from behind.
 - **Movement:** sprint (with a short delay before you can fire after sprinting), crouch, slide, jump, head bob and landing dip.
 - **Health:** health regenerates after a few seconds out of fire. The screen turns red and loses colour as you take damage, and a heartbeat plays at low health. Directional indicators show where you're being hit from, and a warning appears when a grenade lands nearby.
 - **Enemy AI:**
@@ -355,40 +465,96 @@ Everything is still generated in code. At startup the game also builds:
 
 Frame rate is protected automatically: if frames take longer than about 22 ms, the render resolution steps down (to as low as 60%), and it steps back up after a few seconds of headroom. Each step down is a trial: if frames don't actually get faster, the step is undone. After two trials that don't help, the game treats the frame rate as capped and keeps full resolution. This happens, for example, when an iPhone's Low Power Mode limits web pages to 30 fps. The stats bar then shows **CAPPED**. The rocks and rubble don't cast shadows (that was their main cost), and phones and tablets get fewer of them.
 
+## Testing
+
+```sh
+npm install
+npx playwright install chromium   # once
+npm test                          # everything (about 3 minutes)
+npm run test:quick                # the server functions and the build checks only
+npm run lint
+```
+
+The game is tested in a real headless Chromium. Most suites run the simulation without drawing it (`?norender`), which keeps them fast on machines with no GPU.
+
+| Suite | What it covers |
+| --- | --- |
+| `tests/build.test.mjs` | Module load order, the offline file list, element ids, and that the itch.io package boots (served and from disk) |
+| `tests/api.test.mjs` | The server functions against stand-ins for the Messages API and Redis: streaming, validation, rate limits, spend cap, leaderboard, signalling |
+| `tests/smoke.test.mjs` | Boot, a minute of Survival, a full raid and extraction |
+| `tests/rules.test.mjs` | Thirty map seeds across the three districts; what survivors are allowed to do; gossip; deadlines; upgrade costs; loot |
+| `tests/features.test.mjs` | Guns, grenades, movement, destruction, stealth, specialists, bosses, audio, settings |
+| `tests/world.test.mjs` | The tutorial, districts, events, weather, progression, saves, factions and endings, every survivor, the companion, the daily raid, streamed AI dialogue end to end |
+| `tests/coop.test.mjs` | Two browsers connected over WebRTC playing a raid and a Survival wave together |
+
+`node tests/run.mjs world` runs one suite; `ONLY="sandstorm" node tests/run.mjs world` runs the tests whose names match. Handy URL switches: `?seed=1234` (a fixed town), `?fastboot`, `?norender`, `?clean` (no HUD). In the browser console, `IV` holds every module's exports (`IV.World.s`, `IV.Perks`, …) and `game` is the running game. CI (`.github/workflows/ci.yml`) runs lint, the tests and the package build on every pull request.
+
+## Launch kit
+
+- **Landing page:** `landing/index.html`, served at `/landing/`. Its screenshots are captured from the game by `npm run shots`.
+- **Trailer:** `npm run trailer` plays seven scripted scenes in the real game and writes `dist/trailer.mp4` (needs `ffmpeg`). It renders frame by frame, so the video is smooth on any machine; with a GPU it takes a few minutes. The scenes and captions are at the top of `tools/trailer.mjs`. The video is silent.
+- **itch.io:** `npm run package` writes `dist/iron-vanguard-itch.zip`. Upload it as an HTML5 game ("This file will be played in the browser"), 1280×720, with fullscreen and mouse capture enabled. The package has no server behind it, so it uses written dialogue, and the leaderboard and room codes are off.
+
 ## Project layout
 
 ```
 index.html        page, HUD markup, menus
 style.css         HUD and menu styling
-js/util.js        math helpers, ray/box intersection, procedural textures
-js/audio.js       synthesized sound effects (Web Audio)
-js/mapgen.js      procedural town generator (seeded): streets, buildings, factions, cover, loot spots
+js/main.js        entry point: loads the modules below in order, exposes them as window.IV
+js/util.js        math helpers, seeded randomness, the event bus, ray/box intersection
+js/settings.js    settings, key and controller bindings, difficulty levels, the settings screen
+js/audio.js       synthesized sound (Web Audio): guns, footsteps, ambience, adaptive music, HRTF, occlusion, reverb
+js/mapgen.js      procedural district generator (seeded): streets, buildings, factions, cover, loot spots
 js/textures.js    procedural colour, normal and roughness maps for every surface
+js/destruct.js    things that break: crates, fuel drums, the storeroom door
 js/level.js       builds a generated map (plus the static ground/walls/horizon), colliders, navigation grid + A*
+js/props.js       palm trees, power lines, barrels, tires, rubble piles
 js/effects.js     particles, decals, tracers, explosions
 js/graphics.js    sky lighting, time of day, contact shadows, scattered detail, weathering and anti-tiling shaders, dust, resolution scaling
 js/post.js        HDR render target, ambient occlusion, bloom, tone mapping and film grade
-js/props.js       palm trees, power lines, barrels, tires, rubble piles
-js/weapons.js     weapon stats, first-person viewmodels, firing/reload logic
-js/enemies.js     soldier model and AI (raiders patrol in Extraction)
-js/world.js       Extraction rules and saved world: items, jobs, trades, memories, gossip, allowed AI actions
-js/survivors.js   talkable survivors, loot crates, extraction zones
-js/upgrades.js    workshop upgrades: costs, effects and the safehouse WORKSHOP section
+js/weapons.js     weapon stats, first-person viewmodels, firing/reload logic, casings
+js/enemies.js     soldier model and AI: patrols, stealth states, combat, physics deaths
+js/foes.js        specialists (sniper, rusher, heavy, shield), attack dogs, the three warlords
 js/squad.js       squad tactics: suppress, flank, fall back, grenades for campers
+js/world.js       Extraction rules and saved worlds: items, jobs, trades, memories, gossip, allowed AI actions, save slots
+js/progress.js    XP and perks, achievements, daily and weekly contracts
+js/upgrades.js    workshop upgrades: costs, effects and the safehouse WORKSHOP section
+js/survivors.js   talkable survivors, loot crates, extraction zones
+js/raid.js        one raid (spawning, looting, theft, checkpoint, extract/death) and the safehouse screen
+js/missions.js    invented jobs, allies, bounties and faction strength
 js/tutorial.js    guided first raid
 js/endgame.js     the radio tower: repair stages, broadcast defence, evacuation ending
-js/missions.js    invented jobs, allies, bounties and faction strength
-js/voice.js       spoken survivor lines (browser speech synthesis)
-js/raid.js        one raid (spawning, looting, theft, checkpoint, extract/death) and the safehouse screen
-js/dialogue.js    conversation UI, AI client, scripted fallback for typed lines
+js/voice.js       spoken lines (browser speech synthesis): survivors, raider callouts, overheard talk
 js/classic.js     Classic (no-AI) dialogue: preset choices and branching lines
-api/npc.js        Vercel function: asks Claude for a line + one allowed action
-api/_personas.js  survivor personalities (server-only)
-js/gamepad.js     controller support (Gamepad API) and menu focus
+js/dialogue.js    conversation UI, AI client (streaming), voice input, scripted fallback for typed lines
+js/people.js      Tamsin, Haddad, Okoro and Juno; the companion
+js/events.js      sandstorms and mid-raid events (supply drop, firefight, convoy, captive)
+js/factions.js    allegiance, faction wars, the four endings
+js/screens.js     inventory, full map, records, save slots, new world / New Game+, after-action report, daily raid, radio bulletin
+js/chatter.js     overheard conversations
+js/coop.js        two-player co-op over WebRTC (host-authoritative)
 js/touch.js       touch controls (stick, look, buttons) for phones and tablets
-js/game.js        input, player controller, HUD, waves, streaks, main loop
+js/gamepad.js     controller support (Gamepad API) and menu focus
+js/aimassist.js   aim assist for controller and touch
+js/stats.js       debug stats overlay
+js/input.js       keyboard and mouse, translated through the player's bindings
+js/player.js      the player: movement, lean, vault, ladders, armour, damage
+js/entities.js    grenades (frag, smoke, flash, fire), pickups, dropped guns
+js/hud.js         HUD: vitals, minimap, detection meter, boss bar, banners, pings
+js/game.js        the game itself: world queries, combat, waves, streaks, main loop
+api/npc.js        Vercel function: asks Claude for a line + one allowed action; radio bulletin; rate limits and spend cap
+api/leaderboard.js  Vercel function: daily raid scores
+api/signal.js     Vercel function: co-op room codes
+api/_personas.js  survivor personalities (server-only)
+api/_store.js     Redis (REST) store with an in-memory fallback, rate limiting
+tests/            test suites, the harness, and stand-ins for the Messages API and Redis
+tools/package.mjs builds the single-file itch.io package
+tools/trailer.mjs captures the trailer and the landing page's screenshots
+landing/          the landing page
 manifest.webmanifest, sw.js, icons/   home-screen web app + offline cache
 vendor/           three.js r160 (MIT)
 ```
+
+The modules were ordered scripts once, and some still do work as they load, so `js/main.js` keeps that order: each module's first import is the one before it in the list. When you add a module, add it to `js/main.js`, chain it the same way, and list it in `sw.js` (a test checks all three).
 
 Extraction rules (items, jobs, trades, survivors, gossip links) live at the top of `js/world.js`. Weapon stats live in the `WEAPONS` table at the top of `js/weapons.js`. Wave scaling is set in `startWave()` in `js/game.js`.

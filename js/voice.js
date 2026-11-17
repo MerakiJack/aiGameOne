@@ -1,9 +1,10 @@
-'use strict';
+import './endgame.js';   // load order: see main.js
+import { clamp } from './util.js';
 // Spoken survivor lines using the browser's built-in speech synthesis. Each character gets a
 // different system voice (where the device has several), pitch and pace. Lines are quieter
 // while guns are firing. Everything is optional: with no speech support this does nothing.
 
-const Voice = {
+export const Voice = {
   enabled: true,
   list: [],
   // preferred voice names per character (first match wins), then pitch / rate
@@ -47,7 +48,32 @@ const Voice = {
       u.pitch = cast.pitch; u.rate = cast.rate;
       // duck under gunfire
       const loud = game && game.arsenal && game.arsenal.sinceShot < 1.2;
-      u.volume = clamp((game ? game.settings.vol : 0.7) * 1.3, 0, 1) * (loud ? 0.4 : 1);
+      u.volume = clamp((game ? game.settings.vol * (game.settings.volVoice ?? 1) : 0.7) * 1.3, 0, 1) * (loud ? 0.4 : 1);
+      speechSynthesis.speak(u);
+    } catch (e) { /* ignore */ }
+  },
+  // a raider's callout: spoken only if nobody else is talking, and quieter with distance
+  shout(text, vol, game, who) {
+    if (!this.ok() || !text || vol < 0.12) return;
+    try {
+      if (speechSynthesis.speaking || speechSynthesis.pending) return;
+      const u = new SpeechSynthesisUtterance(String(text).slice(0, 80));
+      const v = this.voiceFor(who && who.tier === 2 ? 'raider2' : 'raider');
+      if (v) { u.voice = v; u.lang = v.lang; }
+      u.pitch = who && who.tier === 2 ? 0.5 : 0.8; u.rate = 1.25;
+      u.volume = clamp((game ? game.settings.vol * game.settings.volVoice : 0.7) * vol * 1.1, 0, 1);
+      speechSynthesis.speak(u);
+    } catch (e) { /* ignore */ }
+  },
+  // two survivors talking to each other nearby: never interrupts a line already being spoken
+  overheard(id, text, vol, game) {
+    if (!this.ok() || !text) return;
+    try {
+      const u = new SpeechSynthesisUtterance(String(text).slice(0, 200));
+      const cast = this.CAST[id] || { pitch: 0.9, rate: 1 }, v = this.voiceFor(id);
+      if (v) { u.voice = v; u.lang = v.lang; }
+      u.pitch = cast.pitch; u.rate = cast.rate;
+      u.volume = clamp((game ? game.settings.vol * (game.settings.volVoice ?? 1) : 0.7) * vol, 0, 1);
       speechSynthesis.speak(u);
     } catch (e) { /* ignore */ }
   },

@@ -1,9 +1,27 @@
-'use strict';
+import './survivors.js';   // load order: see main.js
+import { Bus, TAU, V3, clamp, pick, rand, rnd, shuffle } from './util.js';
+import { DIFFICULTY } from './settings.js';
+import { Sound } from './audio.js';
+import { planDepth } from './mapgen.js';
+import { Destruct } from './destruct.js';
+import { BOSSES, Dog, Foes } from './foes.js';
+import { CACHE_LOOT, FACTIONS, ITEMS, JOBS, JOB_DAYS, MUTATORS, NPCS, SOCIAL, World, bagAdd, bagCount, bagTake, bagText, bagValue } from './world.js';
+import { Meta, Perks } from './progress.js';
+import { Upg, bagLimit, renderWorkshop } from './upgrades.js';
+import { ExtractZone, LootCrate, Survivor } from './survivors.js';
+import { Bounty, MISSION_DAYS, Missions, Town } from './missions.js';
+import { Tutorial } from './tutorial.js';
+import { Tower } from './endgame.js';
+import { Voice } from './voice.js';
+import { Companion, PEOPLE_LINES } from './people.js';
+import { RaidEvents } from './events.js';
+import { Bulletin, Daily, Debrief, hubExtras } from './screens.js';
+import { Coop } from './coop.js';
 // Extraction mode: one raid into town, and the safehouse screen between raids.
 
-const LOOT_TABLE = [['scrap', 35], ['food', 18], ['fuel', 12], ['medkit', 9], ['radio', 9], ['antibiotics', 6], ['watch', 7]];
+export const LOOT_TABLE = [['scrap', 35], ['food', 18], ['fuel', 12], ['medkit', 9], ['radio', 9], ['antibiotics', 6], ['watch', 7]];
 // What a crate tends to hold depends on where it is (tags come from the map generator).
-const LOOT_BY_TAG = {
+export const LOOT_BY_TAG = {
   house: [['food', 24], ['scrap', 22], ['medkit', 10], ['radio', 10], ['watch', 10], ['antibiotics', 6], ['fuel', 4]],
   warehouse: [['scrap', 40], ['radio', 16], ['fuel', 14], ['food', 10], ['watch', 6], ['medkit', 6]],
   yard: [['scrap', 38], ['fuel', 16], ['radio', 12], ['food', 12], ['watch', 6], ['medkit', 6]],
@@ -11,37 +29,47 @@ const LOOT_BY_TAG = {
   clinic: [['medkit', 28], ['antibiotics', 18], ['food', 18], ['scrap', 20]],
   open: LOOT_TABLE,
 };
-const RARE = { medkit: 1, radio: 1, antibiotics: 1, watch: 1 };
+export const RARE = { medkit: 1, radio: 1, antibiotics: 1, watch: 1, plate: 1, key: 1, gunparts: 1 };
+// a little of the deeper loot turns up everywhere
+export const LOOT_EXTRA = [['plate', 5], ['key', 3], ['gunparts', 4]];
+// what's worth a key or a climb: strongboxes, the storeroom, rooftop stashes, supply drops, warlords
+export const LOOT_RICH = [['plate', 20], ['gunparts', 20], ['watch', 14], ['antibiotics', 10], ['radio', 10], ['key', 5], ['kit_sup', 6], ['kit_optic', 6], ['kit_mag', 6], ['kit_grip', 6]];
+export function rollRich() { const tot = LOOT_RICH.reduce((a, [, w]) => a + w, 0); let r = rnd() * tot; for (const [k, w] of LOOT_RICH) { if ((r -= w) <= 0) return k; } return 'plate'; }
+export function richLoot(n) { const out = {}; for (let i = 0; i < n; i++) bagAdd(out, rollRich()); return out; }
+// a one-of-a-kind item this world hasn't turned up yet (the warlords carry their own)
+export function pickUnique() { const open = ['locket', 'blackbox', 'dogtags', 'schematic'].filter(k => !World.s.found[k]); return open.length ? pick(open) : null; }
 // the harbour: fuel, parts and valuables in the stacks; little food or medicine
-const LOOT_HARBOUR = [['fuel', 26], ['scrap', 26], ['radio', 20], ['watch', 12], ['medkit', 6], ['antibiotics', 4], ['food', 6]];
-const RAID_CRATES = 13;
+export const LOOT_HARBOUR = [['fuel', 26], ['scrap', 26], ['radio', 20], ['watch', 12], ['medkit', 6], ['antibiotics', 4], ['food', 6]];
+export const LOOT_REFINERY = [['fuel', 34], ['scrap', 24], ['gunparts', 12], ['radio', 10], ['watch', 8], ['medkit', 6], ['food', 6]];
+export const RAID_CRATES = 13;
 // Raider tiers by time in the raid (seconds): Enforcers start arriving after TIER_TIMES[1],
 // Elites after TIER_TIMES[2]. Their share of each reinforcement grows the longer you stay.
-const TIER_TIMES = [0, 150, 300];
-function tierFor(t) {
+export const TIER_TIMES = [0, 150, 300];
+export function tierFor(t) {
   const p1 = clamp((t - TIER_TIMES[1]) / 150, 0, 1) * 0.6;
   const p2 = clamp((t - TIER_TIMES[2]) / 180, 0, 1) * 0.55;
-  const r = Math.random();
+  const r = rnd();
   if (t >= TIER_TIMES[2] && r < Math.max(p2, 0.15)) return 2;
   if (t >= TIER_TIMES[1] && r < Math.max(p2, 0.15) + Math.max(p1, 0.3)) return 1;
   return 0;
 }
 // what a dead raider carries: [chance of a pack, items, risk for rollLoot]
-const TIER_DROPS = [[0.4, 1, 0.5], [0.75, 2, 0.75], [1, 3, 1]];
-const TIER_PACK = ['RAIDER PACK', 'ENFORCER PACK', 'ELITE PACK'];
-const CHECKPOINT_TIME = 15; // seconds you can stand on Rust Dogs ground without talking to Vex
+export const TIER_DROPS = [[0.4, 1, 0.5], [0.75, 2, 0.75], [1, 3, 1]];
+export const TIER_PACK = ['RAIDER PACK', 'ENFORCER PACK', 'ELITE PACK'];
+export const CHECKPOINT_TIME = 15; // seconds you can stand on Rust Dogs ground without talking to Vex
 
 // risk 0..1: deeper into town rolls rare items more often
-function rollLoot(tag = 'open', risk = 0.5) {
+export function rollLoot(tag = 'open', risk = 0.5) {
   const harbour = typeof game !== 'undefined' && game && game.level && game.level.biome === 'harbour';
-  const table = (harbour ? LOOT_HARBOUR : LOOT_BY_TAG[tag] || LOOT_TABLE).map(([k, w]) => [k, w * (RARE[k] ? 0.7 + risk * 1.1 : 1)]);
+  const refinery = typeof game !== 'undefined' && game && game.level && game.level.biome === 'refinery';
+  const table = (harbour ? LOOT_HARBOUR : refinery ? LOOT_REFINERY : LOOT_BY_TAG[tag] || LOOT_TABLE).concat(LOOT_EXTRA).map(([k, w]) => [k, w * (RARE[k] ? 0.7 + risk * 1.1 : 1)]);
   const tot = table.reduce((a, [, w]) => a + w, 0);
-  let r = Math.random() * tot;
+  let r = rnd() * tot;
   for (const [k, w] of table) { if ((r -= w) <= 0) return k; }
   return 'scrap';
 }
 
-class Raid {
+export class Raid {
   constructor(game) {
     this.g = game;
     this.active = false;
@@ -70,9 +98,10 @@ class Raid {
     this.bag = {};
     const meds = Math.min(Upg.medsCarry(), s.stash.medkit || 0);
     if (meds) { bagTake(s.stash, 'medkit', meds); bagAdd(this.bag, 'medkit', meds); }
-    this.night = !!g.nightRaid; this.harbour = g.level.biome === 'harbour';
+    this.night = !!g.nightRaid; this.harbour = g.level.biome === 'harbour'; this.refinery = g.level.biome === 'refinery';
+    this.fieldGun = null; this.worldLost = false; this.boss = null;
     // later-game conditions bring tougher raiders sooner
-    this.clockBonus = (this.night ? 120 : 0) + (this.harbour ? 90 : 0);
+    this.clockBonus = (this.night ? 120 : 0) + (this.harbour ? 90 : 0) + (this.refinery ? 150 : 0) + (g.mut('elite') ? 120 : 0) + (s.ngPlus || 0) * 60;
     Tower.packParts(this);
     // kitchen: a meal before deploying
     this.meal = false;
@@ -83,20 +112,21 @@ class Raid {
       hostile: {}, parley: false, stole: {}, stoleSeen: {}, intelGiven: {}, healed: {}, jobKills: 0, kills: 0, killed: [],
       extractT: 0, warnT: 0, warned: false, talkedVex: false, checkpointLeft: null, reinforceT: 50, tierSeen: 0, tierKills: {}, alarmT: -99, exfilZone: null, allySent: false, broadcastT: null, extractTime: Upg.extractTime(), healT: 0, startStash: bagValue(s.stash), time: 0,
     });
-    this.diff = Math.min(1 + s.day * 0.7, 8);
+    this.diff = Math.min(1 + s.day * 0.7 + (s.ngPlus || 0) * 2, 10);
     g.accuracyMult = 1 + Math.min(s.day - 1, 8) * 0.03;
 
     // survivors at their posts in this map
     const L = g.level, onNav = (x, z) => nav.walkableAt(x, z) ? new V3(x, 0, z) : nav.randomWalkableNear(x, z, 1.5);
     for (const [id, def] of Object.entries(NPCS)) {
       const site = L.sites[id];
-      if (!World.npc(id).alive || !site) continue;
+      if (!World.npc(id).alive || !site || !Companion.atPost(id)) continue;
       const p = onNav(site.pos[0], site.pos[1]);
       g.survivors.push(new Survivor(g, id, p.x, p.z, { difficulty: this.diff, yaw: site.yaw }));
       for (const [gx, gz] of site.guards || []) {
         const q = onNav(gx, gz);
         g.survivors.push(new Survivor(g, id, q.x, q.z, { guard: true, difficulty: this.diff, yaw: site.yaw }));
       }
+      if (!site.crate) continue;
       const stock = Object.assign({}, def.crateLoot);
       if (id === 'marlow' && Town.power('traders') >= 2) { bagAdd(stock, 'scrap', 2); bagAdd(stock, Town.power('traders') >= 3 ? 'watch' : 'fuel'); }
       this.crates.push(new LootCrate(g, site.crate[0], site.crate[1], stock, { owner: id, label: `${def.name.toUpperCase()}'S SUPPLIES` }));
@@ -107,18 +137,33 @@ class Raid {
     // what's inside depends on the spot (houses, yards, cars, the warehouse, near the clinic).
     const risk = (x, z) => clamp(planDepth(L.plan, x, z) / 95 + (this.night ? 0.3 : 0), 0, 1);
     const ines = L.sites.ines;
-    const spots = L.crateSpots.map(sp => ({ ...sp, tag: ines && Math.hypot(sp.x - ines.pos[0], sp.z - ines.pos[1]) < 14 && sp.tag !== 'warehouse' ? 'clinic' : sp.tag, w: risk(sp.x, sp.z) * 0.6 + Math.random() }))
-      .sort((a, b) => b.w - a.w).slice(0, RAID_CRATES).sort(() => Math.random() - 0.5);
+    const spots = L.crateSpots.map(sp => ({ ...sp, tag: ines && Math.hypot(sp.x - ines.pos[0], sp.z - ines.pos[1]) < 14 && sp.tag !== 'warehouse' ? 'clinic' : sp.tag, w: risk(sp.x, sp.z) * 0.6 + rnd() }))
+      .sort((a, b) => b.w - a.w).slice(0, g.mut('scarce') ? Math.round(RAID_CRATES * 0.67) : RAID_CRATES);
+    shuffle(spots);
     const must = ['fuel', 'fuel', 'radio', 'antibiotics', 'food', 'food'];   // job items always exist somewhere
     spots.forEach((sp, i) => {
       const loot = {}, rk = risk(sp.x, sp.z);
       if (must[i]) bagAdd(loot, must[i]);
-      const extra = (must[i] ? 0 : 1) + (rk > 0.55 ? 1 : 0) + (Math.random() < rk * 0.5 ? 1 : 0) + (this.night && Math.random() < 0.5 ? 1 : 0);
+      const extra = (must[i] ? 0 : 1) + (rk > 0.55 ? 1 : 0) + (rnd() < rk * 0.5 ? 1 : 0) + (this.night && rnd() < 0.5 ? 1 : 0) + (rnd() < g.diffMods().loot - 1 ? 1 : 0);
       for (let k = 0; k < extra; k++) bagAdd(loot, rollLoot(sp.tag, rk));
       if (!bagCount(loot)) bagAdd(loot, rollLoot(sp.tag, rk));
       this.crates.push(new LootCrate(g, sp.x, sp.z, loot, { yaw: rand(0, TAU) }));
     });
 
+    // worth the climb: a stash on some of the roofs that have a way up
+    const roofs = shuffle(L.roofLoot.slice()).slice(0, 3);
+    roofs.forEach((r, i) => {
+      const loot = richLoot(1); for (let k = 0; k < 2; k++) bagAdd(loot, rollLoot('house', 1));
+      // one of them is a strongbox that wants a key
+      if (i === 0) { const u = rnd() < 0.4 ? pickUnique() : null; if (u) bagAdd(loot, u); bagAdd(loot, rollRich()); this.crates.push(new LootCrate(g, r.x, r.z, loot, { y: r.y, kind: 'strongbox', label: 'STRONGBOX', locked: true })); }
+      else this.crates.push(new LootCrate(g, r.x, r.z, loot, { y: r.y, label: 'ROOFTOP STASH', yaw: rand(0, TAU) }));
+    });
+    // the locked storeroom: two good crates and a strongbox behind a door that needs a key
+    if (L.locked && L.dyn.door) {
+      for (const [x, z] of L.locked.crates) this.crates.push(new LootCrate(g, x, z, richLoot(2), { label: 'STOREROOM CRATE' }));
+      const sb = richLoot(2), u = rnd() < 0.55 ? pickUnique() : null; if (u) bagAdd(sb, u);
+      this.crates.push(new LootCrate(g, L.locked.strongbox[0], L.locked.strongbox[1], sb, { kind: 'strongbox', label: 'STOREROOM STRONGBOX' }));
+    }
     this.spawnCache();
     const lg = s.lostGear;
     if (lg && !lg.takenBy && bagCount(lg.items)) {
@@ -130,7 +175,7 @@ class Raid {
     }
 
     // extraction: two of this map's exits on the far side are open
-    const ex = L.extracts.slice().sort(() => Math.random() - 0.5).slice(0, 2);
+    const ex = shuffle(L.extracts.slice()).slice(0, 2);
     for (const [x, z] of ex) this.zones.push(new ExtractZone(g, x, z));
 
     // radio room: the two richest crates are marked from the start
@@ -138,8 +183,24 @@ class Raid {
 
     // night: fewer on the streets, but the ones out there are the dangerous kind
     const n0 = Math.max(2, 3 + Math.min(2, Math.floor(s.day / 3)) + Town.raiderBonus() + (this.harbour ? 1 : 0) - (this.night ? 1 : 0));
-    for (let i = 0; i < n0; i++) this.spawnRaider(this.night && i < 2 ? 1 : this.harbour && i === 0 ? 1 : 0);
+    for (let i = 0; i < n0; i++) this.spawnRaider(this.night && i < 2 ? 1 : (this.harbour || this.refinery) && i === 0 ? 1 : 0, null, i > 1 ? this.rollArch() : null);
+    if (!Tutorial.pending) {
+      // someone is usually watching from a roof
+      if (s.day >= 2 && rnd() < 0.55) this.spawnRaider(0, null, 'sniper');
+      // the district's warlord, until somebody kills him
+      const bid = Object.keys(BOSSES).find(k => BOSSES[k].district === L.biome);
+      if (bid && !s.bosses[bid] && s.day >= 3 && L.bossSpot) {
+        const at = nav.randomWalkableNear(L.bossSpot[0], L.bossSpot[1], 1.5);
+        this.boss = Foes.spawnBoss(g, bid, at, this.diff);
+        for (let i = 0; i < 2; i++) { const q = nav.randomWalkableNear(at.x, at.z, 5); const e = Foes.spawn(g, q.x, q.z, this.diff, 1, null); e.patrol = true; }
+      }
+      // the Rust Dogs keep dogs on the warehouse door
+      const vs = L.sites.vex;
+      if (vs && World.npc('vex').alive && vs.posts) for (const p of vs.posts.slice(2, 2 + Math.max(1, Town.power('dogs') - 1))) { const q = onNav(p[0] + vs.out[0] * 1.5, p[1] + vs.out[1] * 1.5); g.enemies.push(new Dog(g, q.x, q.z, this.diff, { faction: 'dogs', yaw: vs.yaw })); }
+    }
     Missions.onRaidStart(this);
+    if (g.mut('hunted') && !s.bounty) this.bountyT = rand(60, 100);
+    Bus.emit('raidStart', g, this);
     Tutorial.begin(this);
   }
 
@@ -154,7 +215,14 @@ class Raid {
   }
 
   // near: [min, max] distance from the player (extraction alarm), else far away
-  spawnRaider(tier = 0, near = null) {
+  // which specialist (if any) comes with a reinforcement: more of them as the days go by
+  rollArch() {
+    const s = World.s;
+    if (Tutorial.pending || Tutorial.active || s.day < 2) return null;
+    return rnd() < Math.min(0.36, 0.12 + s.day * 0.025 + (s.ngPlus || 0) * 0.06) ? Foes.pickArch(this.g) : null;
+  }
+
+  spawnRaider(tier = 0, near = null, arch = null) {
     const g = this.g, P = g.player;
     const camps = Object.values(g.level.sites).map(st => st.pos);
     const ok = near ? (d) => d > near[0] && d < near[1] : (d) => d > 32;
@@ -162,9 +230,8 @@ class Raid {
     if (!c.length) c = g.level.spawnPoints.filter(p => p.distanceTo(P.pos) > 20);
     const sp = pick(c.length ? c : g.level.spawnPoints);
     const p = g.level.nav.randomWalkableNear(sp.x, sp.z, 2);
-    const e = new Enemy(g, p.x, p.z, this.diff, tier);
+    const e = Foes.spawn(g, p.x, p.z, this.diff, tier, arch);
     e.patrol = true;
-    g.enemies.push(e);
     return e;
   }
 
@@ -211,7 +278,7 @@ class Raid {
     const who = sv.isGuard ? `one of my ${FACTIONS[sv.faction].name}` : 'me';
     World.remember(leader, `The operator opened fire on ${who} without warning.`, { trust: -60, gossip: 1 });
     const lines = { marlow: 'What the hell are you doing?!', ines: 'Stop! I patched you up, and this is what I get?', vex: 'Wrong move, operator. Dogs, light them up!' };
-    this.setHostile(sv.faction, [def.name.toUpperCase(), lines[leader] || 'Traitor!']);
+    this.setHostile(sv.faction, [def.name.toUpperCase(), lines[leader] || (PEOPLE_LINES[leader] && PEOPLE_LINES[leader].attacked) || 'Traitor!']);
   }
 
   onSurvivorKilled(sv) {
@@ -221,7 +288,27 @@ class Raid {
     if (!sv.isGuard) { World.npc(sv.leaderId).alive = false; World.save(); }
   }
 
+  // the Dogs' dogs: shoot one and you've picked a fight with all of them
+  onDogAttacked(dog) {
+    if (this.hostile.dogs) return;
+    World.remember('vex', 'The operator shot one of our dogs.', { trust: -35, gossip: 0.8 });
+    this.setHostile('dogs', ['VEX', 'You shot my dog. Dogs! Tear them apart!']);
+  }
+
   onRaiderKilled(e, byAlly) {
+    if (e.boss && !e.bossPaid) {
+      // a warlord: his pack, and everyone in town hears about it
+      e.bossPaid = true;
+      const s = World.s, B = BOSSES[e.bossId], loot = richLoot(2);
+      bagAdd(loot, B.drop); bagAdd(loot, 'key'); bagAdd(loot, 'plate');
+      this.crates.push(new LootCrate(this.g, e.pos.x + 0.5, e.pos.z, loot, { kind: 'bag', label: 'THE WARLORD\'S PACK', marked: true, yaw: rand(0, TAU) }));
+      s.bosses[e.bossId] = s.day; this.bossKilled = e.bossName;
+      Town.st(); s.powerPts.raiders = (s.powerPts.raiders || 0) - 2;
+      for (const id of Object.keys(NPCS)) if (s.npcs[id].alive) World.remember(id, `The operator killed ${B.name.replace(/"/g, '')}, the warlord.`, { trust: 6, gossip: 0 });
+      this.g.hud.banner('WARLORD DOWN', `${e.bossName} is dead. His pack is on the ground.`, 4.5); Sound.sting('up');
+      World.save();
+    }
+    if (e.isDog) return;
     if (!byAlly) { this.kills++; Missions.onKill(this, e); }
     else if (e.missionId || e.bounty) Missions.onKill(this, e);
     if (byAlly) return;
@@ -233,15 +320,34 @@ class Raid {
     }
     const T = e.tier || 0, [chance, n, risk] = TIER_DROPS[T];
     if (T) this.tierKills[T] = (this.tierKills[T] || 0) + 1;
-    if (Math.random() < chance) {
+    if (e.boss) return;
+    if (rnd() < chance + (e.arch ? 0.25 : 0)) {
       const loot = {};
       for (let i = 0; i < n; i++) bagAdd(loot, rollLoot(pick(['open', 'house', 'clinic']), risk));
+      // tougher raiders sometimes carry a key or a plate
+      if (T >= 1 && rnd() < 0.3) bagAdd(loot, 'key');
+      if ((e.arch === 'heavy' || T === 2) && rnd() < 0.4) bagAdd(loot, 'plate');
       this.crates.push(new LootCrate(this.g, e.pos.x + 0.4, e.pos.z, loot, { kind: 'bag', label: TIER_PACK[T], yaw: rand(0, TAU) }));
     }
   }
 
   // ---------------------------------------------------------------- interaction
+  // co-op guest: you can search crates; the host does the talking and calls the exfil
+  findTargetGuest() {
+    const P = this.g.player;
+    let best = null, bd = 1e9;
+    for (const c of this.crates) {
+      if (c.opened) continue;
+      const d = Math.hypot(P.pos.x - c.pos.x, P.pos.z - c.pos.z);
+      if (d < 1.9 && d < bd && Math.abs(P.pos.y - c.pos.y) < 1.6) { bd = d; best = c.locked && !this.bag.key ? { kind: 'info', text: `${c.label}: LOCKED. NEEDS A RUSTED KEY`, passive: true } : { kind: 'loot', c, text: (c.locked ? 'UNLOCK THE ' : 'SEARCH ') + c.label }; }
+    }
+    if (!best) { const s = this.g.survivors.find(s => s.npcId && !s.dead && !s.hostile && Math.hypot(P.pos.x - s.pos.x, P.pos.z - s.pos.z) < 3.2); if (s) best = { kind: 'info', text: `ONLY THE HOST CAN TALK TO ${s.def.name.toUpperCase()}`, passive: true }; }
+    if (!best && !this.exfilZone && this.zones.some(z => z.inside(P.pos))) best = { kind: 'info', text: 'THE HOST CALLS THE EXFIL. BE ON THE FLARE WHEN IT LANDS', passive: true };
+    return best;
+  }
+
   findTarget() {
+    if (Coop.guest) return this.findTargetGuest();
     const P = this.g.player;
     let best = null, bd = 1e9;
     for (const s of this.g.survivors) {
@@ -253,12 +359,19 @@ class Raid {
     for (const c of this.crates) {
       if (c.opened) continue;
       const d = Math.hypot(P.pos.x - c.pos.x, P.pos.z - c.pos.z);
-      if (d < 1.9 && d < bd + 1) {
+      if (d < 1.9 && d < bd + 1 && Math.abs(P.pos.y - c.pos.y) < 1.6) {
         bd = d;
         const theft = c.owner && World.npc(c.owner).alive && !this.hostile[NPCS[c.owner].faction];
-        best = { kind: 'loot', c, text: theft ? `STEAL ${c.label}` : `SEARCH ${c.label}`, theft };
+        if (c.locked) best = this.bag.key ? { kind: 'loot', c, text: `UNLOCK THE ${c.label} (1 RUSTED KEY)` } : { kind: 'info', text: `${c.label}: LOCKED. NEEDS A RUSTED KEY`, passive: true };
+        else best = { kind: 'loot', c, text: theft ? `STEAL ${c.label}` : `SEARCH ${c.label}`, theft };
       }
     }
+    // the storeroom door
+    const door = this.g.level.dyn && this.g.level.dyn.door, lk = this.g.level.locked;
+    if (door && !door.dead && lk && P.pos.y < 1.5 && Math.hypot(P.pos.x - (lk.x + lk.nx), P.pos.z - (lk.z + lk.nz)) < 2 && (!best || best.kind !== 'talk')) {   // (not from the roof above it)
+      best = this.bag.key ? { kind: 'door', text: 'UNLOCK THE STOREROOM (1 RUSTED KEY)' } : { kind: 'info', text: 'STOREROOM: LOCKED. NEEDS A RUSTED KEY', passive: true };
+    }
+    const ev = RaidEvents.target(this); if (ev && (!best || best.passive || !ev.passive)) best = ev;   // cutting someone loose beats a crate or a chat
     for (const o of this.objectives) {   // standing on an objective beats talking from a distance
       if (Math.hypot(P.pos.x - o.pos.x, P.pos.z - o.pos.z) < 1.8) best = { kind: 'plant', o, text: 'PLANT THE DEVICE' };
     }
@@ -275,6 +388,14 @@ class Raid {
     if (!t) return;
     if (t.kind === 'talk') { this.g.dialogue.open(t.s); return; }
     if (t.kind === 'plant') { Missions.plant(this, t.o); return; }
+    if (t.kind === 'info' || t.passive) return;
+    if (t.kind === 'event') { RaidEvents.interact(this, t); return; }
+    if (t.kind === 'door') {
+      if (!bagTake(this.bag, 'key')) return;
+      Destruct.openDoor(this.g); Meta.stat('doors');
+      this.g.hud.popup('STOREROOM UNLOCKED', 'bonus');
+      return;
+    }
     if (t.kind === 'tower') { Tower.interact(this); return; }
     if (t.kind === 'towerInfo') return;
     if (t.kind === 'exfil') {
@@ -284,9 +405,18 @@ class Raid {
       return;
     }
     const c = t.c, g = this.g;
+    if (Coop.guest) {
+      const room = bagLimit() - bagCount(this.bag);
+      if (room <= 0) { g.hud.popup('BAG FULL', 'warn'); return; }
+      if (!Coop.lootWait) { Coop.lootWait = true; Coop.send({ t: 'loot', i: this.crates.indexOf(c), room, key: c.locked && this.bag.key ? 1 : 0 }); setTimeout(() => { Coop.lootWait = false; }, 1500); }
+      return;
+    }
+    if (c.locked) { if (!bagTake(this.bag, 'key')) return; c.locked = false; g.hud.popup('UNLOCKED', 'bonus'); Sound.mech(700, 0.6, 0.2); }
     if (bagCount(this.bag) >= bagLimit()) { g.hud.popup('BAG FULL', 'warn'); return; }
     if (t.theft) this.theft(c.owner);
     const got = c.take(this.bag);
+    Bus.emit('loot', g, c, got);
+    for (const k of Object.keys(got)) if (ITEMS[k].unique) g.hud.banner(ITEMS[k].name.toUpperCase(), `One of a kind. ${NPCS[ITEMS[k].wants] ? NPCS[ITEMS[k].wants].name + ' would want to see this.' : ''}`, 4);
     for (const [k, n] of Object.entries(got)) g.hud.popup(`+${n} ${ITEMS[k].name.toUpperCase()}`, 'ammo');
     if (!bagCount(got)) g.hud.popup('EMPTY', '');
     else Sound.mech(1600, 0.4, 0.08);
@@ -306,7 +436,7 @@ class Raid {
     World.remember(owner, 'The operator robbed my supply crate right in front of me.', { trust: -35, gossip: 1 });
     Town.credit(def.faction, -1);
     const lines = { marlow: 'Hey! That\'s mine. I won\'t forget this.', ines: 'Those are medicines for sick people! How could you?', vex: 'Hands off the Dogs\' stash. You just made this personal.', sable: 'That\'s crew stores. I saw you, operator.' };
-    this.bark(def.name.toUpperCase(), lines[owner]);
+    this.bark(def.name.toUpperCase(), lines[owner] || (PEOPLE_LINES[owner] && PEOPLE_LINES[owner].theft) || 'Hey! Put that back!');
     if (def.faction === 'dogs') this.setHostile('dogs');
   }
 
@@ -314,7 +444,8 @@ class Raid {
     const P = this.g.player;
     if (this.healT > 0 || P.health >= P.maxHealth - 1 || P.dead) return;
     if (!bagTake(this.bag, 'medkit')) { this.g.hud.popup('NO MEDKITS', 'warn'); return; }
-    this.healT = 2.5;
+    this.healT = 2.5 / Perks.val('heal'); this.healRate = 28 * Perks.val('heal');
+    Bus.emit('medkit', this.g);
     this.g.hud.popup('+HEALTH', 'ammo');
     Sound.mech(900, 0.4, 0.15);
   }
@@ -324,7 +455,7 @@ class Raid {
     const g = this.g, P = g.player, s = World.s;
     this.time += dt;
     g.interactTarget = P.dead ? null : this.findTarget();
-    if (this.healT > 0) { this.healT -= dt; P.health = Math.min(P.maxHealth, P.health + 28 * dt); }
+    if (this.healT > 0) { this.healT -= dt; P.health = Math.min(P.maxHealth, P.health + (this.healRate || 28) * dt); }
 
     // raider reinforcements; a new tier unlocking brings the next wave in right away
     const unlock = TIER_TIMES[this.tierSeen + 1];
@@ -332,8 +463,8 @@ class Raid {
     this.reinforceT -= dt;
     if (this.reinforceT <= 0) {
       this.reinforceT = rand(55, 80);
-      const alive = g.enemies.filter(e => !e.dead).length;
-      const cap = 4 + Math.min(4, Math.floor(s.day / 2)) + Town.raiderBonus() - (this.night ? 1 : 0);
+      const alive = g.enemies.filter(e => !e.dead && !e.neutral && !e.isDog).length;
+      const cap = 4 + Math.min(4, Math.floor(s.day / 2)) + Town.raiderBonus() - (this.night ? 1 : 0) + (s.ngPlus || 0);
       for (let i = 0; i < 2 && alive + i < cap; i++) {
         let tier = tierFor(this.time + this.clockBonus);
         // the first wave after a tier unlocks always brings one, with a warning
@@ -344,9 +475,10 @@ class Raid {
           else g.hud.banner('ELITES INBOUND', 'Red visors. Hit hard, carry the best gear. Extract or fight.', 3.5);
           Sound.mech(320, 0.6, 0.2);
         }
-        this.spawnRaider(tier);
+        this.spawnRaider(tier, null, i === 1 ? this.rollArch() : null);
       }
     }
+    RaidEvents.update(this, dt);
 
     Bounty.update(this, dt);
     Tower.update(this, dt);
@@ -370,6 +502,7 @@ class Raid {
       } else this.warnT = Math.max(0, this.warnT - dt);
     }
 
+    if (Coop.guest) return;      // the host's clock decides the extraction
     // extraction
     if (this.exfilZone) {
       if (!P.dead && this.exfilZone.inside(P.pos)) {
@@ -409,20 +542,30 @@ class Raid {
 
   extract() {
     const g = this.g, s = World.s;
+    const info = { how: 'extract', items: Object.assign({}, this.bag), value: bagValue(this.bag), day: s.day, night: this.night, biome: g.level.biome, kills: this.kills, time: this.time };
+    if (g.daily) { Daily.finish(g, info); return; }
     for (const [k, n] of Object.entries(this.bag)) bagAdd(s.stash, k, n);
     s.extracted++;
     const escorted = Missions.onExtract(this);
     const evac = Tower.onExtract(this);
     const report = `Extracted on day ${s.day} with ${bagText(this.bag)} (${this.kills} raider${this.kills === 1 ? '' : 's'} down).` + (escorted.length ? ' ' + escorted.join(' ') : '');
+    info.report = report; info.evac = evac;
+    Perks.give(40 + info.value * 3, 'extract');
+    Bus.emit('raidEnd', g, this, info);
     this.wrapUp();
     World.tick(report);
     Sound.reward();
-    g.toHub();
-    if (evac) Tower.showEnding(g);
+    Debrief.show(g, info);
   }
 
   onDeath() {
     const s = World.s, P = this.g.player;
+    const info = { how: 'death', items: {}, value: 0, day: s.day, night: this.night, biome: this.g.level.biome, kills: this.kills, time: this.time, lost: Object.assign({}, this.bag) };
+    this.endInfo = info;
+    if (this.g.daily) { this.deathReport = 'The daily raid ends where you fell.'; Daily.finish(this.g, info); return; }
+    Bus.emit('raidEnd', this.g, this, info);
+    // permadeath worlds end here
+    if (s.permadeath) { this.worldLost = true; s.deaths++; this.deathReport = `You were killed on day ${s.day}. This was a permadeath world: it ends with you.`; this.bag = {}; World.save(); return; }
     // secure pouch: the most valuable items come home with you
     let kept = {};
     for (let i = 0; i < Upg.pouch(); i++) {
@@ -438,17 +581,29 @@ class Raid {
   }
 
   afterDeath() {
+    const g = this.g;
+    if (g.daily) { Daily.leave(g); return; }
+    if (this.worldLost) {
+      // a new operator, same rules
+      const old = World.s;
+      this.clear();
+      World.reset({ difficulty: old.difficulty, permadeath: true, mutators: old.mutators, ngPlus: old.ngPlus });
+      World.s.news = [`The last operator died on day ${old.day} after ${old.extracted} extraction${old.extracted === 1 ? '' : 's'}. You are the next one through the gate.`];
+      World.save();
+      g.toHub();
+      return;
+    }
     this.wrapUp();
     World.tick(this.deathReport);
-    this.g.toHub();
+    g.toHub();
   }
 }
 
 // ------------------------------------------------------------------ safehouse screen
-const trustLabel = t => t <= -50 ? 'Hostile' : t <= -15 ? 'Distrustful' : t < 15 ? 'Neutral' : t < 50 ? 'Friendly' : 'Trusted';
-const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+export const trustLabel = t => t <= -50 ? 'Hostile' : t <= -15 ? 'Distrustful' : t < 15 ? 'Neutral' : t < 50 ? 'Friendly' : 'Trusted';
+export const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-function renderHub(game) {
+export function renderHub(game) {
   const s = World.s, el = document.getElementById('hubBody');
   const stash = Object.entries(s.stash).filter(([, n]) => n > 0);
   const npcCards = Object.entries(NPCS).map(([id, def]) => {
@@ -469,14 +624,16 @@ function renderHub(game) {
   }).join('');
   const missions = Missions.active().map(m => `<li><b>${esc(m.title)}</b> for ${NPCS[m.giver].name}: ${esc(Missions.describe(m))} <span class="dl">Reward ${esc(bagText(m.reward))} · due day ${m.day + MISSION_DAYS}</span></li>`).join('');
   const pw = Town.st(), PW = ['gone', 'holding on', 'growing', 'strong'];
-  const town = `<div class="townState">${s.bounty ? `<b class="warnTxt">Bounty on you from ${NPCS[s.bounty.by].name} (${s.bounty.raids} more raid${s.bounty.raids === 1 ? '' : 's'})</b> · ` : ''}Traders: ${PW[pw.traders]} · Settlers: ${PW[pw.settlers]} · Rust Dogs: ${PW[pw.dogs]} · Raiders: ${['few', 'the usual', 'many', 'everywhere'][pw.raiders]}</div>`;
+  const D = DIFFICULTY[s.difficulty] || DIFFICULTY.veteran;
+  const town = `<div class="townState">${D.name}${s.permadeath ? ' · PERMADEATH' : ''}${s.ngPlus ? ` · NEW GAME+${s.ngPlus > 1 ? ' ' + s.ngPlus : ''}` : ''}${(s.mutators || []).length ? ' · ' + s.mutators.map(m => MUTATORS[m].name).join(', ') : ''} · slot ${World.slot + 1}</div><div class="townState">${s.bounty ? `<b class="warnTxt">Bounty on you from ${NPCS[s.bounty.by].name} (${s.bounty.raids} more raid${s.bounty.raids === 1 ? '' : 's'})</b> · ` : ''}Traders: ${PW[pw.traders]} · Settlers: ${PW[pw.settlers]} · Rust Dogs: ${PW[pw.dogs]} · Dockers: ${PW[pw.dockers ?? 1]} · Stillmen: ${PW[pw.stillmen ?? 1]} · Raiders: ${['few', 'the usual', 'many', 'everywhere'][pw.raiders]}</div>`;
   const towerLine = `<div class="townState">Radio tower (harbour): ${esc(Tower.summary())}</div>`;
   const lg = s.lostGear;
   el.innerHTML = `
     <div class="hubTop"><div><div class="eyebrow">SAFEHOUSE</div><h2>DAY ${s.day}</h2></div>
       <div class="hubStats">${s.extracted} extracted · ${s.deaths} K.I.A.<br><span id="aiStatus"></span></div></div>
     <div class="news">${s.news.map(x => `<p>${esc(x)}</p>`).join('')}</div>
-    ${town}${towerLine}
+    ${Bulletin.html()}
+    ${town}${towerLine}${hubExtras(game)}
     <div class="hubGrid">
       <div class="hubCol">
         <h3>STASH <span>value ${bagValue(s.stash)}</span></h3>
@@ -488,6 +645,7 @@ function renderHub(game) {
       </div>
       <div class="hubCol wide"><h3>SURVIVORS</h3><div class="npcs">${npcCards}</div></div>
     </div>
-    ${renderWorkshop()}`;
+    ${renderWorkshop()}${Perks.render()}`;
   game.dialogue.ai.renderStatus();
+  Bulletin.refresh(game);
 }

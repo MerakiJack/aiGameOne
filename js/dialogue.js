@@ -1,10 +1,18 @@
-'use strict';
+import './classic.js';   // load order: see main.js
+import { Bus, clamp, pick, rnd } from './util.js';
+import { FACTIONS, ITEMS, JOBS, NPCS, TRADES, World, bagTake, bagText, itemName, permittedActions, situationFor } from './world.js';
+import { Perks } from './progress.js';
+import { esc, trustLabel } from './raid.js';
+import { Bounty, MISSION_DAYS, MISSION_LINES, MISSION_TITLES, Missions, Town } from './missions.js';
+import { Voice } from './voice.js';
+import { Classic } from './classic.js';
+import { UNIQUE_REWARD } from './people.js';
 // Conversations with survivors.
 // The game builds the context and the list of legal actions; the "brain" (Claude through
 // /api/npc, or the offline script below) returns {say, action, trust_shift, remember}.
 // Whatever comes back is validated here before anything happens in the game.
 
-const AI = {
+export const AI = {
   state: 'checking', // checking | online | offline | locked
   model: '',
   failures: 0,
@@ -19,6 +27,7 @@ const AI = {
     try {
       const r = await fetch('api/npc', { headers: { 'x-game-code': this.code() } });
       const j = r.ok ? await r.json() : null;
+      this.capped = !!(j && j.capped);
       if (j && j.ai) { this.state = j.locked ? 'locked' : 'online'; this.model = j.model || ''; }
       else this.state = 'offline';
     } catch (e) { this.state = 'offline'; }
@@ -30,7 +39,7 @@ const AI = {
   renderStatus() {
     const el = document.getElementById('aiStatus');
     if (!el) return;
-    el.textContent = this.label();
+    el.textContent = this.capped && this.state === 'offline' ? 'AI PAUSED · today\'s budget is spent · scripted dialogue' : this.label();
     el.className = 'ai-' + this.state;
     if (this.state === 'online' && this.pref() === 'classic') el.textContent = 'AI AVAILABLE · classic dialogue selected';
     const box = document.getElementById('aiCodeBox');
@@ -43,20 +52,58 @@ const AI = {
       btn.title = canAI ? 'Switch between AI and classic dialogue' : 'AI dialogue is not set up on this server';
     }
   },
-  async ask(payload) {
+  // The "say" string as far as it has been written, read out of a half-finished JSON reply.
+  partialSay(raw) {
+    const m = /"say"\s*:\s*"/.exec(raw);
+    if (!m) return '';
+    let out = '';
+    for (let i = m.index + m[0].length; i < raw.length; i++) {
+      const c = raw[i];
+      if (c === '"') break;
+      if (c !== '\\') { out += c; continue; }
+      const n = raw[i + 1];
+      if (n === undefined) break;
+      if (n === 'u') { const h = raw.slice(i + 2, i + 6); if (h.length < 4) break; out += String.fromCharCode(parseInt(h, 16)); i += 5; }
+      else { out += ({ n: ' ', t: ' ', r: '', b: '', f: '' }[n] ?? n); i++; }
+    }
+    return out;
+  },
+  // One request to the dialogue function. With `onText`, the reply is streamed and onText is
+  // called with the line so far each time more of it arrives.
+  async ask(payload, onText) {
     const ctl = new AbortController();
-    const to = setTimeout(() => ctl.abort(), 25000);
+    const to = setTimeout(() => ctl.abort(), onText ? 40000 : 25000);
     try {
+      const streaming = !!onText && !payload.kind;
       const r = await fetch('api/npc', {
         method: 'POST', signal: ctl.signal,
         headers: { 'content-type': 'application/json', 'x-game-code': this.code() },
-        body: JSON.stringify(payload),
+        body: JSON.stringify(streaming ? Object.assign({}, payload, { stream: true }) : payload),
       });
       if (r.status === 401) { this.state = 'locked'; this.renderStatus(); throw new Error('locked'); }
+      if (r.status === 429) { const j = await r.json().catch(() => ({})); if (j.capped) { this.capped = true; this.state = 'offline'; this.renderStatus(); } throw new Error('http 429'); }
       if (!r.ok) throw new Error('http ' + r.status);
-      const j = await r.json();
+      if (!streaming || !/event-stream/.test(r.headers.get('content-type') || '') || !r.body) { const j = await r.json(); this.failures = 0; return j; }
+      const reader = r.body.getReader(), dec = new TextDecoder();
+      let buf = '', raw = '', final = null, err = null;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        let k;
+        while ((k = buf.indexOf('\n\n')) >= 0) {
+          const line = buf.slice(0, k); buf = buf.slice(k + 2);
+          if (!line.startsWith('data:')) continue;
+          let ev; try { ev = JSON.parse(line.slice(5)); } catch (e) { continue; }
+          if (ev.reset) { raw = ''; onText(''); }                 // a fallback model took over: start the line again
+          else if (ev.delta) { raw += ev.delta; onText(this.partialSay(raw)); }
+          else if (ev.final) final = ev.final;
+          else if (ev.error) err = ev.error;
+        }
+      }
+      if (!final) throw new Error(err || 'stream ended early');
       this.failures = 0;
-      return j;
+      return final;
     } catch (e) {
       if (++this.failures >= 2 && this.state === 'online') { this.state = 'offline'; this.renderStatus(); }
       throw e;
@@ -65,7 +112,7 @@ const AI = {
 };
 
 // ------------------------------------------------------------------ offline brain
-const LocalBrain = {
+export const LocalBrain = {
   lines: {
     marlow: {
       greetNew: ['New face. I\'m Marlow. I trade, I don\'t charity. What do you want?'],
@@ -115,19 +162,24 @@ const LocalBrain = {
       if (has('demand_toll')) return out('Passage costs. Pay up.', 'demand_toll');
       if (has('let_pass')) return out('Fine. Just this once.', 'let_pass');
     }
+    if (/\b(come with|join me|travel with|with me|scout for)\b/.test(t) && id === 'juno') return has('join_operator') ? out('Alright. I\'m done sitting still. Lead on.', 'join_operator', 1) : out(ctx.trust < 0 ? 'With you? No.' : 'Not yet. Get me back on my feet first.');
+    if (/\b(wait|stay|hold) (here|there|put)\b/.test(t) && has('wait_here')) return out('Holding. Don\'t be long.', 'wait_here');
+    if (/\b(follow|on me|let's go|move out)\b/.test(t) && has('follow_me')) return out('Right behind you.', 'follow_me');
+    if (/\b(warlord|boss|butcher|moroz|foreman)\b/.test(t) && has('reveal_warlord')) return out('He does not hide. I will mark where he sleeps.', 'reveal_warlord');
+    if (/\b(storeroom|locked|door|key)\b/.test(t) && has('reveal_storeroom')) return out('A rusted key opens it. Here, I will show you where.', 'reveal_storeroom');
     if (/(cache|secret|hidden|stash)/.test(t) && has('reveal_cache')) return out('You\'ve earned it. I\'ll mark it on your map. Don\'t tell the Dogs.', 'reveal_cache', 1);
     if (/\b(bounty|price on my head|hunters)\b/.test(t)) { if (has('lift_bounty')) return out('Fine. It\'s off.', 'lift_bounty'); if (has('sell_bounty_lift')) return out('Everything has a price. Even forgiveness.', 'sell_bounty_lift'); }
     if (/\b(watch my back|spare someone|backup|come with|ally|fighter)\b/.test(t)) return has('send_ally') ? out('Take one of mine. Bring them back breathing.', 'send_ally') : out('I can\'t spare anyone for you.');
     if (/\b(job|work|help|task|need|anything)\b/.test(t)) { const j = has('offer_job') || has('offer_mission'); return j ? out(j.id.startsWith('offer_mission') ? (MISSION_LINES[id][(Missions.candidates(ctx.game, id).find(c => 'offer_mission:' + c.key === j.id) || {}).block] || 'There is something.') : 'There is something.', j.id) : out(L.noJob); }
     if (/\b(trade|buy|sell|swap|price|medkit|med)\b/.test(t)) { const tr = has('offer_trade'); return tr ? out('Here\'s what I can do.', tr.id) : out('You\'ve got nothing I want right now. Come back with something worth trading.'); }
     if (/\b(loot|supplies|where|crate|intel|tip)\b/.test(t) && has('share_intel')) return out('There\'s a crate nobody\'s touched yet. I\'ll mark it for you.', 'share_intel');
-    if (/\b(thank|thanks|appreciate)\b/.test(t)) return out(ctx.trust >= 15 ? 'Anytime.' : 'Don\'t mention it.', has('give_gift') && Math.random() < 0.4 ? 'give_gift' : 'none', 1);
+    if (/\b(thank|thanks|appreciate)\b/.test(t)) return out(ctx.trust >= 15 ? 'Anytime.' : 'Don\'t mention it.', has('give_gift') && rnd() < 0.4 ? 'give_gift' : 'none', 1);
     return out(L.small);
   },
 };
 
 // ------------------------------------------------------------------ conversation UI
-class Dialogue {
+export class Dialogue {
   constructor(game) {
     this.g = game;
     this.ai = AI;
@@ -139,6 +191,29 @@ class Dialogue {
     this.el.leave.addEventListener('click', () => this.close());
     this.el.give.addEventListener('click', () => { this.giveMode = !this.giveMode; this.renderChips(); });
     this.busy = false;
+    this.initMic();
+  }
+
+  // Speak your line instead of typing it (browsers with speech recognition: Chrome, Edge, Safari).
+  // What you say appears in the box as it's heard and is sent when you stop.
+  initMic() {
+    const btn = document.getElementById('talkMic'), SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    this.mic = { btn, on: false, rec: null, ok: !!SR };
+    if (!SR) { btn.style.display = 'none'; return; }
+    btn.addEventListener('click', () => this.toggleMic());
+  }
+  toggleMic() {
+    const m = this.mic, SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!m.ok || this.busy || this.classic) return;
+    if (m.on) { try { m.rec.stop(); } catch (e) { /* ignore */ } return; }
+    const rec = new SR(); m.rec = rec;
+    rec.lang = 'en-US'; rec.interimResults = true; rec.maxAlternatives = 1; rec.continuous = false;
+    let final = '';
+    rec.onstart = () => { m.on = true; m.btn.classList.add('rec'); Voice.stop(); this.el.input.placeholder = 'Listening…'; };
+    rec.onresult = (ev) => { let t = ''; for (const r of ev.results) { t += r[0].transcript; if (r.isFinal) final = t; } this.el.input.value = t.slice(0, 300); };
+    rec.onerror = (ev) => { this.el.input.placeholder = ev.error === 'not-allowed' ? 'Microphone blocked: allow it in your browser, or type' : 'Didn\'t catch that. Say something…'; };
+    rec.onend = () => { m.on = false; m.btn.classList.remove('rec'); if (this.el.input.placeholder === 'Listening…') this.el.input.placeholder = 'Say something…'; if ((final || this.el.input.value).trim() && this.sv) this.submit(); };
+    try { rec.start(); } catch (e) { m.on = false; }
   }
 
   open(sv) {
@@ -159,6 +234,7 @@ class Dialogue {
     this.classic = !AI.useAI();
     this.asked = new Set(); this.tradesShown = new Set();
     this.el.root.classList.toggle('classic', this.classic);
+    if (this.mic && this.mic.ok) this.mic.btn.style.display = this.classic ? 'none' : '';
     this.el.mode.textContent = this.classic ? 'CLASSIC' : 'AI';
     this.el.mode.className = this.classic ? '' : 'on';
     this.renderHead();
@@ -174,6 +250,7 @@ class Dialogue {
     const g = this.g;
     this.el.root.classList.remove('show');
     this.el.input.blur();
+    if (this.mic && this.mic.on) { try { this.mic.rec.abort(); } catch (e) { /* ignore */ } }
     Voice.stop();
     this.sv = null;
     World.save();
@@ -223,6 +300,9 @@ class Dialogue {
         if (s.bounty && s.bounty.by === this.id) q.unshift('Call off the bounty.');
         if (this.id === 'vex' && s.lostGear && s.lostGear.takenBy === 'vex') q.unshift('You have my pack.');
         if (this.id === 'marlow' && World.trust('marlow') >= 25 && !s.cacheRevealed) q.push('Got anything stashed away?');
+        if (this.id === 'juno' && !s.companion) q.unshift('Come with me.');
+        if (this.id === 'juno' && raid.companion) q.unshift(raid.companion.hold ? 'Follow me.' : 'Wait here.');
+        if (this.id === 'haddad') q.push('Where is the warlord?');
       }
       for (const x of q) chips.push([x, () => this.say(x), '']);
     }
@@ -315,6 +395,12 @@ class Dialogue {
           actions: actions.map(a => ({ id: a.id, desc: a.desc })),
           history: this.history.slice(-12),
           opening: !!ctx.opening,
+        }, (soFar) => {
+          // the line appears as it is written
+          if (!this.sv || this.id !== id || !soFar) return;
+          typing.classList.remove('typing'); typing.classList.add('streaming');
+          typing.innerHTML = `<b>${this.def.name}</b> ${esc(soFar)}`;
+          this.el.log.scrollTop = this.el.log.scrollHeight;
         });
         if (res) { res.mission_title = String(res.mission_title || ''); }
       } catch (e) { res = null; }
@@ -430,6 +516,8 @@ class Dialogue {
     raid.giveItems(J.reward);
     s.jobs[jid].state = 'done';
     Town.credit(NPCS[J.giver].faction, 1);
+    if (Perks.has('haggler')) raid.giveItems({ scrap: 1 });
+    Bus.emit('jobDone', J.giver);
     World.remember(J.giver, `The operator delivered on the "${J.title}" job, as promised.`, { trust: J.trust, gossip: 0.7 });
     this.g.hud.popup('JOB COMPLETE', 'bonus');
     const what = J.need ? `hands over ${bagText(J.need)}` : `reports ${J.kills} raiders dead`;
@@ -441,7 +529,6 @@ class Dialogue {
 
   // hand in a finished mission
   report(m) {
-    const before = Missions.progress(m, this.g.raid);
     if (!Missions.complete(this.g, m)) return;
     this.g.hud.popup('JOB COMPLETE', 'bonus');
     this.event(`You report "${m.title}" done and receive ${bagText(m.reward)}.`);
@@ -453,12 +540,21 @@ class Dialogue {
   give(k) {
     const raid = this.g.raid;
     if (!bagTake(raid.bag, k)) return;
-    const v = ITEMS[k].value;
+    const v = ITEMS[k].value, mine = ITEMS[k].unique && ITEMS[k].wants === this.id;
+    this.giveMode = false;
+    if (mine) {
+      // the one thing this person has been missing: it changes how they see you
+      const pay = UNIQUE_REWARD[this.id] || { scrap: 6 };
+      World.remember(this.id, `The operator brought me ${ITEMS[k].name}. I had given it up for lost. I won't forget that.`, { trust: 30, gossip: 0.9 });
+      Town.credit(this.def.faction, 1); raid.giveItems(pay); Perks.give(80, 'unique');
+      this.event(`You hand ${this.def.name} ${ITEMS[k].name}. They press ${bagText(pay)} on you.`);
+      this.history[this.history.length - 1].text = `[The operator hands you ${ITEMS[k].name}, which you thought was gone for good. You are deeply moved and grateful. The game has already given them ${bagText(pay)} from you in thanks.]`;
+    } else {
     World.remember(this.id, `The operator gave me 1 ${ITEMS[k].name} for nothing in return.`, { trust: Math.min(10, 2 + v * 2), gossip: 0.4 });
     Town.credit(this.def.faction, 0.34);
-    this.giveMode = false;
     this.event(`You hand ${this.def.name} 1 ${ITEMS[k].name}.`);
     this.history[this.history.length - 1].text = `[The operator gives you 1 ${ITEMS[k].name} as a gift.]`;
+    }
     this.renderHead(); this.renderChips();
     this.turn(null, {});
   }

@@ -1,4 +1,8 @@
-'use strict';
+import './touch.js';   // load order: see main.js
+import { clamp } from './util.js';
+import { Settings, SettingsUI } from './settings.js';
+import { Screens } from './screens.js';
+import { IS_TOUCH } from './touch.js';
 // Controller support through the browser Gamepad API (Xbox, PlayStation, Steam Deck, clip-on
 // phone pads: anything that reports the "standard" layout). In a raid the pad feeds the same
 // Input object the keyboard, mouse and touch controls use. In menus it moves a focus ring.
@@ -9,7 +13,7 @@
 //   Y switch weapon                        D-pad up: medkit   D-pad down: reload
 //   Start pause                            Back: skip the tutorial
 
-const Pad = {
+export const Pad = {
   active: false,      // the pad was the last thing the player used (prompts show pad buttons)
   connected: false,
   prev: [], focus: null, navT: 0, sprint: false,
@@ -33,8 +37,10 @@ const Pad = {
     const p = this.pad();
     if (!p) { if (this.connected) { this.connected = false; this.active = false; this.clearFocus(); } return; }
     if (!this.connected) { this.connected = true; }
-    const b = p.buttons.map(x => x.pressed || x.value > 0.5);
+    const b = p.buttons.map(x => x.pressed || x.value > 0.5), B = Settings.pad;
     const hit = (i) => b[i] && !this.prev[i];
+    // a button being chosen on the SETTINGS screen goes there and nowhere else
+    if (SettingsUI.padCapture(b, this.prev)) { this.prev = b; return; }
     const lx = this.axis(p.axes[0] || 0), ly = this.axis(p.axes[1] || 0), rx = this.axis(p.axes[2] || 0), ry = this.axis(p.axes[3] || 0);
     if (b.some((v, i) => v && !this.prev[i]) || lx || ly || rx || ry) { if (!this.active) { this.active = true; document.documentElement.classList.add('pad'); g.hud.lastPrompt = null; } }
     const inp = g.input;
@@ -48,29 +54,31 @@ const Pad = {
       const speed = 620 * dt * (g.settings.padSens || 1);          // pixels of "mouse" per frame at full tilt
       inp.mdx += curve(rx) * speed; inp.mdy += curve(ry) * speed * 0.7;
       // sprint: click the stick, stays on while pushing forward
-      if (hit(10)) this.sprint = true;
+      if (hit(B.sprint)) this.sprint = true;
       if (ly > -0.5) this.sprint = false;
       inp.touchSprint = this.sprint;
       // triggers
-      if (b[7]) { inp.mouse[0] = true; if (!this.prev[7]) inp.mousePressed[0] = true; } else if (this.prev[7]) inp.mouse[0] = false;
-      if (b[6]) inp.mouse[2] = true; else if (this.prev[6]) inp.mouse[2] = false;
+      if (b[B.fire]) { inp.mouse[0] = true; if (!this.prev[B.fire]) inp.mousePressed[0] = true; } else if (this.prev[B.fire]) inp.mouse[0] = false;
+      if (g.settings.toggleAds) { if (hit(B.ads)) inp.mouse[2] = !inp.mouse[2]; } else if (b[B.ads]) inp.mouse[2] = true; else if (this.prev[B.ads]) inp.mouse[2] = false;
       // buttons
       const tap = (c) => inp.pressed.add(c);
-      if (hit(0)) tap('Space');
-      if (hit(1)) tap('KeyC');
-      if (hit(2)) {
+      if (hit(B.jump)) tap('Space');
+      if (hit(B.crouch)) tap('KeyC');
+      if (hit(B.use)) {
         const rs = g.level.resupply, P = g.player;
-        const usable = g.mode === 'raid' ? !!(g.interactTarget && !g.interactTarget.passive) : !!g.gunOffer || (Math.hypot(P.pos.x - rs.x, P.pos.z - rs.z) < 2.6 && g.resupplyCd <= 0);
+        const usable = !!g.nearGun() || (g.mode === 'raid' ? !!(g.interactTarget && !g.interactTarget.passive) : !!g.gunOffer || (Math.hypot(P.pos.x - rs.x, P.pos.z - rs.z) < 2.6 && g.resupplyCd <= 0));
         tap(usable ? 'KeyE' : 'KeyR');
       }
-      if (hit(3)) tap('KeyQ');
-      if (hit(5)) tap('KeyG');
-      if (hit(4)) tap('KeyF');
-      if (hit(11)) tap('KeyV');
-      if (hit(12)) tap('KeyH');
-      if (hit(13)) tap('KeyR');
-      if (hit(8)) tap('KeyT');
-      if (hit(9)) g.pause();
+      if (hit(B.nextWeapon)) tap('KeyQ');
+      if (hit(B.grenade)) tap('KeyG');
+      if (hit(B.airstrike)) tap('KeyF');
+      if (hit(B.melee)) tap('KeyV');
+      if (hit(B.medkit)) tap('KeyH');
+      if (hit(B.reload)) tap('KeyR');
+      if (hit(B.nadeType)) tap('KeyB');
+      if (hit(B.map)) Screens.toggleMap();
+      if (hit(B.skip)) tap('KeyT');
+      if (hit(B.pause)) g.pause();
     } else {
       if (this.padMove) { this.padMove = false; inp.touchSprint = false; }
       this.menu(g, dt, b, hit, lx, ly);
@@ -80,7 +88,7 @@ const Pad = {
 
   // ---- menus: a focus ring over the buttons of whichever screen is on top ----
   screen(g) {
-    for (const id of ['talk', 'ending', 'pause', 'gameover', 'hub', 'menu']) { const el = document.getElementById(id); if (el && el.classList.contains('show')) return el; }
+    for (const id of ['settings', 'newWorld', 'coop', 'worlds', 'records', 'debrief', 'inventory', 'mapScreen', 'talk', 'ending', 'pause', 'gameover', 'hub', 'menu']) { const el = document.getElementById(id); if (el && el.classList.contains('show')) return el; }
     return null;
   },
   items(root) {
@@ -120,8 +128,11 @@ const Pad = {
       }
     } else { this.navT = 0; this.moved = false; }
     if (hit(0) && this.focus) this.focus.click();
+    if (hit(3) && root.id === 'talk') { const m = document.getElementById('talkMic'); if (m && m.offsetParent !== null) m.click(); }   // Y: speak your line
     if (hit(1)) {   // back
       if (root.id === 'pause') g.resume();
+      else if (root.id === 'settings') SettingsUI.close();
+      else if (root.id === 'inventory' || root.id === 'mapScreen') Screens.closePlayScreens();
       else if (root.id === 'talk') g.dialogue.close();
       else if (root.id === 'hub') g.toMenu();
     }
@@ -130,4 +141,4 @@ const Pad = {
 };
 
 // the right words for "use" on whatever the player is holding
-function useHint() { return Pad.active ? 'PRESS <b>X</b>' : IS_TOUCH ? 'TAP <b>USE</b>' : 'PRESS <b>E</b>'; }
+export function useHint() { return IS_TOUCH && !Pad.active ? 'TAP <b>USE</b>' : `PRESS <b>${Settings.hint('use')}</b>`; }

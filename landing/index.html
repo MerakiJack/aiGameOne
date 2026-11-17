@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Iron Vanguard: Al-Qasr — a free extraction shooter in your browser</title>
+<meta name="description" content="Raid a desert city that remembers what you did. Scavenge, talk your way past checkpoints or shoot through them, and get out alive. Free, in your browser, nothing to install.">
+<meta property="og:title" content="Iron Vanguard: Al-Qasr">
+<meta property="og:description" content="A free extraction shooter in your browser, in a city that remembers what you did.">
+<meta property="og:image" content="shots/street.jpg">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#14120d">
+<link rel="icon" type="image/png" sizes="192x192" href="../icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root { --bg: #14120d; --panel: #1d1a13; --line: #3a3426; --fg: #ece6d6; --dim: #a39a84; --accent: #e3b83e; --font: 'Rajdhani', 'Segoe UI', system-ui, sans-serif; }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--font); font-size: 19px; line-height: 1.45; -webkit-font-smoothing: antialiased; }
+  a { color: var(--accent); }
+  img { display: block; width: 100%; height: auto; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 20px; }
+
+  .hero { position: relative; min-height: min(92vh, 780px); display: flex; align-items: flex-end; background: #000 url(shots/title.jpg) center / cover no-repeat; }
+  .hero::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(20,18,13,0.15) 0%, rgba(20,18,13,0.2) 45%, var(--bg) 100%); }
+  .hero .wrap { position: relative; z-index: 1; width: 100%; padding-bottom: 56px; }
+  .kicker { letter-spacing: 6px; font-size: 15px; font-weight: 700; color: var(--accent); text-transform: uppercase; }
+  h1 { margin: 6px 0 10px; font-size: clamp(46px, 9vw, 104px); line-height: 0.92; letter-spacing: clamp(4px, 1vw, 12px); font-weight: 700; text-transform: uppercase; text-shadow: 0 4px 30px rgba(0,0,0,0.6); }
+  .lede { max-width: 620px; font-size: clamp(19px, 2.4vw, 24px); color: var(--fg); text-shadow: 0 1px 12px rgba(0,0,0,0.8); margin: 0 0 26px; }
+  .cta { display: inline-block; padding: 14px 44px; background: var(--accent); color: #15130c; font-weight: 700; font-size: 26px; letter-spacing: 6px; text-decoration: none; text-transform: uppercase; transition: transform .1s, background .1s; }
+  .cta:hover, .cta:focus-visible { background: #f2cb58; transform: translateY(-2px); }
+  .cta.ghost { background: none; color: var(--fg); border: 2px solid rgba(236,230,214,0.5); padding: 12px 30px; font-size: 20px; margin-left: 12px; }
+  .cta.ghost:hover, .cta.ghost:focus-visible { background: rgba(236,230,214,0.1); }
+  .note { margin-top: 14px; font-size: 16px; color: var(--dim); letter-spacing: 1px; }
+
+  section { padding: 64px 0; }
+  h2 { margin: 0 0 8px; font-size: clamp(30px, 4.6vw, 46px); letter-spacing: 5px; text-transform: uppercase; line-height: 1.05; }
+  .sub { color: var(--dim); max-width: 720px; margin: 0 0 34px; }
+
+  .feature { display: grid; grid-template-columns: 1.25fr 1fr; gap: 34px; align-items: center; margin-bottom: 54px; }
+  .feature:nth-child(even) .shot { order: 2; }
+  .shot { border: 1px solid var(--line); background: #000; }
+  .feature h3 { margin: 0 0 8px; font-size: 30px; letter-spacing: 3px; text-transform: uppercase; color: var(--accent); line-height: 1.1; }
+  .feature p { margin: 0 0 10px; }
+  .feature ul { margin: 0; padding-left: 20px; color: var(--dim); }
+  .feature li { margin: 3px 0; }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 14px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--accent); padding: 18px 20px; }
+  .card b { display: block; font-size: 21px; letter-spacing: 2px; text-transform: uppercase; margin-bottom: 4px; }
+  .card span { color: var(--dim); font-size: 17px; }
+
+  .keys { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 6px 26px; }
+  .keys div { display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--line); padding: 6px 0; }
+  kbd { font-family: var(--font); font-weight: 700; font-size: 15px; padding: 1px 8px; border: 1px solid rgba(255,255,255,0.3); border-bottom-width: 2px; border-radius: 3px; background: rgba(255,255,255,0.06); white-space: nowrap; }
+
+  .final { text-align: center; background: linear-gradient(180deg, var(--bg), #0d0c08); }
+  footer { padding: 26px 0 40px; color: var(--dim); font-size: 15px; text-align: center; border-top: 1px solid var(--line); }
+
+  @media (max-width: 760px) {
+    .feature { grid-template-columns: 1fr; gap: 16px; }
+    .feature:nth-child(even) .shot { order: 0; }
+    .cta.ghost { margin: 12px 0 0; }
+    section { padding: 44px 0; }
+  }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .cta { transition: none; } }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <div class="kicker">Extraction shooter · free · in your browser</div>
+    <h1>Iron Vanguard<br>Al-Qasr</h1>
+    <p class="lede">Raid a desert city that remembers what you did. Scavenge what you can carry, talk your way past the checkpoints or shoot through them, and reach the flare before the city closes in.</p>
+    <a class="cta" href="../">Play now</a><a class="cta ghost" href="#features">What's in it</a>
+    <div class="note">Nothing to install. Keyboard and mouse, controller, or touch. Works offline once loaded.</div>
+  </div>
+</header>
+
+<section id="features">
+  <div class="wrap">
+    <h2>Every raid changes the city</h2>
+    <p class="sub">Al-Qasr is rebuilt from a seed each time you go in, but the people in it are the same people, and they talk to each other between your visits.</p>
+
+    <div class="feature">
+      <img class="shot" src="shots/people.jpg" alt="Talking to Marlow, the trader, inside his shop. A dialogue panel shows his greeting and reply options." loading="lazy" width="1280" height="720">
+      <div>
+        <h3>Eight survivors who remember</h3>
+        <p>Traders, a medic, a warlord's lieutenant, a well-keeper who hears everything. Type or speak to them in your own words. They keep their own memories of you, pass rumours along, and hold a grudge.</p>
+        <ul>
+          <li>Jobs with deadlines, trades, gifts, tolls and secrets, all gated by trust</li>
+          <li>Rob a crate and the owner's friends hear about it by morning</li>
+          <li>Recruit Juno and she fights beside you on the next raid</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="feature">
+      <img class="shot" src="shots/street.jpg" alt="First-person firefight down a town street with raiders ahead, a minimap and ammo counter on screen." loading="lazy" width="1280" height="720">
+      <div>
+        <h3>Gunfights with weight</h3>
+        <p>Seven guns with their own sound, recoil and reloads. Lean round corners, vault cover, climb to the rooftops. Go loud, or fit a suppressor and take sentries down from behind.</p>
+        <ul>
+          <li>Snipers on roofs, rushers, armoured heavies, riot shields, attack dogs</li>
+          <li>Frag, smoke and flash grenades; cover that splinters</li>
+          <li>Raiders call out, flank, investigate noises and raise the alarm</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="feature">
+      <img class="shot" src="shots/burn.jpg" alt="A fuel drum explodes between two storage tanks at the refinery, catching a raider in the blast." loading="lazy" width="1280" height="720">
+      <div>
+        <h3>Three districts, three warlords</h3>
+        <p>The old town, the harbour and the refinery each have their own loot, their own danger, and a boss who has to be found before he can be killed. Fuel drums are everywhere. They are not decoration.</p>
+        <ul>
+          <li>Supply drops, convoys, captives and faction firefights break out mid-raid</li>
+          <li>Locked storerooms, rooftop stashes, named one-of-a-kind finds</li>
+          <li>Pick a side in the faction war, and reach one of four endings</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="feature">
+      <img class="shot" src="shots/storm.jpg" alt="A sandstorm rolling down a refinery road, cutting visibility to a few metres." loading="lazy" width="1280" height="720">
+      <div>
+        <h3>Weather that picks a side</h3>
+        <p>Sandstorms roll in without much warning. Nobody can see, including the men hunting you, which makes a storm the best time to cross open ground and the worst time to be lost.</p>
+        <ul>
+          <li>Day and night raids with adaptive music and positional audio</li>
+          <li>Footsteps change with the ground; walls muffle gunfire</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section style="padding-top: 0">
+  <div class="wrap">
+    <h2>Ways to play</h2>
+    <p class="sub">One save can hold three worlds. Each has its own difficulty, and its own grudges.</p>
+    <div class="grid">
+      <div class="card"><b>Extraction</b><span>The campaign. Raid, bank your loot, upgrade the safehouse, earn perks, decide who runs the city.</span></div>
+      <div class="card"><b>Survival</b><span>Hold out against waves that bring tougher raiders, specialists, and a warlord every fifth wave.</span></div>
+      <div class="card"><b>Daily raid</b><span>The same town and the same kit for everyone, once a day. One score. Compare with the board.</span></div>
+      <div class="card"><b>Co-op</b><span>Two players, browser to browser. Bring a partner into your raid: share an invite and go.</span></div>
+      <div class="card"><b>New Game+</b><span>Finish the story, keep your gear, and go again with mutators: glass cannon, no regen, elite city.</span></div>
+      <div class="card"><b>Permadeath</b><span>For worlds where it should matter. One death ends it.</span></div>
+    </div>
+  </div>
+</section>
+
+<section style="padding-top: 0">
+  <div class="wrap">
+    <h2>Controls</h2>
+    <p class="sub">Every key and controller button can be rebound in Settings. Touch controls appear on phones and tablets.</p>
+    <div class="keys">
+      <div><span>Move</span><kbd>W A S D</kbd></div>
+      <div><span>Sprint · crouch</span><span><kbd>Shift</kbd> <kbd>C</kbd></span></div>
+      <div><span>Jump · vault · climb</span><kbd>Space</kbd></div>
+      <div><span>Lean left · right</span><span><kbd>Z</kbd> <kbd>X</kbd></span></div>
+      <div><span>Fire · aim</span><span><kbd>LMB</kbd> <kbd>RMB</kbd></span></div>
+      <div><span>Reload · inspect</span><span><kbd>R</kbd> <kbd>Y</kbd></span></div>
+      <div><span>Grenade · change type</span><span><kbd>G</kbd> <kbd>B</kbd></span></div>
+      <div><span>Melee · takedown</span><kbd>V</kbd></div>
+      <div><span>Interact · talk</span><kbd>E</kbd></div>
+      <div><span>Bag · map</span><span><kbd>Tab</kbd> <kbd>M</kbd></span></div>
+    </div>
+  </div>
+</section>
+
+<section class="final">
+  <div class="wrap">
+    <h2>The flare is lit</h2>
+    <p class="sub" style="margin-left: auto; margin-right: auto;">It loads in seconds, and your first raid starts with a short tutorial.</p>
+    <a class="cta" href="../">Play now</a>
+  </div>
+</section>
+
+<footer><div class="wrap">Iron Vanguard: Al-Qasr · built with three.js · survivor dialogue by Claude</div></footer>
+
+</body>
+</html>
