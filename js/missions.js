@@ -1,5 +1,5 @@
 import './raid.js';   // load order: see main.js
-import { Bus, TAU, V3, angleDiff, clamp, damp, dampAngle, pick, rand, randi, rnd } from './util.js';
+import { Bus, TAU, V3, angleDiff, clamp, damp, dampAngle, pick, rand, randi, rnd, shuffle } from './util.js';
 import { Sound } from './audio.js';
 import { planDepth } from './mapgen.js';
 import { Enemy } from './enemies.js';
@@ -146,7 +146,7 @@ export const Missions = {
     const out = [];
     // don't ask for the same kind of job twice in a row
     const last = Object.values(this.all()).filter(m => m.giver === id && m.state !== 'active').pop();
-    const blocks = MISSION_BLOCKS_BY[id].filter(b => !last || b !== last.block).sort(() => rnd() - 0.5);
+    const blocks = shuffle(MISSION_BLOCKS_BY[id].filter(b => !last || b !== last.block));
     const hostileTo = (other) => World.trust(other) < -200;   // placeholder for future rules
     for (const block of blocks) {
       if (out.length >= 2) break;

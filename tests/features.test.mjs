@@ -326,11 +326,13 @@ test('warlords: each has his own trick and a unique drop; killing one is recorde
       const { BOSSES, V3 } = IV, raid = game.raid, b = raid.boss, P = game.player, o = { spawned: !!b && b.bossId === id && b.boss, name: b && b.bossName };
       if (!b) return o;
       for (const e of game.enemies) if (e !== b) e.dispose(); game.enemies = [b]; raid.reinforceT = 1e9; raid.evAt = null; IV.Weather.at = null;
-      const at = game.level.nav.randomWalkableNear(b.pos.x + 9, b.pos.z, 3); P.pos.set(at.x, 0, at.z); P.update(0.016, game.input);
+      // stand 10 to 16 m off, where every warlord's trick is in range from the first moment
+      let at = null; for (let i = 0; i < 40 && !at; i++) { const q = game.level.nav.randomWalkableNear(b.pos.x + 12, b.pos.z, 6), d = Math.hypot(q.x - b.pos.x, q.z - b.pos.z); if (d > 10 && d < 16) at = q; }
+      at = at || game.level.nav.randomWalkableNear(b.pos.x + 12, b.pos.z, 3); P.pos.set(at.x, 0, at.z); P.update(0.016, game.input);
       b.state = 'combat'; b.sus = 1; b.seenT = 0; b.lastSeen.copy(P.pos); b.mechT = 0;
       const n0 = game.enemies.length, g0 = game.grenades.length;
       if (b.mech === 'horn') b.hp = b.maxHp * 0.6;
-      for (let i = 0; i < 30; i++) { b.seenT = 0; game.pathBudget = 1; b.update(0.05); for (const t of game.timers.slice()) { t.t -= 0.05; if (t.t <= 0 && !t.every) { game.timers.splice(game.timers.indexOf(t), 1); t.fn(); } } }
+      for (let i = 0; i < 44; i++) { b.seenT = 0; game.pathBudget = 1; b.update(0.05); for (const t of game.timers.slice()) { t.t -= 0.05; if (t.t <= 0 && !t.every) { game.timers.splice(game.timers.indexOf(t), 1); t.fn(); } } }
       o.mech = b.mech; o.adds = game.enemies.length - n0; o.grenades = game.grenades.length - g0; o.kinds = game.grenades.map(x => x.kind);
       b.takeDamage(99999, true, new V3(1, 0, 0), 'bullet'); game.onKill(b, true, 'TEST');
       const pack = raid.crates.find(c => /WARLORD/.test(c.label));

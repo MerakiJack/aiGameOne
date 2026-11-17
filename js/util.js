@@ -15,6 +15,9 @@ export function rand(a, b) { return a + rnd() * (b - a); }
 export function randi(a, b) { return Math.floor(a + rnd() * (b - a + 1)); }
 export function damp(a, b, lambda, dt) { return lerp(a, b, 1 - Math.exp(-lambda * dt)); }
 export function pick(arr) { return arr[Math.floor(rnd() * arr.length)]; }
+// Shuffle in place (Fisher-Yates) and return the array. Never shuffle with sort(() => rnd() - 0.5): engines call a
+// random comparator a varying number of times, which makes a seeded town come out differently from run to run.
+export function shuffle(arr) { for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); const t = arr[i]; arr[i] = arr[j]; arr[j] = t; } return arr; }
 export function smooth(t) { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }
 export function angleDiff(a, b) {
   let d = (b - a) % TAU;

@@ -21,6 +21,16 @@ test('modules: main.js lists every file in js/, and each one loads after the one
   });
 });
 
+test('randomness: nothing shuffles with a random sort comparator, or bypasses the seeded generator', () => {
+  // engines call a random comparator a varying number of times, which makes seeded towns differ between runs
+  const bad = [];
+  for (const f of moduleOrder()) read(f).split('\n').forEach((l, i) => {
+    if (/\.sort\(\s*\(\s*\)\s*=>/.test(l)) bad.push(`${f}:${i + 1} sorts with a random comparator (use shuffle)`);
+    if (/Math\.random\(/.test(l) && !/^js\/(util|mapgen)\.js$/.test(f)) bad.push(`${f}:${i + 1} uses Math.random (use rnd)`);
+  });
+  eq(bad, []);
+});
+
 test('offline: the service worker caches every file the page loads, and nothing that is missing', () => {
   const sw = read('sw.js'), files = [...sw.slice(sw.indexOf('const FILES'), sw.indexOf('];')).matchAll(/'([^']+)'/g)].map(m => m[1]);
   const html = read('index.html');

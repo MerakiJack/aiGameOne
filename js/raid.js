@@ -1,5 +1,5 @@
 import './survivors.js';   // load order: see main.js
-import { Bus, TAU, V3, clamp, pick, rand, rnd } from './util.js';
+import { Bus, TAU, V3, clamp, pick, rand, rnd, shuffle } from './util.js';
 import { DIFFICULTY } from './settings.js';
 import { Sound } from './audio.js';
 import { planDepth } from './mapgen.js';
@@ -138,7 +138,8 @@ export class Raid {
     const risk = (x, z) => clamp(planDepth(L.plan, x, z) / 95 + (this.night ? 0.3 : 0), 0, 1);
     const ines = L.sites.ines;
     const spots = L.crateSpots.map(sp => ({ ...sp, tag: ines && Math.hypot(sp.x - ines.pos[0], sp.z - ines.pos[1]) < 14 && sp.tag !== 'warehouse' ? 'clinic' : sp.tag, w: risk(sp.x, sp.z) * 0.6 + rnd() }))
-      .sort((a, b) => b.w - a.w).slice(0, g.mut('scarce') ? Math.round(RAID_CRATES * 0.67) : RAID_CRATES).sort(() => rnd() - 0.5);
+      .sort((a, b) => b.w - a.w).slice(0, g.mut('scarce') ? Math.round(RAID_CRATES * 0.67) : RAID_CRATES);
+    shuffle(spots);
     const must = ['fuel', 'fuel', 'radio', 'antibiotics', 'food', 'food'];   // job items always exist somewhere
     spots.forEach((sp, i) => {
       const loot = {}, rk = risk(sp.x, sp.z);
@@ -150,7 +151,7 @@ export class Raid {
     });
 
     // worth the climb: a stash on some of the roofs that have a way up
-    const roofs = L.roofLoot.slice().sort(() => rnd() - 0.5).slice(0, 3);
+    const roofs = shuffle(L.roofLoot.slice()).slice(0, 3);
     roofs.forEach((r, i) => {
       const loot = richLoot(1); for (let k = 0; k < 2; k++) bagAdd(loot, rollLoot('house', 1));
       // one of them is a strongbox that wants a key
@@ -174,7 +175,7 @@ export class Raid {
     }
 
     // extraction: two of this map's exits on the far side are open
-    const ex = L.extracts.slice().sort(() => rnd() - 0.5).slice(0, 2);
+    const ex = shuffle(L.extracts.slice()).slice(0, 2);
     for (const [x, z] of ex) this.zones.push(new ExtractZone(g, x, z));
 
     // radio room: the two richest crates are marked from the start

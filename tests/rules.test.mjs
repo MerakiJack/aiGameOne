@@ -38,9 +38,11 @@ test('map seeds: 10 seeds in each district build, validate, connect and carry wh
 });
 
 test('same seed, same town: layout, crates and loot repeat exactly', async () => {
-  const sig = () => page.evaluate(() => { game.mapOpts = { biome: 'town', power: {} }; game.forceSeed = 31337; game.newMap(); game.forceSeed = null; const L = game.level; return JSON.stringify([L.plan.buildings.length, L.colliders.length, L.plan.crateSpots.map(c => [Math.round(c.x * 10), Math.round(c.z * 10)]), L.plan.start]); });
-  const a = await sig(); await page.evaluate(() => { game.newMap(99); }); const b = await sig();
-  assert(a === b && a.length > 200, 'identical plans'); noErrors();
+  // the whole plan, after other towns (and other districts) have been built in between
+  const sig = () => page.evaluate(() => { game.mapOpts = { biome: 'town', power: {} }; game.forceSeed = 31337; game.newMap(); game.forceSeed = null; const L = game.level; return JSON.stringify([L.plan, L.colliders.length, L.dyn.all.length]); });
+  const between = (biome, seed) => page.evaluate(([biome, seed]) => { game.mapOpts = { biome, power: {} }; game.newMap(seed); }, [biome, seed]);
+  const a = await sig(); await between('town', 99); const b = await sig(); await between('refinery', 5); await between('harbour', 6); const c = await sig();
+  assert(a.length > 5000, 'a real plan'); assert(a === b, 'same after another town'); assert(a === c, 'same after other districts'); noErrors();
 });
 
 test('survivors can only do what the rules allow: trust gates jobs, trades, gifts and secrets', async () => {

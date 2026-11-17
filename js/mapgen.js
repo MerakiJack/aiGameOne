@@ -1,5 +1,5 @@
 import './audio.js';   // load order: see main.js
-import { RNG, TAU, clamp, pick, rand, randi, rnd } from './util.js';
+import { RNG, TAU, clamp, pick, rand, randi, rnd, shuffle } from './util.js';
 // Procedural town generator. generateMap(seed) returns a plain-data plan; js/level.js turns the
 // plan into geometry. Everything random here goes through rnd() (js/util.js), which withSeed() swaps for
 // a seeded generator, so the same seed always produces the same town.
@@ -277,7 +277,7 @@ export function generateMap(seed, opts = {}) {
   for (const lat of [-38, -24, -10, 6, 20, 36]) cands.push(world(rand(86, 89), lat + rand(-3, 3)));
   for (const dp of [55, 66, 77]) for (const sd of [-1, 1]) cands.push(world(dp + rand(-3, 3), sd * rand(44.5, 46)));
   const zoneOk = ([x, z]) => Math.abs(x) <= 46.5 && Math.abs(z) <= 46.5 && !plan.buildings.some(b => rectDist(b.rect, x, z) < 4.2) && depth(x, z) > 52;
-  for (const c of cands.sort(() => rnd() - 0.5)) {
+  for (const c of shuffle(cands)) {
     if (plan.extracts.length >= 4) break;
     if (zoneOk(c) && plan.extracts.every(e => Math.hypot(e[0] - c[0], e[1] - c[1]) > 22)) plan.extracts.push(c);
   }
@@ -316,7 +316,7 @@ export function generateMap(seed, opts = {}) {
     const roofY = b.h + 0.3;
     plan.roofSpots.push({ x: b.cx + pick([-1, 1]) * (b.w / 2 - 1.2), z: b.cz + pick([-1, 1]) * (b.d / 2 - 1.2), y: roofY, depth: depth(b.cx, b.cz) });
     if (b.role === 'storeroom') continue;
-    const sides = ['n', 's', 'e', 'w'].sort(() => rnd() - 0.5);
+    const sides = shuffle(['n', 's', 'e', 'w']);
     let made = false;
     if (b.kind === 'house' && rnd() < 0.65) {
       const n = Math.ceil(roofY / 0.4), run = n * 0.62;
@@ -499,7 +499,8 @@ export function generateMap(seed, opts = {}) {
     if (b.role) continue;
     const dp = doorPoint(b, b.face, b.mainDoor.at);
     const corners = [[-1, -1], [-1, 1], [1, -1], [1, 1]].map(([a, c]) => [b.cx + a * (b.w / 2 - 1.0), b.cz + c * (b.d / 2 - 1.0)])
-      .filter(([x, z]) => Math.hypot(x - dp.x, z - dp.z) > 3.2).sort(() => rnd() - 0.5);
+      .filter(([x, z]) => Math.hypot(x - dp.x, z - dp.z) > 3.2);
+    shuffle(corners);
     if (corners[0] && b.w > 6) plan.crates.push({ x: corners[0][0], z: corners[0][1], s: 1.2, y: 0 });
     for (const [x, z] of corners.slice(1, 3)) plan.crateSpots.push({ x: x + (b.cx - x) * 0.12, z: z + (b.cz - z) * 0.12, tag: b.kind === 'warehouse' ? 'warehouse' : 'house' });
   }
@@ -509,7 +510,7 @@ export function generateMap(seed, opts = {}) {
     && !nearStart(x, z, 7) && !plan.extracts.some(([ex, ez]) => Math.hypot(ex - x, ez - z) < 4);
   const around = (r, tag) => {
     const cx = (r.x0 + r.x1) / 2, cz = (r.z0 + r.z1) / 2;
-    const opts = [[r.x0 - 1.3, cz], [r.x1 + 1.3, cz], [cx, r.z0 - 1.3], [cx, r.z1 + 1.3]].sort(() => rnd() - 0.5);
+    const opts = shuffle([[r.x0 - 1.3, cz], [r.x1 + 1.3, cz], [cx, r.z0 - 1.3], [cx, r.z1 + 1.3]]);
     for (const [x, z] of opts) if (spotFree(x, z)) { plan.crateSpots.push({ x, z, tag }); return true; }
     return false;
   };

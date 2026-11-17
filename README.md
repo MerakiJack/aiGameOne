@@ -50,7 +50,8 @@ Touch controls:
 | **KNIFE** | Melee, or a silent takedown from behind |
 | **DUCK** | Crouch (slide while sprinting) |
 | **◁** / **▷** | Lean left / right |
-| **MAP** / **BAG** | Full map (tap it to place a ping) / inventory |
+| Tap the minimap | Full map (tap it to place a ping) |
+| Tap the bag counter | Inventory |
 | **II** | Pause |
 
 If there's no sound, check that the phone's silent switch is off.
