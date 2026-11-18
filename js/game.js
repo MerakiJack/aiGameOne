@@ -29,6 +29,7 @@ import { Endings, Factions } from './factions.js';
 import { Debrief, Screens } from './screens.js';
 import { Op } from './operator.js';
 import { Coop } from './coop.js';
+import { Loot } from './loot.js';
 import { IS_TOUCH, TouchControls } from './touch.js';
 import { Pad } from './gamepad.js';
 import { Stats } from './stats.js';
@@ -39,6 +40,9 @@ import { HUD } from './hud.js';
 // Main game: world queries, combat, waves, killstreaks, the render loop.
 
 // ------------------------------------------------------------------ Game
+// what the game reads instead of the keyboard and mouse while the loot screen is open
+const IDLE_INPUT = { keys: new Set(), pressed: new Set(), mouse: [false, false, false], mousePressed: [false, false, false], mdx: 0, mdy: 0, wheel: 0, moveX: 0, moveY: 0, touchSprint: false, key: () => false, endFrame() {} };
+
 export class GameApp {
   constructor() {
     this.state = 'menu';
@@ -215,7 +219,7 @@ export class GameApp {
     $('aiCodeSave').addEventListener('click', () => { AI.setCode($('aiCode').value.trim()); AI.check(); });
     $('dlgMode').addEventListener('click', () => AI.setPref(AI.useAI() ? 'classic' : 'ai'));
     $('resumeBtn').addEventListener('click', () => this.resume());
-    this.renderer.domElement.addEventListener('click', () => { if (this.state === 'playing' && !document.pointerLockElement) this.requestLock(); });
+    this.renderer.domElement.addEventListener('click', () => { if (this.state === 'playing' && !this.looting && !document.pointerLockElement) this.requestLock(); });
     // settings: one screen, opened from the main menu or the pause menu; changes apply at once
     SettingsUI.init(this);
     $('settingsBtn').addEventListener('click', () => SettingsUI.open('menu'));
@@ -233,6 +237,13 @@ export class GameApp {
     addEventListener('keydown', e => {
       if (this.state === 'talking' || SettingsUI.capture) return;
       const code = Settings.logical(e.code);
+      // the loot screen: E, Tab or Esc closes it, Space takes everything found so far
+      if (this.looting) {
+        if (e.repeat) return;
+        if (e.code === 'Escape' || code === 'Tab' || code === 'KeyE') Loot.close(this);
+        else if (code === 'Space') { Loot.takeAll(this); Loot.render(); }
+        return;
+      }
       if (code === 'KeyP' && (this.state === 'playing' || this.state === 'paused')) this.state === 'playing' ? this.pause() : this.resume();
       if (code === 'Tab' && (this.state === 'playing' || this.state === 'inventory')) Screens.toggleInventory();
       if (code === 'KeyM' && (this.state === 'playing' || this.state === 'map')) Screens.toggleMap();
@@ -435,7 +446,7 @@ export class GameApp {
   onLockChange() {
     const locked = document.pointerLockElement === this.renderer.domElement;
     if (locked) this.hadLock = true;
-    if (!locked && this.state === 'playing' && this.hadLock) this.pause();
+    if (!locked && this.state === 'playing' && this.hadLock && !this.looting) this.pause();
   }
 
   pause() {
@@ -924,8 +935,9 @@ export class GameApp {
   update(dt) {
     this.time += dt;
     this.stats.time += dt;
-    const inp = this.input, P = this.player;
     if (this.touch) this.touch.frame(dt);
+    // while the loot screen is open you stand still and hold your fire; the world carries on
+    const inp = this.looting ? IDLE_INPUT : this.input, P = this.player;
     P.update(dt, inp);
     if (!P.dead && !P.downed) {
       this.arsenal.root.visible = true;

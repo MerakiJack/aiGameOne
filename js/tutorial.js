@@ -86,7 +86,7 @@ export const Tutorial = {
         this.next();
       }
     } else if (this.step === 2) {
-      if (this.crate.opened) {
+      if (this.crate.opened || this.crate.touched) {   // searched and something taken (the rest can stay)
         // one raider, far enough away to see coming
         let at = null;
         for (const r of [26, 22, 18, 14]) { const q = nav.randomWalkableNear(P.pos.x + this.fwd[0] * r, P.pos.z + this.fwd[1] * r, 3); if (q && q.distanceTo(P.pos) > 10) { at = q; break; } }

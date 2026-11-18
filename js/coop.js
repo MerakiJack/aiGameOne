@@ -1,4 +1,4 @@
-import './nemesis.js';   // load order: see main.js
+import './loot.js';   // load order: see main.js
 import { Bus, TAU, V3, clamp, damp, dampAngle, escHtml, rand, rnd } from './util.js';
 import { Settings } from './settings.js';
 import { Sound } from './audio.js';

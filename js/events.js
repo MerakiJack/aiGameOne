@@ -173,7 +173,7 @@ export const RaidEvents = {
           // they want it too
           for (let i = 0; i < 3; i++) { const e = raid.spawnRaider(tierFor(raid.time + raid.clockBonus), null, i === 2 ? raid.rollArch() : null); this.send(e, ev.pos); }
         }
-      } else if (ev.crate.opened || ev.t > 240) { ev.done = true; g.effects.removeSmokeColumn(ev.smoke); }
+      } else if (ev.crate.opened || ev.crate.touched || ev.t > 240) { ev.done = true; g.effects.removeSmokeColumn(ev.smoke); }
     } else if (ev.kind === 'fight') {
       const atk = ev.attackers.filter(e => !e.dead), def = g.survivors.filter(sv => sv.faction === ev.faction && sv.isGuard && !sv.dead && !sv.ally && !sv.captive);
       ev.shotT -= dt;

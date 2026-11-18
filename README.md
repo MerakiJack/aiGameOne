@@ -370,6 +370,8 @@ The **town**, the **harbour** and the **refinery** are separate raids chosen at 
 
 ### Loot, inventory and map
 
+- **Searching takes time.** Opening a crate, a body's pack or a dropped bag brings up the loot screen, and the raid keeps running behind it. Items turn up one at a time: 0.5 s for scrap, up to 1.4 s for the valuable finds. Your own dropped bags and your lost pack show everything at once, and a container you've already searched stays searched.
+- **Choose what you carry.** On the loot screen, **TAKE** moves one item into your bag and **TAKE ALL** (`Space`) takes everything found so far, most valuable first, until the bag is full. **LEAVE** puts an item from your bag into the container, so when you're full you can leave your cheapest things and take the better loot. `E`, `Tab` or `Esc` closes it. Moving away or going down closes it too. A container only pays its XP and cash the first time you take something from it.
 - Rarer finds: weapon parts, attachment kits that skip the workbench, armour plates, **rusted keys** for strongboxes and the locked storeroom, and four one-of-a-kind items that particular survivors want.
 - `Tab` opens the **inventory**: eat, patch up, fit a plate, or drop things for later.
 - `M` opens the **full map** with everything you've discovered; click to place a ping that shows in the world.
@@ -636,6 +638,7 @@ js/chatter.js     overheard conversations
 js/operator.js    operator skill tree (earned by extracting), MIA dog tags and ransom, cash, buy stations, contract phones, self-revive, recon drone, broker
 js/frontline.js   mission tiers, gun levels, contraband and insurance, raid modifiers, mercs, rogue operator squads
 js/nemesis.js     nemeses: named raiders who remember you, learn counters, rank up; written or Claude-written radio lines
+js/loot.js        the loot screen: timed search, take / take all / leave
 js/coop.js        two-player co-op over WebRTC (host-authoritative)
 js/touch.js       touch controls (stick, look, buttons) for phones and tablets
 js/gamepad.js     controller support (Gamepad API) and menu focus
