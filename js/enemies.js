@@ -534,7 +534,7 @@ export class Enemy {
         this.investT -= dt;
         if (this.repathT <= 0 || !this.path) { this.repathT = 1.5; this.setPath(this.investPos); }
         const r = this.followPath();
-        if (r) { mvx = r.x; mvz = r.z; speed = this.speed * 0.9; }
+        if (r) { mvx = r.x; mvz = r.z; speed = this.speed * (this.investSpeed || 0.9); }
         else faceYaw = this.yaw + Math.sin(g.time * 1.7 + this.walkPhase) * 0.9 * dt * 3;    // arrived: look around
         if (this.investT <= 0) { this.path = null; this.repathT = 0; }
       } else if (this.patrol && this.alertT <= 0) {

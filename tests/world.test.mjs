@@ -27,8 +27,12 @@ const raid = (o = {}) => page.evaluate((o) => {
 }, o);
 const need = async () => { if (!page) await fresh(); };
 // leave a raid by the front door: stand on a flare, call it, wait
+// stand on a flare and call exfil (on a flare where USE calls exfil, not one with a survivor standing next to it)
 const extract = () => page.evaluate(() => {
-  const r = game.raid, z = r.zones[0]; game.player.pos.set(z.pos.x, 0, z.pos.z); r.update(0.016); r.interact(game.interactTarget);
+  const r = game.raid;
+  let z = r.zones[0];
+  for (const c of r.zones) { game.player.pos.set(c.pos.x, 0, c.pos.z); r.update(0.016); if (game.interactTarget && game.interactTarget.kind === 'exfil') { z = c; break; } }
+  game.player.pos.set(z.pos.x, 0, z.pos.z); r.update(0.016); r.interact(game.interactTarget);
   for (let t = 0; t < 30 && game.state === 'playing'; t += 0.1) { game.player.pos.set(z.pos.x, 0, z.pos.z); game.update(0.1); game.input.endFrame(); }
   return game.state;
 });
@@ -393,6 +397,37 @@ test('daily raid: the same town for everyone, scored, and it never touches your 
 });
 
 // ---------------------------------------------------------------- AI dialogue, end to end
+test('bounty hunters: spawn on the far side, apart from each other, and search from different directions', async () => {
+  await fresh();
+  const out = [];
+  for (const where of ['entry', 'centre', 'far']) {
+    await raid({ quiet: true, day: 6 });
+    out.push(await page.evaluate((where) => {
+      const { World, Bounty } = IV, P = game.player, raid = game.raid, nav = game.level.nav;
+      if (where !== 'entry') { const q = nav.randomWalkableNear(0, where === 'centre' ? 0 : 38, 4); P.pos.set(q.x, 0, q.z); }
+      World.s.bounty = { by: 'marlow', raids: 3 }; raid.hunters = []; raid.bountyT = 0;
+      Bounty.update(raid, 0.016);
+      const H = raid.hunters, d = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), o = { where, n: H.length };
+      const far = game.level.spawnPoints.map(p => d(p, P.pos)).sort((a, b) => b - a);
+      o.near = Math.min(...H.map(e => d(e.pos, P.pos))); o.mapFar = far[0];
+      o.apart = Math.min(...H.flatMap((a, i) => H.slice(i + 1).map(b => d(a.pos, b.pos))));
+      o.searchApart = Math.min(...H.flatMap((a, i) => H.slice(i + 1).map(b => d(a.investPos, b.investPos))));
+      o.calm = H.every(e => e.state !== 'combat' && e.patrol && e.alertT <= 0 && e.investT > 0);
+      o.noDogYet = game.enemies.length === H.length;
+      // a few seconds later they are still on their way, not all on top of you
+      for (let t = 0; t < 4; t += 0.05) { game.update(0.05); game.input.endFrame(); }
+      o.closeAfter = H.filter(e => !e.dead && d(e.pos, P.pos) < 15).length;
+      // the dog comes out when its handler finds you
+      H[0].state = 'combat'; Bounty.update(raid, 0.016); o.dog = game.enemies.some(e => e.isDog);
+      return o;
+    }, where));
+  }
+  for (const o of out) {
+    assert(o.n === 3 && o.near >= Math.min(45, o.mapFar * 0.6) && o.apart >= 10 && o.searchApart >= 5 && o.calm && o.noDogYet && o.closeAfter === 0 && o.dog, 'hunters: ' + JSON.stringify(o));
+  }
+  noErrors();
+});
+
 test('AI dialogue: the line streams in from the server function, then the checked result is applied; the bulletin is Claude\'s', async () => {
   await fresh('seed=4242', withApi.url);
   await page.waitForFunction(() => IV.AI.state === 'online', null, { timeout: 10000 });
