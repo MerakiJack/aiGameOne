@@ -159,6 +159,11 @@ Raiders in the same fight work together:
 - **Flush you out:** stay in one spot for more than about 7 seconds in a fight and a grenade comes your way.
 - **Push:** Elites advance while you reload.
 
+Cover and aim:
+
+- **Cover counts.** Every shot that would hit you is checked against your head, chest and hips. Whatever the cover hides is safe, and the round sparks off the cover instead. Crouched, your eyes are below a sandbag line, so ducking behind one hides you completely. Standing behind it, only your head and chest can be hit.
+- **Aim settles.** A raider's first shots after he spots you go wide. Over about a second and a half of keeping you in sight he gets steady, and breaking line of sight resets it. Peek, shoot, duck, and move.
+
 Hits land harder too: raiders stagger and twist away from each shot (Enforcers less, Elites barely), headshots snap them back, gunfire echoes off the buildings, and big hits rock your camera away from the shooter.
 
 ### Jobs the survivors invent

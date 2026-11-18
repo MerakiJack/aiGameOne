@@ -317,6 +317,43 @@ test('specialists: shield stops frontal fire, heavy soaks body shots, rusher clo
   assert(r.bitten > 5 && r.neutral && r.dogsHostile, 'dogs: ' + JSON.stringify(r)); noErrors();
 });
 
+test('cover: raiders\' shots are checked against your head, chest and hips; their aim settles while they track you', async () => {
+  await need('raid');
+  await raid({ quiet: true });
+  const r = await page.evaluate(() => {
+    const { Foes, V3 } = IV, P = game.player, L = game.level, out = {};
+    const sp = L.spawnPoints.find(p => L.nav.lineWalkable(p.x, p.z, p.x + 12, p.z) && game.lineClear(new V3(p.x, 0.3, p.z), new V3(p.x + 12, 1.7, p.z)) && game.lineClear(new V3(p.x, 1.7, p.z), new V3(p.x + 12, 0.3, p.z)));
+    const stand = (crouch) => { P.pos.set(sp.x, 0, sp.z); P.vel.set(0, 0, 0); P.crouched = crouch; P.crouchT = crouch ? 1 : 0; P.lean = 0; P.update(0.016, game.input); P.crouchT = crouch ? 1 : 0; P.update(0.001, game.input); };
+    const e = Foes.spawn(game, sp.x + 12, sp.z, 3, 1, null); e.yaw = Math.PI / 2;
+    const mz = new V3(); e.muzzle.getWorldPosition(mz);
+    // a sandbag line (0.95 m) just in front of the player
+    const bag = { min: new V3(sp.x + 1.2, 0, sp.z - 2), max: new V3(sp.x + 1.6, 0.95, sp.z + 2) };
+    stand(false); out.open = e.exposure(mz).f;
+    L.colliders.push(bag);
+    stand(false); out.standBehind = +e.exposure(mz).f.toFixed(2);
+    stand(true); out.crouchBehind = e.exposure(mz).f; out.eye = +P.eyePos.y.toFixed(2);
+    L.colliders.pop();
+    // hit rates over many shots: settled in the open, unsettled in the open, crouched behind the sandbags
+    game.cheats.god = false; P.armor = 0;
+    const shots = (n, settle) => { let hits = 0; for (let i = 0; i < n; i++) { P.health = P.maxHealth = 1e6; P.invulnT = 0; e.settle = settle; e.burstShot = 1; const h = P.health; e.fire(12); if (P.health < h) hits++; } return hits; };
+    stand(false); out.settled = shots(400, 1); out.fresh = shots(400, 0);
+    L.colliders.push(bag); stand(true); out.covered = shots(400, 1); L.colliders.pop();
+    P.health = P.maxHealth = 100; game.cheats.god = true; stand(false);
+    // the ramp: it builds while he can see you, and drains once he can't
+    e.state = 'combat'; e.sus = 1; e.settle = 0; e.lastSeen.copy(P.pos);
+    for (let i = 0; i < 20; i++) { e.losT = 0; e.update(0.05); } out.after1s = +e.settle.toFixed(2);
+    for (let i = 0; i < 20; i++) { e.losT = 0; e.update(0.05); } out.after2s = e.settle;
+    const wall = { min: new V3(sp.x + 5, 0, sp.z - 3), max: new V3(sp.x + 5.5, 3, sp.z + 3) }; L.colliders.push(wall);
+    for (let i = 0; i < 12; i++) { e.losT = 0; e.update(0.05); } out.hidden = e.settle; L.colliders.pop();
+    e.dispose(); game.enemies = game.enemies.filter(x => x !== e);
+    return out;
+  });
+  assert(r.open === 1 && r.standBehind === 0.7 && r.crouchBehind === 0 && r.eye < 0.95, 'exposure: ' + JSON.stringify(r));
+  assert(r.settled > 60 && r.fresh < r.settled * 0.45 && r.fresh > 0 && r.covered === 0, 'hit rates: ' + JSON.stringify(r));
+  assert(r.after1s > 0.4 && r.after1s < 0.9 && r.after2s === 1 && r.hidden === 0, 'ramp: ' + JSON.stringify(r));
+  noErrors();
+});
+
 test('warlords: each has his own trick and a unique drop; killing one is recorded', async () => {
   await fresh('seed=4242');
   const out = {};

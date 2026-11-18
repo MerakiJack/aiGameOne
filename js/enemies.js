@@ -440,6 +440,8 @@ export class Enemy {
         if (this.patrol && this.alarmT <= 0) { this.callT = 1.3; this.alarmT = 20; this.iconT = 1.6; }
       }
     } else this.seenT += dt;
+    // accuracy builds while they keep you in sight (about 1.5 s to full) and drains fast once you break it
+    this.settle = this.canSee ? Math.min(1, (this.settle || 0) + dt / 1.5) : Math.max(0, (this.settle || 0) - dt * 2);
     this.alarmT -= dt;
     if (this.callT > 0) {
       this.callT -= dt;
@@ -633,6 +635,23 @@ export class Enemy {
     }
   }
 
+  // How much of the player a shot from `from` can reach. Head, chest and hips are checked
+  // separately and weighted, so ducking behind low cover counts: with only your head showing,
+  // f is 0.25. `hit` is a point on what's exposed; `block` one on what the cover is hiding.
+  exposure(from) {
+    const g = this.g, P = g.player, e = P.eyePos, b = P.pos, h = e.y - b.y;
+    const pts = Enemy._exp || (Enemy._exp = [new V3(), new V3(), new V3()]);
+    pts[0].set(e.x, e.y - 0.08, e.z);
+    pts[1].set(b.x + (e.x - b.x) * 0.6, b.y + h * 0.7, b.z + (e.z - b.z) * 0.6);
+    pts[2].set(b.x, b.y + h * 0.45, b.z);
+    let f = 0, hit = null, block = null;
+    for (let i = 0; i < 3; i++) {
+      if (g.lineClear(from, pts[i])) { f += Enemy.EXPOSE_W[i]; if (!hit || i === 1) hit = pts[i]; }
+      else if (!block || i === 1) block = pts[i];
+    }
+    return { f, hit: hit && hit.clone(), block: block && block.clone() };
+  }
+
   fire(dist, blind = false) {
     const g = this.g, P = g.player;
     const mz = Enemy._m; this.muzzle.getWorldPosition(mz);
@@ -678,12 +697,18 @@ export class Enemy {
     if (P.slideT > 0) p *= 0.5;
     if (!P.onGround) p *= 0.7;
     if (this.burstShot++ === 0) p *= 0.6; // first shot of a burst is a "ranging" shot
+    p *= 0.25 + 0.75 * (this.settle || 0);   // wild at first, steadier the longer they track you
     p *= g.accuracyMult;
     const target = P.eyePos.clone();
-    let hit = rnd() < p;
+    let hit = rnd() < p, cover = null;
+    // on target, but is that part of you behind something? Cover takes the shot
+    if (hit) { const ex = this.exposure(mz); if (rnd() >= ex.f) { hit = false; cover = ex.block; } else target.copy(ex.hit); }
     if (hit) {
-      target.y -= rand(0.2, 0.6);
       P.damage(this.damage * rand(0.85, 1.15) * close, this.pos);
+    } else if (cover) {
+      const dir = cover.clone().sub(mz).normalize(), res = g.raycastWorld(mz, dir, 120);
+      if (res) { target.copy(mz).addScaledVector(dir, res.t); g.effects.impact(target, res.normal); } else target.copy(cover);
+      Sound.impact(0.45); P.shake = Math.max(P.shake, 0.08);
     } else {
       // near miss: aim offset around the player
       const right = new V3(Math.cos(P.yaw), 0, -Math.sin(P.yaw));
@@ -762,3 +787,5 @@ export class Enemy {
   }
 }
 Enemy._n = new V3(); Enemy._a = new V3(); Enemy._b = new V3(); Enemy._eye = new V3(); Enemy._m = new V3();
+// how much each checked part of the player counts toward a hit: head, chest, hips
+Enemy.EXPOSE_W = [0.25, 0.45, 0.3];

@@ -423,7 +423,7 @@ export const Coop = {
     const p = this.peer; if (!p || !a) return;
     p.pos.set(a[0], a[1], a[2]); p.yaw = a[3]; p.pitch = a[4]; p.crouch = a[5] & 1 ? 1 : 0; p.dead = !!(a[5] & 2); p.hp = a[6]; p.seen = true;
     const x = this.proxy; if (!x) return;
-    x.pos.copy(p.pos); x.eyePos.set(a[0], a[1] + (p.crouch ? 1.02 : 1.62), a[2]); x.yaw = a[3]; x.pitch = a[4]; x.dead = p.dead; x.health = a[6];
+    x.pos.copy(p.pos); x.eyePos.set(a[0], a[1] + (p.crouch ? 0.9 : 1.62), a[2]); x.yaw = a[3]; x.pitch = a[4]; x.dead = p.dead; x.health = a[6];
     x.crouched = !!p.crouch; x.crouchT = p.crouch; x.sprinting = !!(a[5] & 4); x.slideT = a[5] & 8 ? 0.3 : 0; x.vel.set(a[7] || 0, 0, a[8] || 0); x.noise = x.sprinting ? 2 : Math.hypot(x.vel.x, x.vel.z) > 1.2 && !x.crouched ? 1 : 0;
   },
   snapshot(g, m) {

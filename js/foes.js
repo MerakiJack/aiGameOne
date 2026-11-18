@@ -168,7 +168,7 @@ export const Foes = {
         let p = 0.92 - clamp(hs / 7.4, 0, 1) * 0.62 - (P.crouchT > 0.5 ? 0.08 : 0) - Math.abs(P.lean) * 0.25 - (P.slideT > 0 ? 0.2 : 0);
         p *= clamp(1.25 - dist / 160, 0.5, 1);
         const target = P.eyePos.clone(); target.y -= 0.3;
-        if (rnd() < p) P.damage(62 * (1 + (this.tier || 0) * 0.12), this.pos);
+        if (rnd() < p && rnd() < this.exposure(mz).f) P.damage(62 * (1 + (this.tier || 0) * 0.12), this.pos);   // cover counts for snipers too
         else { target.x += rand(-0.9, 0.9); target.y += rand(-0.4, 0.5); target.z += rand(-0.9, 0.9); Sound.whiz(rand(-0.7, 0.7)); const res = g.raycastWorld(mz, target.clone().sub(mz).normalize(), 200); if (res) { const pt = mz.clone().addScaledVector(target.clone().sub(mz).normalize(), res.t); g.effects.impact(pt, res.normal, true); } }
         g.effects.tracer(mz, target, 520, 9); g.effects.muzzleFlash(mz, 1.1); Bus.emit('efire', this, target, 'sniper');
         const s = Sound.spatial(P.pos, P.yaw, this.pos, 220); Sound.gun('sniper', 0.3 + s.vol * 0.7, s.pan, s.dist > 40);
