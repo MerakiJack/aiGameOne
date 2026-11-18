@@ -76,6 +76,9 @@ export async function openGame(browser, baseUrl, query = '', opts = {}) {
   const q = [query, 'fastboot', opts.render ? '' : 'norender'].filter(Boolean).join('&');
   await page.goto(baseUrl + '?' + q, { waitUntil: 'domcontentloaded', timeout: 60000 });
   await page.waitForFunction(() => window.game && window.game.level && window.IV, null, { timeout: 60000 });
+  // searching a crate opens the loot screen and takes time; most suites test other things and
+  // want the old one-press take-all. tests/loot.test.mjs switches this off.
+  if (!opts.realLoot) await page.evaluate(() => { if (IV.Loot) IV.Loot.instant = true; });
   return page;
 }
 

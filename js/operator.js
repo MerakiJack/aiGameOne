@@ -369,7 +369,7 @@ export const Op = {
     if (!c || P.dead) return;
     c.t += dt;
     if (c.kind === 'hunt') { if (c.targets.every(e => e.dead)) this.finishContract(g, raid); }
-    else if (c.kind === 'cache') { if (c.crate.opened || !bagCount(c.crate.loot)) this.finishContract(g, raid); }
+    else if (c.kind === 'cache') { if (c.crate.opened || c.crate.touched || !bagCount(c.crate.loot)) this.finishContract(g, raid); }
     else if (c.kind === 'intel') {
       const inside = Math.hypot(P.pos.x - c.pos.x, P.pos.z - c.pos.z) < 5;
       if (inside) {

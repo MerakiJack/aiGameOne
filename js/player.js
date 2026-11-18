@@ -244,7 +244,8 @@ export class Player {
     if (this.onGround) this.surface = g.level.surfaceAt ? g.level.surfaceAt(this.pos, this.standOn) : 'sand';
     if (stepPhase !== this.lastStep && !this.ladder) { this.lastStep = stepPhase; if (hs > 1 && this.onGround) Sound.step(this.sprinting ? 0.32 : this.crouched ? 0.1 : 0.2, this.surface); }
     if (this.onGround && hs > 1.2) this.noise = Math.max(this.noise, this.sprinting || this.slideT > 0 ? 2 : this.crouched ? 0 : 1);
-    const eyeH = lerp(1.62, 1.02, Math.min(this.crouchT, 1)) - Math.max(0, this.crouchT - 1) * 0.6;
+    // crouched, your eyes (0.9 m) are below a sandbag line (0.95 m), so ducking behind one hides you
+    const eyeH = lerp(1.62, 0.9, Math.min(this.crouchT, 1)) - Math.max(0, this.crouchT - 1) * 0.6;
     this.landT = damp(this.landT, 0, 8, dt);
     const calm = set.reduceShake ? 0 : 1;
     const bobAmp = clamp(hs / 5, 0, 1.5) * (1 - smooth(ars.adsT) * 0.8) * (this.onGround ? 1 : 0) * calm;

@@ -66,6 +66,18 @@ test(`[${process.env.API_MODE}] bulletin: written from the facts it is given`, a
   reply = good;
 });
 
+test(`[${process.env.API_MODE}] nemesis: lines for each raider sent, nothing for ids that weren't, long lines cut`, async () => {
+  reply = () => JSON.stringify({ lines: [{ id: 'n3', intro: 'Remember me?', kill: 'Stay down.', death: 'x'.repeat(500) }, { id: 'n99', intro: 'Not asked for.', kill: '', death: '' }] });
+  const body = { kind: 'nemesis', day: 6, nemeses: [{ id: 'n3', name: 'Kessler "Ironhead"', rank: 'SERGEANT', district: 'town', boss: 'Kresnik "the Butcher"', traits: ['Headshots do 45% less to him now.'], history: ['Day 5: Took a bullet to the head in town and walked away.'] }, { id: 'bad id', name: 'Nobody' }] };
+  const r = await call(npc, { method: 'POST', headers: { 'x-forwarded-for': '10.0.0.6' }, body });
+  eq(r.status, 200); eq(r.json.lines.map(l => l.id), ['n3']); eq(r.json.lines[0].intro, 'Remember me?'); eq(r.json.lines[0].death.length, 200);
+  const c = claude.calls[claude.calls.length - 1].body;
+  assert(/radio lines for named raiders/.test(c.system) && /<raider id="n3">/.test(c.messages[0].content) && !/bad id/.test(c.messages[0].content) && /bullet to the head/.test(c.messages[0].content), 'the record reaches the prompt');
+  eq(c.output_config.format.schema.properties.lines.type, 'array');
+  eq((await call(npc, { method: 'POST', headers: { 'x-forwarded-for': '10.0.0.6' }, body: { kind: 'nemesis', nemeses: [] } })).status, 400);
+  reply = good;
+});
+
 test(`[${process.env.API_MODE}] rate limit: a burst from one address is cut off; other addresses are not`, async () => {
   const codes = [];
   for (let i = 0; i < 11; i++) codes.push((await ask({}, { 'x-forwarded-for': '10.9.9.9' })).status);

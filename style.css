@@ -552,3 +552,18 @@ html.touch #opHud { font-size: 13px; }
 .flMod.on { border-color: rgba(255,170,60,0.6); background: rgba(255,170,60,0.08); }
 .flGuns { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-bottom: 8px; font-size: 14px; }
 .flGun b { color: var(--fg, #fff); margin-right: 4px; }
+.nemRow .uniq { margin-right: 6px; font-size: 12px; }
+.nemLine { display: block; margin-top: 2px; font-style: italic; }
+.nemNote { color: #ff8a9a; }
+
+/* loot screen: the world stays visible (and keeps running) behind it */
+.overlay.play.loot { background: rgba(8,9,7,0.35); align-items: flex-end; }
+.lootPanel { max-width: 860px; width: 100%; max-height: 62vh; overflow-y: auto; }
+.lootHidden { opacity: 0.85; }
+.lootBarWrap { flex: 0 0 120px; height: 6px; background: rgba(255,255,255,0.12); border-radius: 3px; overflow: hidden; }
+#lootBar { height: 100%; background: #ffd34a; }
+.lootPanel h2 { font-size: 26px; margin: 0; }
+.lootPanel .hubTop { margin-bottom: 6px; }
+.lootPanel h3 { margin-top: 4px; }
+.lootPanel button:disabled { opacity: 0.4; cursor: default; }
+.lootRow { padding: 4px 0; }

@@ -3,7 +3,7 @@ import { Bus, TAU, V3, angleDiff, clamp, damp, dampAngle, pick, rand, randi, rnd
 import { Sound } from './audio.js';
 import { planDepth } from './mapgen.js';
 import { Enemy } from './enemies.js';
-import { Dog } from './foes.js';
+import { Dog, Foes } from './foes.js';
 import { FACTIONS, ITEMS, NPCS, World, bagAdd, bagCount, bagTake, bagText, itemName } from './world.js';
 import { Perks } from './progress.js';
 import { LootCrate, Survivor } from './survivors.js';
@@ -386,23 +386,70 @@ export const Bounty = {
     else if (why === 'called') World.remember(b.by, 'I called off the bounty on the operator.', { gossip: 0.5 });
     World.save();
   },
+  // Hunters start on the far side of town, apart from each other, and sweep toward you from
+  // different directions: they know roughly where you are, not exactly, and have to find you.
+  HUNTER_MIN_DIST: 45,      // never spawn closer than this to the player (if the map allows)
+  HUNTER_GAP: 14,           // hunters' spawn points are at least this far apart
+  farSpawns(g, n) {
+    const P = g.player, camps = Object.values(g.level.sites).map(st => st.pos);
+    const pts = g.level.spawnPoints.filter(p => camps.every(([x, z]) => Math.hypot(p.x - x, p.z - z) > 14))
+      .map(p => ({ p, d: Math.hypot(p.x - P.pos.x, p.z - P.pos.z) })).sort((a, b) => b.d - a.d);
+    if (!pts.length) return [];
+    // the far side: the farthest 40% of spawn points, and none closer than HUNTER_MIN_DIST unless that's all there is
+    const far = pts.filter(q => q.d >= this.HUNTER_MIN_DIST);
+    const pool = (far.length >= n ? far : pts).slice(0, Math.max(n, Math.ceil(pts.length * 0.4)));
+    const out = [pick(pool.slice(0, Math.min(3, pool.length))).p];
+    while (out.length < n) {
+      // the next one: as far as possible from the ones already picked
+      let best = null, bd = -1;
+      for (const { p } of pool) { if (out.includes(p)) continue; const m = Math.min(...out.map(o => Math.hypot(o.x - p.x, o.z - p.z))); if (m > bd) { bd = m; best = p; } }
+      if (!best) break;
+      out.push(best);
+      if (bd < this.HUNTER_GAP && pool !== pts) break;
+    }
+    while (out.length < n) out.push(out[out.length - 1]);
+    return out;
+  },
+  // each hunter searches its own slice of the area around you; the net tightens as time goes on
+  search(raid, e) {
+    const P = raid.g.player, nav = raid.g.level.nav;
+    e.searchR = Math.max(8, (e.searchR || 26) - 4);
+    const a = e.searchAngle + rand(-0.5, 0.5), r = e.searchR * rand(0.75, 1.1);
+    const t = nav.randomWalkableNear(P.pos.x + Math.sin(a) * r, P.pos.z + Math.cos(a) * r, 4);
+    e.investPos.set(t.x, 0, t.z); e.investT = 14; e.sus = Math.max(e.sus, 0.3); e.path = null; e.repathT = 0;
+    e.searchT = rand(12, 17);
+  },
   update(raid, dt) {
+    for (const e of raid.hunters || []) {
+      if (e.dead || !e.hunterSearch) continue;
+      if (e.hunterDog && e.state === 'combat') { e.hunterDog = false; const g = raid.g, d = g.level.nav.randomWalkableNear(e.pos.x, e.pos.z, 2); g.enemies.push(new Dog(g, d.x, d.z, raid.diff)); }
+      if (e.state === 'combat' || e.alertT > 0) continue;
+      e.searchT -= dt;
+      if (e.searchT <= 0) this.search(raid, e);
+    }
     if (raid.bountyT === null || raid.bountyT === undefined) return;
     raid.bountyT -= dt;
     if (raid.bountyT > 0) return;
     raid.bountyT = null;
     const g = raid.g, s = World.s, P = g.player, b = s.bounty || (g.mut('hunted') ? { by: Object.keys(NPCS).find(id => s.npcs[id].alive) || 'vex' } : null);
     if (!b || P.dead) return;
-    const n = s.day >= 6 ? 3 : 2;
+    const n = s.day >= 6 ? 3 : 2, at = this.farSpawns(g, n);
+    if (!at.length) return;
+    // the directions they come from: spread round the player, starting from the side they spawned on
+    const base = Math.atan2(at[0].x - P.pos.x, at[0].z - P.pos.z);
     for (let i = 0; i < n; i++) {
-      const e = raid.spawnRaider(s.day >= 6 && i === 0 ? 2 : 1, [22, 42]);
-      e.bounty = true; e.state = 'combat'; e.lastSeen.copy(P.pos); e.seenT = 1; e.alertT = 60; e.patrol = false;
+      const q = g.level.nav.randomWalkableNear(at[i].x, at[i].z, 2);
+      const e = Foes.spawn(g, q.x, q.z, raid.diff, s.day >= 6 && i === 0 ? 2 : 1, null);
+      // they have to spot you like anyone else, but they're actively looking and move quickly
+      e.bounty = true; e.patrol = true; e.state = 'hunt'; e.alertT = 0; e.hunterSearch = true; e.investSpeed = 1.45;
+      e.searchAngle = base + (i - (n - 1) / 2) * (TAU / Math.max(3, n + 1));
+      e.searchR = 30; this.search(raid, e); e.searchT = 0.5 + i * rand(3, 6);
       nameTag(e, 'BOUNTY HUNTER', `${NPCS[b.by].name.toUpperCase()}'S CONTRACT`, '#ffb347');
       raid.hunters.push(e);
-      // hunters working for the Dogs (and the better-paid ones later on) bring a dog
-      if (i === 0 && (b.by === 'vex' || s.day >= 5)) { const q = g.level.nav.randomWalkableNear(e.pos.x, e.pos.z, 2); g.enemies.push(new Dog(g, q.x, q.z, raid.diff)); }
+      // hunters working for the Dogs (and the better-paid ones later on) bring a dog, let loose once they've found you
+      if (i === 0 && (b.by === 'vex' || s.day >= 5)) e.hunterDog = true;
     }
-    g.hud.banner('BOUNTY HUNTERS', `${NPCS[b.by].name} put a price on your head. They know where you are.`, 4);
+    g.hud.banner('BOUNTY HUNTERS', `${NPCS[b.by].name} put a price on your head. They're in town and searching for you.`, 4);
     Sound.horn();
   },
   onHunterKilled(raid, e) {

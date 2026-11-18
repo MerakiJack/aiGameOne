@@ -4,6 +4,7 @@ import { Settings, SettingsUI } from './settings.js';
 import { Screens } from './screens.js';
 import { IS_TOUCH } from './touch.js';
 import { Op } from './operator.js';
+import { Loot } from './loot.js';
 // Controller support through the browser Gamepad API (Xbox, PlayStation, Steam Deck, clip-on
 // phone pads: anything that reports the "standard" layout). In a raid the pad feeds the same
 // Input object the keyboard, mouse and touch controls use. In menus it moves a focus ring.
@@ -46,7 +47,7 @@ export const Pad = {
     if (b.some((v, i) => v && !this.prev[i]) || lx || ly || rx || ry) { if (!this.active) { this.active = true; document.documentElement.classList.add('pad'); g.hud.lastPrompt = null; } }
     const inp = g.input;
 
-    if (g.state === 'playing' && !g.player.dead) {
+    if (g.state === 'playing' && !g.player.dead && !g.looting) {
       this.clearFocus();
       // move and look
       inp.moveX = clamp(inp.moveX + lx, -1, 1); inp.moveY = clamp(inp.moveY - ly, -1, 1);
@@ -89,7 +90,7 @@ export const Pad = {
 
   // ---- menus: a focus ring over the buttons of whichever screen is on top ----
   screen(g) {
-    for (const id of ['settings', 'newWorld', 'coop', 'worlds', 'records', 'debrief', 'inventory', 'mapScreen', 'talk', 'ending', 'pause', 'gameover', 'hub', 'menu']) { const el = document.getElementById(id); if (el && el.classList.contains('show')) return el; }
+    for (const id of ['settings', 'newWorld', 'coop', 'worlds', 'records', 'debrief', 'lootScreen', 'inventory', 'mapScreen', 'talk', 'ending', 'pause', 'gameover', 'hub', 'menu']) { const el = document.getElementById(id); if (el && el.classList.contains('show')) return el; }
     return null;
   },
   items(root) {
@@ -134,6 +135,7 @@ export const Pad = {
       if (root.id === 'pause') g.resume();
       else if (root.id === 'settings') SettingsUI.close();
       else if (root.id === 'inventory' || root.id === 'mapScreen') Screens.closePlayScreens();
+      else if (root.id === 'lootScreen') Loot.close(g);
       else if (root.id === 'talk') g.dialogue.close();
       else if (root.id === 'hub') g.toMenu();
     }

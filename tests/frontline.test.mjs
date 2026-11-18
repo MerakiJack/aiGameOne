@@ -87,7 +87,7 @@ test('raid modifiers: radiation burns off the flares, blackout is night with no 
   await page.evaluate(() => { const { Fl } = IV; for (const k of ['radiation', 'blackout', 'hvt']) Fl.toggleMod(k); });
   await raid({ god: false });
   const r = await page.evaluate(() => {
-    const { Fl, Op, V3 } = IV, raid = game.raid, P = game.player, o = {};
+    const { Op, V3 } = IV, raid = game.raid, P = game.player, o = {};
     o.mods = raid.flMods.slice().sort(); o.night = game.nightRaid; o.fog = game.mut('fog'); o.mult = Op.cashMult();
     o.hvt = !!raid.flHvt && raid.flHvt.marked && raid.flHvt.hp > 500;
     raid.time = 421; P.pos.set(raid.zones[0].pos.x + 15, 0, raid.zones[0].pos.z); const h0 = P.health;
