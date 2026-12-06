@@ -23,7 +23,12 @@ export const ACTIONS = {
   use: ['Use / talk / search', 'KeyE'], medkit: ['Use medkit', 'KeyH'], plate: ['Fit armour plate', 'KeyJ'], field: ['Field upgrade (drone)', 'KeyN'],
   inventory: ['Inventory', 'Tab'], map: ['Map', 'KeyM'], inspect: ['Inspect weapon', 'KeyY'],
   pause: ['Pause', 'KeyP'], skip: ['Skip tutorial', 'KeyT'],
+  // key stand-ins for the mouse buttons, unbound by default: 'Act…' is a code no physical key sends
+  fire: ['Fire (key)', 'ActFire'], ads: ['Aim (key)', 'ActAim'],
 };
+// one click in SETTINGS -> CONTROLS for laptop trackpads: a two-finger (right) click can't be held
+// while looking, and a two-finger swipe scrolls, so aim goes on a key as a toggle and the wheel is off
+export const TRACKPAD_PRESET = { toggleAds: true, wheelSwitch: false, adsKey: 'AltLeft' };
 // controller: action -> [label, default button index in the standard mapping]
 export const PAD_ACTIONS = {
   jump: ['Jump / climb over', 0], crouch: ['Crouch / slide', 1], use: ['Use, or reload', 2], nextWeapon: ['Next weapon', 3],
@@ -36,7 +41,7 @@ export const Settings = {
   KEY: 'iv_settings',
   DEFAULTS: {
     sens: 1, vol: 0.7, volMusic: 0.6, volSfx: 1, volVoice: 1, fov: 78, invertY: false, quality: 'auto',
-    padSens: 1, difficulty: 'veteran', toggleAds: false, holdCrouch: false,
+    padSens: 1, difficulty: 'veteran', toggleAds: false, holdCrouch: false, wheelSwitch: true,
     colorblind: false, subScale: 1, reduceShake: false, reduceFlash: false, music: true,
   },
   data: null, binds: {}, pad: {}, listeners: [],
@@ -76,7 +81,8 @@ export const Settings = {
   bind(action, code) {
     // a key can only do one thing: whoever had it gets this action's old key
     const other = Object.keys(this.binds).find(a => a !== action && this.binds[a] === code);
-    if (other) this.binds[other] = this.binds[action];
+    // (fire and aim may have no key to hand over: then the other action is left unbound)
+    if (other) this.binds[other] = this.binds[action].startsWith('Act') ? '' : this.binds[action];
     this.binds[action] = code;
     this.remap(); this.save();
   },
@@ -85,13 +91,20 @@ export const Settings = {
     if (other) this.pad[other] = this.pad[action];
     this.pad[action] = btn; this.save();
   },
+  // take an action's key away (only fire and aim start without one)
+  unbind(action) { this.binds[action] = ACTIONS[action][1]; this.remap(); this.save(); },
+  trackpadPreset() {
+    this.bind('ads', TRACKPAD_PRESET.adsKey);
+    this.set('toggleAds', TRACKPAD_PRESET.toggleAds); this.set('wheelSwitch', TRACKPAD_PRESET.wheelSwitch);
+  },
+  trackpadOn() { return this.data.toggleAds === TRACKPAD_PRESET.toggleAds && this.data.wheelSwitch === TRACKPAD_PRESET.wheelSwitch && !this.binds.ads.startsWith('Act'); },
   resetBinds() {
     for (const a in ACTIONS) this.binds[a] = ACTIONS[a][1];
     for (const a in PAD_ACTIONS) this.pad[a] = PAD_ACTIONS[a][1];
     this.remap(); this.save();
   },
   keyName(code) {
-    if (!code) return '—';
+    if (!code || code.startsWith('Act')) return '—';
     return code.replace(/^Key/, '').replace(/^Digit/, '').replace('ShiftLeft', 'L-SHIFT').replace('ShiftRight', 'R-SHIFT').replace('ControlLeft', 'L-CTRL').replace('ControlRight', 'R-CTRL')
       .replace('AltLeft', 'L-ALT').replace('AltRight', 'R-ALT').replace(/^Arrow/, '').toUpperCase();
   },
@@ -118,7 +131,9 @@ export const SettingsUI = {
     addEventListener('keydown', (e) => {
       if (!this.capture || this.capture.pad) return;
       e.preventDefault(); e.stopImmediatePropagation();
-      if (e.code !== 'Escape') Settings.bind(this.capture.action, e.code);
+      const act = this.capture.action;
+      if ((e.code === 'Backspace' || e.code === 'Delete') && ACTIONS[act][1].startsWith('Act')) Settings.unbind(act);
+      else if (e.code !== 'Escape') Settings.bind(act, e.code);
       this.capture = null; this.render();
     }, true);
   },
@@ -170,9 +185,11 @@ export const SettingsUI = {
         const cap = this.capture && this.capture.pad && this.capture.action === a;
         return `<div class="bindRow"><span>${label}</span><button class="small ${cap ? '' : 'ghost'}" data-padbind="${a}">${cap ? 'PRESS A BUTTON…' : PAD_NAMES[S.pad[a]] || 'BTN ' + S.pad[a]}</button></div>`;
       }).join('');
-      body = this.row('HOLD TO AIM', `<button class="small ghost" data-toggle="toggleAds">${d.toggleAds ? 'TOGGLE' : 'HOLD'}</button>`, 'Hold: aim while the button is down. Toggle: press once to aim, again to stop.')
+      body = this.row('TRACKPAD', `<button class="small ${S.trackpadOn() ? '' : 'ghost'}" data-trackpad>${S.trackpadOn() ? 'PRESET APPLIED' : 'APPLY PRESET'}</button>`, `For a laptop trackpad: aim moves to ${S.keyName(TRACKPAD_PRESET.adsKey)} as a toggle and scrolling no longer switches weapon. Fire stays on click (press, don't tap).`)
+        + this.row('HOLD TO AIM', `<button class="small ghost" data-toggle="toggleAds">${d.toggleAds ? 'TOGGLE' : 'HOLD'}</button>`, 'Hold: aim while the button is down. Toggle: press once to aim, again to stop.')
         + this.row('CROUCH', `<button class="small ghost" data-toggle="holdCrouch">${d.holdCrouch ? 'HOLD' : 'TOGGLE'}</button>`)
-        + `<h3>KEYBOARD</h3><div class="bindGrid">${keys}</div><div class="hint">Weapon slots stay on 1, 2, 3 and the mouse wheel. Fire and aim stay on the mouse buttons.</div>`
+        + this.row('SCROLL TO SWITCH WEAPON', this.check('wheelSwitch'), 'One weapon per scroll or swipe.')
+        + `<h3>KEYBOARD</h3><div class="bindGrid">${keys}</div><div class="hint">Weapon slots stay on 1, 2, 3. The mouse buttons always fire and aim; Fire (key) and Aim (key) add a key for each — Backspace while rebinding clears it.</div>`
         + `<h3>CONTROLLER</h3><div class="bindGrid">${pads}</div><div class="hint">Sticks stay as they are: left moves, right looks.</div>`
         + `<div class="setFoot"><button class="small ghost" data-resetbinds>RESET ALL BINDINGS</button></div>`;
     } else if (this.tab === 'audio') {
@@ -207,6 +224,7 @@ export const SettingsUI = {
     } else if (ds.toggle) S.set(ds.toggle, !S.data[ds.toggle]);
     else if (ds.bind) this.capture = { action: ds.bind };
     else if (ds.padbind) { this.capture = { action: ds.padbind, pad: true, armed: false }; setTimeout(() => { if (this.capture) this.capture.armed = true; }, 250); }
+    else if (ds.trackpad !== undefined) S.trackpadPreset();
     else if (ds.resetbinds !== undefined) S.resetBinds();
     else if (t.id === 'settingsBack') { this.close(); return; }
     else return;

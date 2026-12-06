@@ -62,6 +62,33 @@ test('settings: a rebound key drives its action and the old key stops', async ()
   eq(r.skipMoved, 'KeyR', 'the action that had the key gets the old one'); eq(r.hint, 'T');
 });
 
+test('trackpad: a swipe switches one weapon, and fire and aim work from keys', async () => {
+  await need('survival');
+  const r = await page.evaluate(() => {
+    const { Settings } = IV, inp = game.input, out = {};
+    const wheel = (dy, o = {}) => { dispatchEvent(new WheelEvent('wheel', { deltaY: dy, ...o })); const w = inp.wheel; inp.endFrame(); return w; };
+    const pause = () => { inp.wheelAt = inp.wheelStepAt = -1e9; }; // as if the fingers had been off the pad a while
+    const key = (type, code) => dispatchEvent(new KeyboardEvent(type, { code }));
+    pause();
+    // a swipe: forty small events in a row, then the same again after a pause
+    let steps = 0; for (let i = 0; i < 40; i++) steps += wheel(12); out.swipe = steps;
+    pause(); out.next = wheel(-3); out.pinch = wheel(40, { ctrlKey: true }); out.sideways = wheel(5, { deltaX: 60 });
+    pause(); Settings.set('wheelSwitch', false); out.off = wheel(100); Settings.set('wheelSwitch', true);
+    // keys standing in for the mouse buttons
+    out.unbound = Settings.keyName(Settings.binds.ads);
+    Settings.bind('fire', 'KeyK'); key('keydown', 'KeyK'); out.fireDown = inp.mouse[0] && inp.mousePressed[0]; key('keyup', 'KeyK'); out.fireUp = !inp.mouse[0];
+    Settings.trackpadPreset(); out.preset = Settings.trackpadOn() && Settings.binds.ads === 'AltLeft' && !Settings.data.wheelSwitch;
+    key('keydown', 'AltLeft'); key('keyup', 'AltLeft'); out.aimOn = inp.mouse[2];
+    key('keydown', 'AltLeft'); key('keyup', 'AltLeft'); out.aimOff = !inp.mouse[2];
+    Settings.resetBinds(); Settings.set('toggleAds', false); Settings.set('wheelSwitch', true);
+    key('keydown', 'KeyK'); out.cleared = !inp.mouse[0]; key('keyup', 'KeyK'); inp.endFrame();
+    return out;
+  });
+  eq(r.swipe, 1, 'one step per swipe'); eq(r.next, -1, 'a new gesture steps again'); eq(r.pinch, 0); eq(r.sideways, 0); eq(r.off, 0);
+  eq(r.unbound, '—');
+  assert(r.fireDown && r.fireUp && r.preset && r.aimOn && r.aimOff && r.cleared, 'key stand-ins: ' + JSON.stringify(r));
+});
+
 test('settings: opens from the pause menu and difficulty changes damage taken', async () => {
   await need('survival');
   const r = await page.evaluate(() => {

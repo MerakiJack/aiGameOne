@@ -66,6 +66,7 @@ Every key can be rebound in **SETTINGS → CONTROLS**. These are the defaults.
 | Mouse | Look / aim |
 | Left mouse | Fire |
 | Right mouse | Aim down sights (hold, or toggle in Settings) |
+| Unbound | **Fire (key)** and **Aim (key)**: optional keys that do what the mouse buttons do |
 | `Shift` | Sprint |
 | `C` | Crouch (slide if pressed while sprinting) |
 | `Space` | Jump; vault low cover or pull yourself up a ledge when you're against one |
@@ -73,7 +74,7 @@ Every key can be rebound in **SETTINGS → CONTROLS**. These are the defaults.
 | `Z` / `X` | Lean left / right |
 | `R` | Reload |
 | `Y` | Inspect your weapon |
-| `1` `2` `3` / `Q` / wheel | Switch weapon |
+| `1` `2` `3` / `Q` / wheel | Switch weapon (one per scroll; the wheel can be turned off in Settings) |
 | `G` | Throw a grenade |
 | `B` | Change grenade type (frag, smoke, flash) |
 | `V` | Melee. From behind, on a raider who hasn't noticed you, it's a silent takedown |
@@ -85,6 +86,10 @@ Every key can be rebound in **SETTINGS → CONTROLS**. These are the defaults.
 | `Tab` | Inventory: use or drop what's in your bag |
 | `M` | Full map. Click it to place a ping |
 | `Esc` / `P` | Pause (Settings are reachable from the pause menu) |
+
+### Trackpads
+
+On a laptop trackpad, open **SETTINGS → CONTROLS** and press **APPLY PRESET** next to **TRACKPAD**. It puts aim on Left Alt (Option on a Mac) as a toggle and stops scrolling from switching weapon; use `1` `2` `3` or `Q` instead. Fire stays on click: press the pad down rather than tapping, because a tap can't be held for automatic fire. You can also bind **Fire (key)** and **Aim (key)** to any keys yourself.
 
 ## Controller
 
