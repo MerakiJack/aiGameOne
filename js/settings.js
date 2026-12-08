@@ -40,7 +40,7 @@ export const PAD_NAMES = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'BACK', 'S
 export const Settings = {
   KEY: 'iv_settings',
   DEFAULTS: {
-    sens: 1, vol: 0.7, volMusic: 0.6, volSfx: 1, volVoice: 1, fov: 78, invertY: false, quality: 'auto',
+    sens: 1, vol: 0.7, volMusic: 0.6, volSfx: 1, volVoice: 1, fov: 78, invertY: false, quality: 'auto', artStyle: 'realistic',
     padSens: 1, difficulty: 'veteran', toggleAds: false, holdCrouch: false, wheelSwitch: true,
     colorblind: false, subScale: 1, reduceShake: false, reduceFlash: false, music: true,
   },
@@ -55,6 +55,7 @@ export const Settings = {
     for (const a in ACTIONS) this.binds[a] = (saved.binds && typeof saved.binds[a] === 'string') ? saved.binds[a] : ACTIONS[a][1];
     for (const a in PAD_ACTIONS) this.pad[a] = (saved.padBinds && Number.isInteger(saved.padBinds[a])) ? saved.padBinds[a] : PAD_ACTIONS[a][1];
     if (!DIFFICULTY[this.data.difficulty]) this.data.difficulty = 'veteran';
+    if (this.data.artStyle !== 'anime') this.data.artStyle = 'realistic';
     this.remap();
     return this.data;
   },
@@ -200,7 +201,9 @@ export const SettingsUI = {
     } else if (this.tab === 'video') {
       body = this.row('FIELD OF VIEW', this.slider('fov', 60, 110, 1, v => v + '°'))
         + this.row('GRAPHICS', this.cycle('quality', [['auto', 'AUTO'], ['low', 'LOW'], ['medium', 'MEDIUM'], ['high', 'HIGH']]),
-          { auto: 'Auto: full effects, with resolution lowered automatically when frames are slow.', low: 'Low: no post-processing, small shadow map, lower resolution, fewer scattered rocks.', medium: 'Medium: bloom and tone mapping without ambient occlusion.', high: 'High: everything on at full resolution. No automatic scaling.' }[d.quality] || '');
+          { auto: 'Auto: full effects, with resolution lowered automatically when frames are slow.', low: 'Low: no post-processing, small shadow map, lower resolution, fewer scattered rocks.', medium: 'Medium: bloom and tone mapping without ambient occlusion.', high: 'High: everything on at full resolution. No automatic scaling.' }[d.quality] || '')
+        + this.row('ART STYLE', this.cycle('artStyle', [['realistic', 'REALISTIC'], ['anime', 'ANIME MMO']]),
+          d.artStyle === 'anime' ? 'Anime MMO: cel shading, ink outlines, bright colour and damage numbers, and everyone you meet is an anime heroine. Looks only: the fight is the same. People already on the map change at the next deployment.' : 'Realistic: the game as designed.');
     } else {
       body = this.row('COLOURBLIND-SAFE MARKERS', this.check('colorblind'), 'Hostiles become orange diamonds and friendlies blue circles on the map, name tags and hit markers, instead of red against green.')
         + this.row('SUBTITLE SIZE', this.cycle('subScale', [[1, 'NORMAL'], [1.3, 'LARGE'], [1.7, 'VERY LARGE']]))

@@ -10,6 +10,7 @@ import { Perks } from './progress.js';
 import { allyTargetFor } from './missions.js';
 import { Weather } from './events.js';
 import { Coop } from './coop.js';
+import { Anime } from './anime.js';
 // Hostile soldier AI
 
 export const EnemyMats = (() => {
@@ -114,6 +115,8 @@ export class Enemy {
       handguard: new THREE.CylinderGeometry(0.03, 0.03, 0.26, 8).rotateX(Math.PI / 2),
       barrel: new THREE.CylinderGeometry(0.011, 0.011, 0.18, 6).rotateX(Math.PI / 2),
     });
+    // the anime art style builds a different figure on the same skeleton, in the same kit colours
+    if (Anime.on) { Anime.build(this, { M, U, PA, VE, HE, BA, TM, T, seed: this.lookSeed(), gun: (torso) => this.buildGun(torso, M) }); return; }
     const add = (parent, geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => {
       const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = true; parent.add(m); return m;
     };
@@ -181,7 +184,24 @@ export class Enemy {
       const ant = add(torso, new THREE.CylinderGeometry(0.006, 0.008, 0.6, 4), M.gun, -0.11, 0.78, 0.25); // radio antenna
       ant.rotation.z = 0.12;
     }
-    // rifle
+    const { gun, muzzle } = this.buildGun(torso, M);
+
+    // ~35 parts -> about a dozen draw calls (per animated section, per material)
+    if (T === 2) { body.scale.setScalar(1.07); helmet.scale.set(1.12, 1.0, 1.15); }  // bigger and closed helmet
+    mergeStatic(root, [helmet]);
+    this.mesh = root; this.body = body; this.legs = legs; this.torso = torso; this.head = head;
+    this.helmet = helmet; this.muzzle = muzzle; this.gun = gun;
+    root.position.copy(this.pos);
+    this.g.scene.add(root);
+  }
+
+  // the rifle, in the hands: shared by both art styles
+  buildGun(torso, M) {
+    const G = Enemy.geo;
+    const bx = (w, h, d) => roundBoxGeo(w, h, d, Math.min(0.02, Math.min(w, h, d) * 0.3), 0.3);
+    const add = (parent, geo, mat, x, y, z, rx = 0) => {
+      const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, 0, 0); m.castShadow = true; parent.add(m); return m;
+    };
     const gun = new THREE.Group(); gun.position.set(0.14, 0.38, -0.3); torso.add(gun);
     add(gun, bx(0.055, 0.09, 0.3), M.gun, 0, 0, -0.02);               // receiver
     add(gun, G.handguard, M.gun, 0, 0.005, -0.3);
@@ -194,15 +214,10 @@ export class Enemy {
     // weapon light, only lit on night raids
     const lamp = new THREE.Mesh(Enemy.lampGeo || (Enemy.lampGeo = new THREE.SphereGeometry(0.035, 8, 6)), Enemy.lampMat || (Enemy.lampMat = new THREE.MeshBasicMaterial({ color: 0xfff1c8 })));
     lamp.position.set(0.04, -0.03, -0.42); lamp.visible = !!this.g.nightRaid && this.g.mode === 'raid'; gun.add(lamp);
-
-    // ~35 parts -> about a dozen draw calls (per animated section, per material)
-    if (T === 2) { body.scale.setScalar(1.07); helmet.scale.set(1.12, 1.0, 1.15); }  // bigger and closed helmet
-    mergeStatic(root, [helmet]);
-    this.mesh = root; this.body = body; this.legs = legs; this.torso = torso; this.head = head;
-    this.helmet = helmet; this.muzzle = muzzle; this.gun = gun;
-    root.position.copy(this.pos);
-    this.g.scene.add(root);
+    return { gun, muzzle };
   }
+  // which face and hair this one gets in the anime style: null is anyone's guess, a number is always the same person
+  lookSeed() { return null; }
 
   headY() { return lerp(1.68, 1.18, this.crouch); }
 

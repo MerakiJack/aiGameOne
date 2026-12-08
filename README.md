@@ -346,8 +346,18 @@ A banner warns you when each tier first moves in. After that, a growing share of
 - **Game:** difficulty (Recruit, Veteran, Hardcore: damage taken, raider accuracy, health regeneration, loot and XP), aim toggle, hold-to-crouch.
 - **Controls:** rebind every key and controller button; sensitivity; invert Y.
 - **Audio:** separate master, music, effects and voice volumes.
-- **Video:** field of view and a graphics preset (Auto, Low, Medium, High).
+- **Video:** field of view, a graphics preset (Auto, Low, Medium, High) and an art style (Realistic, or Anime MMO: see below).
 - **Accessibility:** colourblind-safe HUD colours, subtitle size, reduced camera shake, reduced flashes.
+
+### Art style: Anime MMO
+
+**Settings → Video → Art style** switches the look of the whole game (`js/anime.js`). It changes nothing about the fight: skeletons, hitboxes, weapons and AI are the same.
+
+- **Characters:** every raider, specialist, warlord, survivor, guard and co-op partner is built as an anime heroine instead: painted eyes that blink, bright hair (long, twin tails, ponytail, bob or buns, some with cat ears) that swings as she runs, a beret, sailor collar, skirt and thigh-high socks. Tiers and factions still read at a glance, because the kit keeps its colours: enforcers wear grey with goggles, elites black with glowing horns, a faction's people its shirt and ribbon. A named survivor has the same face every raid. Dogs stay dogs.
+- **Picture:** cel shading on characters, ink outlines drawn from the depth buffer, a brighter and more saturated grade, no film grain. The outlines and grade are post-processing, so this style keeps post-processing on even at Low graphics.
+- **Damage numbers** float off every bullet hit; headshots are larger and gold.
+
+Characters are styled when they're built, so anyone already on the map keeps their look until the next deployment. Names, dialogue and voices are unchanged.
 
 ### Three districts
 
@@ -620,6 +630,7 @@ js/props.js       palm trees, power lines, barrels, tires, rubble piles
 js/effects.js     particles, decals, tracers, explosions
 js/graphics.js    sky lighting, time of day, contact shadows, scattered detail, weathering and anti-tiling shaders, dust, resolution scaling
 js/post.js        HDR render target, ambient occlusion, bloom, tone mapping and film grade
+js/anime.js       the Anime MMO art style: heroine character models, cel materials, damage numbers
 js/weapons.js     weapon stats, first-person viewmodels, firing/reload logic, casings
 js/enemies.js     soldier model and AI: patrols, stealth states, combat, physics deaths
 js/foes.js        specialists (sniper, rusher, heavy, shield), attack dogs, the three warlords

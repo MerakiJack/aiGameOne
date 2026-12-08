@@ -4,6 +4,7 @@ import { Enemy, EnemyMats } from './enemies.js';
 import { FACTIONS, NPCS, bagAdd, bagCount } from './world.js';
 import { bagLimit } from './upgrades.js';
 import { Coop } from './coop.js';
+import { Anime } from './anime.js';
 // Survivors (talkable NPCs that can turn hostile), loot containers and extraction zones.
 
 export class Survivor extends Enemy {
@@ -26,6 +27,13 @@ export class Survivor extends Enemy {
     this.makeTag();
   }
 
+  // a named survivor is the same person every time you meet her; guards are whoever's on shift
+  lookSeed() {
+    if (Survivor._guard) return null;
+    let h = 2166136261; for (const ch of Survivor._def.name) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+    return h >>> 0;
+  }
+
   buildModel() {
     super.buildModel();
     const def = Survivor._def, guard = Survivor._guard, M = EnemyMats();
@@ -39,7 +47,8 @@ export class Survivor extends Enemy {
       else if (civ && o.material === M.mask) o.material = M.skin;
       else if (o.material === M.band) o.material = cap;
     });
-    if (civ) {
+    if (civ && Anime.gear(this, 'bare')) Anime.gear(this, 'bow', cap);   // anime style: hair down, a ribbon in her colour
+    else if (civ) {
       this.helmet.visible = false;
       const hat = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.07, 0.26), cap);
       hat.position.set(0, 0.31, 0); hat.castShadow = true; this.head.add(hat);
