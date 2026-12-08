@@ -104,7 +104,10 @@ export const Post = {
     // final picture
     this.mOut = mat(`uniform sampler2D tScene; uniform sampler2D tBloom; uniform sampler2D tAO; uniform sampler2D tDepth;
       uniform float bloom; uniform float aoOn; uniform float time; uniform float sat; uniform float grain; uniform vec3 tint; uniform float vig;
+      uniform float anime; uniform vec2 nearFar; uniform vec2 px;
       varying vec2 vUv;
+      // 1 / view depth: linear across the screen on any flat surface, so only real edges stand out
+      float invZ(vec2 uv) { float z = texture2D(tDepth, uv).x * 2.0 - 1.0; return (nearFar.y + nearFar.x - z * (nearFar.y - nearFar.x)) / (2.0 * nearFar.x * nearFar.y); }
       float hash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
       void main(){
         vec3 c = texture2D(tScene, vUv).rgb;
@@ -119,12 +122,25 @@ export const Post = {
           c = toneMapping(c);
         #endif
         c = clamp(c, 0.0, 1.0);
-        // film grade: a touch more contrast through the mid-tones, a time-of-day tint in the shadows
-        vec3 s = c * c * (3.0 - 2.0 * c);
-        c = mix(c, s, 0.38);
-        float l2 = dot(c, vec3(0.2126, 0.7152, 0.0722));
-        c = mix(c, c * tint, (1.0 - l2) * 0.5);
-        c = mix(vec3(l2), c, sat);
+        float l2;
+        if (anime > 0.5) {
+          // anime grade: lifted shadows, strong clean colour, then ink lines wherever depth breaks
+          c = pow(c, vec3(0.84));
+          l2 = dot(c, vec3(0.2126, 0.7152, 0.0722));
+          c = clamp(mix(vec3(l2), c, 1.42 * sat), 0.0, 1.0);
+          float wc = invZ(vUv), wl = invZ(vUv - vec2(px.x, 0.0)), wr = invZ(vUv + vec2(px.x, 0.0)), wd = invZ(vUv - vec2(0.0, px.y)), wu = invZ(vUv + vec2(0.0, px.y));
+          float near = max(max(max(wl, wr), max(wd, wu)), wc);
+          float edge = smoothstep(0.006, 0.02, (abs(wl + wr - 2.0 * wc) + abs(wd + wu - 2.0 * wc)) / near);
+          edge *= smoothstep(1.0 / 130.0, 1.0 / 55.0, near);
+          c = mix(c, c * vec3(0.16, 0.1, 0.2), edge * 0.88);
+        } else {
+          // film grade: a touch more contrast through the mid-tones, a time-of-day tint in the shadows
+          vec3 s = c * c * (3.0 - 2.0 * c);
+          c = mix(c, s, 0.38);
+          l2 = dot(c, vec3(0.2126, 0.7152, 0.0722));
+          c = mix(c, c * tint, (1.0 - l2) * 0.5);
+          c = mix(vec3(l2), c, sat);
+        }
         vec2 q = vUv - 0.5;
         c *= 1.0 - vig * smoothstep(0.25, 0.95, dot(q, q) * 2.0);
         gl_FragColor = linearToOutputTexel(vec4(c, 1.0));
@@ -134,7 +150,9 @@ export const Post = {
       tScene: { value: null }, tBloom: { value: null }, tAO: { value: null }, tDepth: { value: null },
       bloom: { value: 0.55 }, aoOn: { value: 0 }, time: { value: 0 }, sat: { value: 1.04 }, grain: { value: this.lite ? 0.0 : 0.028 },
       tint: { value: new THREE.Color(1, 1, 1) }, vig: { value: 0.22 },
+      anime: { value: 0 }, nearFar: { value: new THREE.Vector2(0.1, 400) }, px: { value: new THREE.Vector2() },
     });
+    this.baseGrain = this.mOut.uniforms.grain.value;
     this.mOut.toneMapped = true;
     this.on = true; this.available = true;
     this.resize(game);
@@ -151,15 +169,26 @@ export const Post = {
     const rt = (tw, th, opts) => { const t = new THREE.WebGLRenderTarget(Math.max(1, tw | 0), Math.max(1, th | 0), Object.assign({ type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false }, opts)); this.targets.push(t); return t; };
     this.targets = [];
     this.scene = rt(w, h, { depthBuffer: true, samples: this.lite ? 2 : 4 });
-    if (this.ao) {
+    if (this.ao || this.outline) {
       this.scene.depthTexture = new THREE.DepthTexture(w, h);
       this.scene.depthTexture.minFilter = this.scene.depthTexture.magFilter = THREE.NearestFilter;
+    }
+    if (this.ao) {
       const nf = { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter };
       this.aoA = rt(w / 2, h / 2, nf); this.aoB = rt(w / 2, h / 2, nf);
     }
     this.chain = [];
     let bw = w / 2, bh = h / 2;
     for (let i = 0; i < this.levels; i++) { this.chain.push({ down: rt(bw, bh), up: i < this.levels - 1 ? rt(bw, bh) : null }); bw /= 2; bh /= 2; }
+  },
+
+  // The anime art style: ink outlines from the depth buffer and a brighter, more saturated grade,
+  // with the film grain and most of the vignette taken off.
+  setAnime(on) {
+    if (!this.available) return;
+    const U = this.mOut.uniforms;
+    if (on !== !!this.outline) { this.outline = on; this.size.set(0, 0); }   // the outlines need the depth texture: reallocate
+    U.anime.value = on ? 1 : 0; U.grain.value = on ? 0 : this.baseGrain; U.vig.value = on ? 0.1 : 0.22; U.bloom.value = on ? 0.7 : 0.55;
   },
 
   pass(r, material, target) {
@@ -217,6 +246,7 @@ export const Post = {
     }
 
     U.tScene.value = this.scene.texture; U.tBloom.value = small.texture;
+    if (this.outline) { U.tDepth.value = this.scene.depthTexture; U.nearFar.value.set(game.camera.near, game.camera.far); U.px.value.set(0.0027 * this.size.y / this.size.x, 0.0027); }   // line weight follows the picture's height, not its pixel count
     U.time.value = (U.time.value + 0.016) % 100;
     this.pass(r, this.mOut, null);
   },

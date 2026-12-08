@@ -9,6 +9,7 @@ import { buildMap, buildStatic, disposeMap, validateLevel } from './level.js';
 import { Effects } from './effects.js';
 import { Graphics } from './graphics.js';
 import { Post } from './post.js';
+import { Anime } from './anime.js';
 import { Arsenal } from './weapons.js';
 import { ENEMY_TIERS } from './enemies.js';
 import { BOSSES, Foes } from './foes.js';
@@ -318,6 +319,7 @@ export class GameApp {
     for (const e of this.enemies || []) e.dispose();
     this.enemies = [];
     Graphics.onMap(this);
+    Anime.apply(this);
     Bus.emit('map', this);
   }
 
@@ -385,7 +387,7 @@ export class GameApp {
     if (!Voice.enabled) Voice.stop();
     document.documentElement.classList.toggle('cb', !!s.colorblind);
     document.documentElement.style.setProperty('--subScale', s.subScale || 1);
-    if (!k || k === 'quality') this.applyQuality();
+    if (!k || k === 'quality' || k === 'artStyle') this.applyQuality();
     if (k === 'showStats') Stats.apply(this);
     if (this.hud) { this.hud.lastPrompt = null; this.hud.lastLow = null; this.hud.lastStreak = null; this.hud.ammoDirty = true; }
     for (const sv of this.survivors || []) { sv.tagState = ''; }
@@ -398,12 +400,13 @@ export class GameApp {
     G.basePR = pr; G.autoScale = q === 'auto'; G.scale = 1; G.trial = null; G.failed = 0; G.density = q === 'low' ? 0.4 : q === 'medium' ? 0.75 : 1;
     r.setPixelRatio(pr); r.setSize(innerWidth, innerHeight);
     if (Post.available) {
-      Post.on = q !== 'low';
+      Post.on = q !== 'low' || Anime.on;   // the anime style is mostly post-processing (outlines, grade)
       const ao = (q === 'high' || q === 'auto') && !Post.lite;
       if (ao !== Post.ao) { Post.ao = ao; Post.size.set(0, 0); }
       if (!ao) Post.mOut.uniforms.aoOn.value = 0;
     }
     const size = q === 'low' ? 1024 : q === 'high' ? 4096 : 2048;
+    Anime.apply(this);
     if (this.sun && this.sun.shadow.mapSize.x !== size) { this.sun.shadow.mapSize.set(size, size); if (this.sun.shadow.map) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null; } }
   }
 
@@ -560,6 +563,7 @@ export class GameApp {
       this.effects.blood(pt, dir, best.head);
       Sound.flesh(best.head);
       const killed = bestE.takeDamage(dmg, best.head, dir, 'bullet');
+      Anime.hit(this, pt, dmg, best.head, killed);
       this.hud.hitmarker(killed, best.head);
       Sound.hitmarker(killed);
       if (killed && !(bestE instanceof Survivor)) this.onKill(bestE, best.head, def.name);

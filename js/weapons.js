@@ -1,4 +1,4 @@
-import './post.js';   // load order: see main.js
+import './anime.js';   // load order: see main.js
 import { Bus, TAU, V3, canvasTexture, clamp, damp, lerp, rand, rnd, roundBoxGeo, smooth } from './util.js';
 import { Sound } from './audio.js';
 import { Tex } from './textures.js';

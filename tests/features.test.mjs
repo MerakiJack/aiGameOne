@@ -384,6 +384,54 @@ test('warlords: each has his own trick and a unique drop; killing one is recorde
   noErrors();
 });
 
+test('art style: ANIME MMO rebuilds everyone as a cel-shaded heroine on the same rig, and switches back', async () => {
+  await fresh(); await survival();
+  const r = await page.evaluate(() => {
+    const { Settings, Foes, Anime, Post, V3 } = IV, g = game, out = {};
+    out.before = !Foes.spawn(g, 4, 4, 3, 0).anime && !document.documentElement.classList.contains('anime');
+    Settings.set('artStyle', 'anime');
+    out.cls = document.documentElement.classList.contains('anime'); out.post = !Post.available || (Post.on && Post.outline && Post.mOut.uniforms.anime.value === 1);
+    const made = [[0], [1], [2], [0, 'rusher'], [0, 'heavy'], [0, 'sniper'], [1, 'shield']].map(([t, a], i) => Foes.spawn(g, 6 + i, 6, 3, t, a));
+    made.push(Foes.spawnBoss(g, 'moroz', new V3(14, 0, 6), 3, false));
+    out.rig = made.every(e => e.anime && e.legs.length === 2 && e.torso && e.head && e.helmet && e.muzzle && e.gun && e.mesh.parent === g.scene);
+    for (const e of made) e.update = function () { this.animate(0.03, 0); };
+    for (let i = 0; i < 30; i++) { g.update(1 / 30); IV.Bus.emit('frame', g, 1 / 30); }
+    // nothing on them is still lit as a realistic material, and the faces are painted
+    out.cel = made.every(e => { let ok = true; e.mesh.traverse(o => { if (o.isMesh && o.material.isMeshStandardMaterial) ok = false; }); return ok; });
+    out.face = made.every(e => e.anime.face.material.map && e.anime.face.material.isMeshToonMaterial);
+    // same hitboxes: a level shot at head height is a headshot, and it knocks the beret off
+    const e = made[0]; e.pos.set(8, 0, 20); e.crouch = 0;
+    const h = e.rayHit(new V3(8, e.headY(), 10), new V3(0, 0, 1), 50); out.head = !!h && h.head;
+    e.takeDamage(999, true, new V3(0, 0, 1), 'bullet'); out.popped = e.dead && e.helmet.parent === g.scene;
+    for (let i = 0; i < 10; i++) { e.updateDeath(1 / 30); IV.Bus.emit('frame', g, 1 / 30); }
+    out.eyesShut = e.anime.face.material === e.anime.faces.shut;
+    // damage numbers
+    const nr = g.noRender; g.noRender = false; g.camera.updateMatrixWorld(); const f = new V3(0, 0, -5).applyMatrix4(g.camera.matrixWorld);
+    Anime.hit(g, f, 34.4, true, false); g.noRender = nr;
+    const n = document.querySelector('#dmgNums .dmgNum'); out.num = n && n.textContent + ':' + n.className;
+    Settings.set('artStyle', 'realistic');
+    out.after = !Foes.spawn(g, 4, 8, 3, 0).anime && !document.documentElement.classList.contains('anime') && (!Post.available || Post.mOut.uniforms.anime.value === 0) && !document.querySelector('#dmgNums .dmgNum');
+    out.saved = JSON.parse(localStorage.getItem('iv_settings')).artStyle;
+    return out;
+  });
+  assert(r.before, 'realistic by default');
+  assert(r.cls && r.post, 'style applied to page and post-processing: ' + JSON.stringify(r));
+  assert(r.rig, 'every tier, specialist and warlord builds the full rig');
+  assert(r.cel && r.face, 'cel materials and painted faces: ' + JSON.stringify(r));
+  assert(r.head && r.popped && r.eyesShut, 'head hitbox, beret and death: ' + JSON.stringify(r));
+  eq(r.num, '34!:dmgNum crit', 'a headshot pops a critical number');
+  assert(r.after && r.saved === 'realistic', 'switches back: ' + JSON.stringify(r));
+  // the people of the town too, and a named survivor is the same person every raid
+  await page.evaluate(() => IV.Settings.set('artStyle', 'anime'));
+  await raid({ quiet: true });
+  const a = await page.evaluate(() => ({ all: game.survivors.filter(s => !s.isDog).every(s => s.anime), n: game.survivors.length, marlow: JSON.stringify(game.raid.survivorById('marlow').anime.look) }));
+  await raid({ quiet: true });
+  const b = await page.evaluate(() => { const m = JSON.stringify(game.raid.survivorById('marlow').anime.look); IV.Settings.set('artStyle', 'realistic'); return m; });
+  assert(a.all && a.n > 3, 'survivors are anime models: ' + JSON.stringify(a));
+  eq(a.marlow, b, 'Marlow looks the same next raid');
+  noErrors();
+});
+
 const failed = await run('features');
 await browser.close(); server.close();
 process.exit(failed ? 1 : 0);
