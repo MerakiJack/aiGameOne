@@ -7,6 +7,7 @@ import { World } from './world.js';
 import { nameTag } from './missions.js';
 import { Coop } from './coop.js';
 import { GRENADE_FUSE } from './entities.js';
+import { Anime } from './anime.js';
 // Specialists, attack dogs and the district warlords.
 //
 //   SNIPER   holds a rooftop. A glint and a red laser warn you while he lines up; break line of
@@ -92,7 +93,7 @@ export const Foes = {
     e.arch = arch; e.dropGun = ARCH_GUN[arch] || null;
     if (arch === 'rusher') {
       this.recolor(e, M.rusher, M.rusherPants);
-      B(e.head, 0.27, 0.06, 0.29, M.bandana, 0, 0.3, 0);
+      if (!Anime.gear(e, 'bow', M.bandana)) B(e.head, 0.27, 0.06, 0.29, M.bandana, 0, 0.3, 0);
       B(e.gun, 0.05, 0.05, 0.42, EnemyMats().gun, 0, 0.02, -0.38);          // a fat barrel: it's a shotgun
       e.hp = e.maxHp = Math.round(e.maxHp * 0.85);
       e.pushes = 4.5; e.pushSpeed = 1.12; e.runSpeed *= 1.1; e.closeGun = true; e.gunSound = 'shotgun';
@@ -100,9 +101,11 @@ export const Foes = {
     } else if (arch === 'heavy') {
       this.recolor(e, M.heavy, M.heavy);
       e.body.scale.setScalar(1.17);
-      B(e.torso, 0.5, 0.42, 0.09, M.plate, 0, 0.34, -0.21); B(e.torso, 0.46, 0.4, 0.07, M.plate, 0, 0.36, 0.28);
-      for (const sx of [-1, 1]) { B(e.torso, 0.2, 0.09, 0.24, M.plate, sx * 0.28, 0.57, 0, 0, 0, sx * -0.3); B(e.torso, 0.14, 0.24, 0.1, M.plate, sx * 0.13, -0.05, -0.12); }
-      B(e.head, 0.3, 0.2, 0.3, M.plate, 0, 0.22, 0.01); B(e.head, 0.22, 0.07, 0.04, EnemyMats().t2.visor, 0, 0.2, -0.15);
+      if (!Anime.gear(e, 'plates', M.plate)) {
+        B(e.torso, 0.5, 0.42, 0.09, M.plate, 0, 0.34, -0.21); B(e.torso, 0.46, 0.4, 0.07, M.plate, 0, 0.36, 0.28);
+        for (const sx of [-1, 1]) { B(e.torso, 0.2, 0.09, 0.24, M.plate, sx * 0.28, 0.57, 0, 0, 0, sx * -0.3); B(e.torso, 0.14, 0.24, 0.1, M.plate, sx * 0.13, -0.05, -0.12); }
+      }
+      if (!Anime.gear(e, 'headset', M.plate, EnemyMats().t2.visor)) { B(e.head, 0.3, 0.2, 0.3, M.plate, 0, 0.22, 0.01); B(e.head, 0.22, 0.07, 0.04, EnemyMats().t2.visor, 0, 0.2, -0.15); }
       B(e.gun, 0.11, 0.13, 0.15, M.plate, -0.07, -0.08, -0.1);               // belt box
       e.hp = e.maxHp = Math.round(e.maxHp * 2.6 + 90);
       e.armor = 0.55; e.speed *= 0.62; e.runSpeed *= 0.62; e.plants = true; e.noRetreat = true; e.staggerResist = 0.25;
@@ -134,7 +137,8 @@ export const Foes = {
       e.think = function (dt) { if (this.shieldDownT > 0 && this.shieldDownT < 100) this.shieldDownT -= dt; if (this.shieldMesh.visible) this.shieldMesh.rotation.x = damp(this.shieldMesh.rotation.x, this.shieldDownT > 0 || this.blindT > 0 ? 1.1 : 0, 10, dt); if (this.bossThink) this.bossThink(dt); return false; };
     } else if (arch === 'sniper') {
       this.recolor(e, M.sniper, M.sniper);
-      B(e.head, 0.34, 0.26, 0.36, M.hood, 0, 0.2, 0.03); B(e.torso, 0.56, 0.5, 0.2, M.hood, 0, 0.36, 0.2);
+      if (!Anime.gear(e, 'hood', M.hood)) B(e.head, 0.34, 0.26, 0.36, M.hood, 0, 0.2, 0.03);
+      B(e.torso, 0.56, 0.5, 0.2, M.hood, 0, 0.36, 0.2);
       B(e.gun, 0.03, 0.03, 0.5, EnemyMats().gun, 0, 0.012, -0.72);           // long barrel
       B(e.gun, 0.045, 0.045, 0.24, EnemyMats().gun, 0, 0.075, -0.1);         // scope
       e.muzzle.position.z = -0.98;
@@ -196,8 +200,8 @@ export const Foes = {
     const e = new Enemy(g, at.x, at.z, diff, 2);
     if (B.arch) this.apply(e, B.arch);
     this.recolor(e, M.boss, null);
-    this.box(e.torso, 0.5, 0.1, 0.34, M.bossPlate, 0, 0.6, 0);
-    this.box(e.head, 0.06, 0.2, 0.06, M.bossPlate, 0, 0.42, 0);
+    if (!Anime.gear(e, 'mantle', M.bossPlate)) this.box(e.torso, 0.5, 0.1, 0.34, M.bossPlate, 0, 0.6, 0);
+    if (!Anime.gear(e, 'crown', M.bossPlate)) this.box(e.head, 0.06, 0.2, 0.06, M.bossPlate, 0, 0.42, 0);
     e.body.scale.setScalar(1.24);
     e.boss = true; e.bossId = id; e.bossName = B.name; e.arch = B.arch || 'boss'; e.dropGun = B.arch === 'heavy' ? 'lmg' : id === 'moroz' ? 'dmr' : null;
     const scale = survival ? 0.55 + g.wave * 0.035 : g.diffMods().dmg > 1 ? 1.2 : 1;
