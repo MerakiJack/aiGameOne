@@ -1,6 +1,6 @@
 import './upgrades.js';   // load order: see main.js
 import { V3, damp, dampAngle } from './util.js';
-import { Enemy, EnemyMats } from './enemies.js';
+import { Enemy } from './enemies.js';
 import { FACTIONS, NPCS, bagAdd, bagCount } from './world.js';
 import { bagLimit } from './upgrades.js';
 import { Coop } from './coop.js';
@@ -26,28 +26,17 @@ export class Survivor extends Enemy {
     this.makeTag();
   }
 
-  buildModel() {
-    super.buildModel();
-    const def = Survivor._def, guard = Survivor._guard, M = EnemyMats();
-    const S = (c, r = 0.9) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: 0 });
+  // the soldier's body in the faction's shirt; townsfolk go bare-headed under a cap, with no fighting kit
+  outfit(M) {
+    const O = super.outfit(M), def = Survivor._def, guard = Survivor._guard;
+    const S = (c, r = 0.9) => { const k = new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: 0 }); k.vertexColors = true; return k; };   // model meshes: baked shading in the vertex colours
     const shirt = S(guard ? 0x4a3a30 : def.color), cap = S(def.cap, 0.8);
-    const civ = def.civilian && !guard;
-    this.mesh.traverse(o => {
-      if (!o.isMesh) return;
-      if (M.uniforms.includes(o.material)) o.material = shirt;
-      else if (civ && o.material === M.vest) o.material = shirt;
-      else if (civ && o.material === M.mask) o.material = M.skin;
-      else if (o.material === M.band) o.material = cap;
-    });
-    if (civ) {
-      this.helmet.visible = false;
-      const hat = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.07, 0.26), cap);
-      hat.position.set(0, 0.31, 0); hat.castShadow = true; this.head.add(hat);
-      const hair = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.12, 0.08), S(0x2a2018));
-      hair.position.set(0, 0.2, 0.09); this.head.add(hair);
-    } else {
-      this.helmet.material = cap;
-    }
+    O.mats.uniform = shirt; O.mats.band = cap;
+    if (def.civilian && !guard) {
+      Object.assign(O.mats, { vest: null, pack: null, cap, hair: M.hair, eye: M.eye });
+      O.head = 'civilian'; O.hair = def.longHair ? 'hair_long' : 'hair'; O.helmet = 'cap';
+    } else O.mats.helmet = cap;
+    return O;
   }
 
   makeTag() {

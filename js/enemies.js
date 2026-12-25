@@ -2,8 +2,8 @@ import './weapons.js';   // load order: see main.js
 import { Bus, TAU, V3, angleDiff, canvasTexture, clamp, damp, dampAngle, lerp, rand, randi, rayBox, rnd, roundBoxGeo } from './util.js';
 import { Sound } from './audio.js';
 import { Tex } from './textures.js';
+import { Models } from './models.js';
 import { levelAssets } from './level.js';
-import { mergeStatic } from './props.js';
 import { ARCH_NAMES } from './foes.js';
 import { Squad } from './squad.js';
 import { Perks } from './progress.js';
@@ -29,18 +29,22 @@ export const EnemyMats = (() => {
       boot: S(0x1c1a17, 0.7, grain),
       gun: (() => { const k = S(0x2c2e31, 0.5, grain); k.metalness = 0.75; return k; })(),
       band: S(0x8c1d14),
+      scarf: S(0xb0a080, 1), hair: S(0x2a2018, 0.7, grain), eye: S(0xd8d4c8, 0.3, grain),
+      gear: (() => { const k = S(0x26282b, 0.5, grain); k.metalness = 0.6; return k; })(),
       // tier 1 "Enforcer": urban grey kit, plate carrier, goggles, orange armband
       t1: {
         uniform: S(0x464c52), pants: S(0x32363b), vest: S(0x26282b, 0.8), helmet: S(0x2f3337, 0.6),
-        band: S(0xd0661c), lens: new THREE.MeshStandardMaterial({ color: 0x2a1c08, emissive: 0xffa040, emissiveIntensity: 0.6, roughness: 0.3 }),
+        band: S(0xd0661c), scarf: S(0x8a8f92, 1), lens: new THREE.MeshStandardMaterial({ color: 0x2a1c08, emissive: 0xffa040, emissiveIntensity: 0.6, roughness: 0.3 }),
       },
       // tier 2 "Elite": black armour, pauldrons, closed helmet with a glowing red visor
       t2: {
         uniform: S(0x1e1f22), pants: S(0x17181a), vest: S(0x0f1012, 0.6), helmet: S(0x141517, 0.45),
-        band: S(0x7a0f0f), plate: new THREE.MeshStandardMaterial({ color: 0x2b2d31, roughness: 0.45, metalness: 0.5 }),
+        band: S(0x7a0f0f), scarf: S(0x3a3b3e, 1), plate: new THREE.MeshStandardMaterial({ color: 0x2b2d31, roughness: 0.45, metalness: 0.5 }),
         visor: new THREE.MeshStandardMaterial({ color: 0x400806, emissive: 0xff2a18, emissiveIntensity: 1.6, roughness: 0.2 }),
       },
     };
+    // every one of these goes on a Blender model, whose baked shading is in its vertex colours (the rifle's `gun` is not ours)
+    for (const k of [...m.uniforms, ...m.pants, ...Object.values(m.t1), ...Object.values(m.t2), ...Object.keys(m).filter(n => m[n].isMaterial && n !== 'gun').map(n => m[n])]) k.vertexColors = true;
     return m;
   };
 })();
@@ -92,100 +96,49 @@ export class Enemy {
     this.buildModel();
   }
 
-  buildModel() {
-    const M = EnemyMats();
+  // What this figure wears: a material (or null: leave it off) for each slot of the soldier model,
+  // which head and helmet, and the tier kit over it. Survivors dress the same body their own way.
+  outfit(M) {
     const v = randi(0, 2), T = this.tier || 0, TM = T ? M['t' + T] : null;
-    // per-tier materials (tier 0 keeps the original randomised raider kit)
+    // per-tier materials (tier 0 keeps the randomised raider fatigues)
     const U = TM ? TM.uniform : M.uniforms[v], PA = TM ? TM.pants : M.pants[v], VE = TM ? TM.vest : M.vest;
-    const HE = TM ? TM.helmet : M.helmet, BA = TM ? TM.band : M.band;
+    return {
+      tier: T, TM, head: 'soldier', helmet: T === 2 ? 'closed' : 'open',
+      mats: { uniform: U, pants: PA, vest: VE, pack: T === 2 ? null : PA, boot: M.boot, band: TM ? TM.band : M.band, skin: M.skin, mask: M.mask,
+        scarf: TM ? TM.scarf : M.scarf, helmet: TM ? TM.helmet : M.helmet },
+    };
+  }
+
+  // The body is the Blender soldier (tools/blender/characters.py): rigid parts on the rig below.
+  //   body > hip (thigh) > knee (shin, boot)        x2
+  //        > torso (chest, arms, kit) > head > helmet (comes off on a headshot)
+  buildModel() {
+    const M = EnemyMats(), O = this.outfit(M), T = O.tier, TM = O.TM, mats = O.mats;
     const root = new THREE.Group();
-    const body = new THREE.Group(); root.add(body);
-    const bx = (w, h, d) => roundBoxGeo(w, h, d, Math.min(0.02, Math.min(w, h, d) * 0.3), 0.3);
-    const G = Enemy.geo || (Enemy.geo = {
-      // capsules along y; arms are built per soldier from shoulder/elbow/hand points
-      thigh: new THREE.CapsuleGeometry(0.085, 0.3, 3, 8),
-      shin: new THREE.CapsuleGeometry(0.07, 0.3, 3, 8),
-      chest: new THREE.CapsuleGeometry(0.17, 0.3, 4, 10),
-      shoulder: new THREE.SphereGeometry(0.075, 10, 8),
-      hand: new THREE.SphereGeometry(0.048, 8, 6),
-      head: new THREE.SphereGeometry(0.115, 14, 10),
-      neck: new THREE.CylinderGeometry(0.055, 0.06, 0.1, 8),
-      pelvis: new THREE.CylinderGeometry(0.19, 0.18, 0.14, 12),
-      handguard: new THREE.CylinderGeometry(0.03, 0.03, 0.26, 8).rotateX(Math.PI / 2),
-      barrel: new THREE.CylinderGeometry(0.011, 0.011, 0.18, 6).rotateX(Math.PI / 2),
+    const S = Models.build('soldier', mats, {
+      parents: { head: 'torso', shin_l: 'thigh_l', shin_r: 'thigh_r' }, skip: O.head === 'soldier' ? ['helmet'] : ['helmet', 'head'],
     });
-    const add = (parent, geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => {
-      const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = true; parent.add(m); return m;
-    };
-    // legs
-    const legs = [];
-    for (const sx of [-1, 1]) {
-      const hip = new THREE.Group(); hip.position.set(sx * 0.11, 0.9, 0); body.add(hip);
-      add(hip, G.thigh, PA, 0, -0.22, 0);
-      const knee = new THREE.Group(); knee.position.set(0, -0.47, 0); hip.add(knee);
-      add(knee, bx(0.12, 0.11, 0.05), VE, 0, -0.02, -0.075); // knee pad
-      add(knee, G.shin, PA, 0, -0.2, 0);
-      add(knee, bx(0.13, 0.1, 0.26), M.boot, 0, -0.38, -0.045);
-      add(knee, bx(0.135, 0.03, 0.27), M.gun, 0, -0.44, -0.045); // sole
-      legs.push({ hip, knee });
+    const body = S.group, torso = S.parts.torso; root.add(body);
+    const legs = [{ hip: S.parts.thigh_l, knee: S.parts.shin_l }, { hip: S.parts.thigh_r, knee: S.parts.shin_r }];
+    let head = S.parts.head;
+    if (!head) {                                                        // a bare head: townsfolk
+      head = new THREE.Group(); head.position.set(0, 0.62, 0); torso.add(head);
+      Models.add(head, 'civilian', 'head', mats);
+      Models.add(head, 'civilian', O.hair || 'hair', mats);
     }
-    // torso
-    const torso = new THREE.Group(); torso.position.set(0, 0.9, 0); body.add(torso);
-    const pel = add(torso, G.pelvis, PA, 0, 0.04, 0); pel.scale.set(1, 1, 0.72);
-    add(torso, bx(0.42, 0.05, 0.27), M.boot, 0, 0.1, 0); // belt
-    const chest = add(torso, G.chest, U, 0, 0.33, 0); chest.scale.set(1.25, 1, 0.78);
-    add(torso, bx(0.45, 0.34, 0.3), VE, 0, 0.34, 0);
-    for (const px of [-0.12, 0, 0.12]) add(torso, bx(0.1, 0.12, 0.05), VE, px, 0.25, -0.17); // mag pouches
-    add(torso, bx(0.08, 0.1, 0.05), VE, 0.17, 0.43, -0.16); // radio pouch
-    add(torso, bx(0.3, 0.3, 0.12), PA, 0, 0.36, 0.2); // pack
-    add(torso, G.shoulder, U, 0.24, 0.5, 0);
-    add(torso, G.shoulder, U, -0.24, 0.5, 0);
-    // head
-    const head = new THREE.Group(); head.position.set(0, 0.62, 0); torso.add(head);
-    add(head, G.neck, M.skin, 0, 0.03, 0);
-    const skull = add(head, G.head, M.mask, 0, 0.17, 0); skull.scale.set(0.95, 1.08, 1);
-    if (T < 2) add(head, bx(0.15, 0.045, 0.04), M.skin, 0, 0.19, -0.095); // eye slit
-    const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.15, 14, 8, 0, TAU, 0, Math.PI / 2), HE);
-    helmet.position.set(0, 0.22, 0); helmet.scale.set(1.05, 0.9, 1.1); helmet.castShadow = true;
-    head.add(helmet);
-    const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.162, 0.165, 0.025, 14), HE);
-    rim.scale.set(1.05, 1, 1.1); helmet.add(rim);
-    // arms: shoulder -> elbow -> hand, with the hands on the rifle's grip and handguard
-    const limb = (a, b, r, mat) => {
-      const A = new V3(...a), B = new V3(...b);
-      const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, Math.max(0.01, A.distanceTo(B) - r), 3, 8), mat);
-      m.position.copy(A).add(B).multiplyScalar(0.5);
-      m.quaternion.setFromUnitVectors(new V3(0, 1, 0), B.clone().sub(A).normalize());
-      m.castShadow = true; torso.add(m); return m;
-    };
-    const lerp3 = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
-    const R = { sh: [0.24, 0.5, 0.02], el: [0.3, 0.3, -0.07], hand: [0.15, 0.3, -0.22] };   // trigger hand on the grip
-    const L = { sh: [-0.24, 0.5, 0.02], el: [-0.12, 0.31, -0.33], hand: [0.12, 0.345, -0.6] }; // support hand on the handguard
-    for (const A of [R, L]) {
-      limb(A.sh, A.el, 0.058, U);
-      limb(A.el, A.hand, 0.052, U);
-      add(torso, G.hand, M.boot, ...A.hand);
-    }
-    limb(lerp3(L.sh, L.el, 0.35), lerp3(L.sh, L.el, 0.6), 0.064, BA); // armband
-    if (T === 1) {
-      add(torso, bx(0.34, 0.3, 0.06), VE, 0, 0.36, -0.2);               // front plate
-      add(torso, bx(0.22, 0.08, 0.16), VE, 0, 0.56, -0.08);             // throat guard
-      add(head, bx(0.22, 0.06, 0.05), TM.lens, 0, 0.27, -0.13);         // goggles up on the helmet
-      add(head, bx(0.26, 0.025, 0.2), TM.band, 0, 0.255, -0.05);        // goggle strap
-    } else if (T === 2) {
-      add(torso, bx(0.4, 0.36, 0.07), TM.plate, 0, 0.35, -0.2);         // chest plate
-      add(torso, bx(0.36, 0.34, 0.05), TM.plate, 0, 0.36, 0.27);        // back plate over the pack
-      for (const sx of [-1, 1]) add(torso, bx(0.16, 0.07, 0.2), TM.plate, sx * 0.27, 0.56, 0, 0, 0, sx * -0.35); // pauldrons
-      add(head, bx(0.2, 0.05, 0.05), TM.visor, 0, 0.19, -0.105);        // glowing visor
-      add(head, bx(0.24, 0.13, 0.03), TM.plate, 0, 0.12, -0.1);          // face guard below it
-      const ant = add(torso, new THREE.CylinderGeometry(0.006, 0.008, 0.6, 4), M.gun, -0.11, 0.78, 0.25); // radio antenna
-      ant.rotation.z = 0.12;
-    }
+    const helmet = new THREE.Group(); helmet.position.set(0, 0.22, 0); head.add(helmet);
+    if (O.helmet === 'closed') Models.add(helmet, 'kit_t2', 'helmet', { helmet: mats.helmet, plate: TM.plate, visor: TM.visor });
+    else if (O.helmet === 'cap') Models.add(helmet, 'civilian', 'cap', mats);
+    else Models.add(helmet, 'soldier', 'helmet', mats);
+    if (T === 1) {                                                      // plate, throat guard, goggles up on the helmet
+      Models.add(torso, 'kit_t1', 'torso', { vest: mats.vest });
+      Models.add(helmet, 'kit_t1', 'helmet', { strap: M.boot, lensGlow: TM.lens });
+    } else if (T === 2) Models.add(torso, 'kit_t2', 'torso', { plate: TM.plate, antenna: M.gear });   // hard plates, pauldrons, radio whip
+    // buildGun still reaches for these two shared geometries (they go when the rifle becomes a world model)
+    if (!Enemy.geo) Enemy.geo = { handguard: new THREE.CylinderGeometry(0.03, 0.03, 0.26, 8).rotateX(Math.PI / 2), barrel: new THREE.CylinderGeometry(0.011, 0.011, 0.18, 6).rotateX(Math.PI / 2) };
     const { gun, muzzle } = this.buildGun(torso, M);
 
-    // ~35 parts -> about a dozen draw calls (per animated section, per material)
-    if (T === 2) { body.scale.setScalar(1.07); helmet.scale.set(1.12, 1.0, 1.15); }  // bigger and closed helmet
-    mergeStatic(root, [helmet]);
+    if (T === 2) body.scale.setScalar(1.07);
     this.mesh = root; this.body = body; this.legs = legs; this.torso = torso; this.head = head;
     this.helmet = helmet; this.muzzle = muzzle; this.gun = gun;
     root.position.copy(this.pos);
@@ -323,7 +276,7 @@ export class Enemy {
       const hw = new V3(); this.helmet.getWorldPosition(hw);
       this.head.remove(this.helmet);
       this.helmet.position.copy(hw);
-      this.helmet.scale.set(1.05, 0.9, 1.1);
+      this.helmet.scale.setScalar(this.body.scale.x);
       this.g.scene.add(this.helmet);
       this.helmetVel = new V3(dir.x * 3 + rand(-1, 1), rand(3, 5), dir.z * 3 + rand(-1, 1));
       this.helmetSpin = new V3(rand(-10, 10), rand(-10, 10), rand(-10, 10));
