@@ -16,7 +16,7 @@ export const WEAPONS = {
     hip: 0.032, ads: 0.0035, move: 0.035, bloom: 0.006, bloomMax: 0.03,
     recoilV: 0.0105, recoilH: 0.0045, kick: 1, adsFov: 50, adsTime: 0.2,
     range: 220, falloff: [30, 70, 0.7], sound: 'rifle',
-    hipPos: [0.115, -0.135, -0.25], adsPos: [0, -0.09, -0.34], tracerEvery: 3,
+    hipPos: [0.12, -0.145, -0.3], adsPos: [0, -0.09, -0.34], tracerEvery: 3,
   },
   shotgun: {
     name: 'M12 BREACHER', auto: false, rpm: 75, dmg: 17, headMult: 1.5, pellets: 9,
@@ -24,7 +24,7 @@ export const WEAPONS = {
     hip: 0.075, ads: 0.055, move: 0.02, bloom: 0, bloomMax: 0,
     recoilV: 0.05, recoilH: 0.012, kick: 2.2, adsFov: 62, adsTime: 0.22,
     range: 60, falloff: [9, 28, 0.25], sound: 'shotgun',
-    hipPos: [0.115, -0.135, -0.27], adsPos: [0, -0.055, -0.22], tracerEvery: 1,
+    hipPos: [0.12, -0.145, -0.31], adsPos: [0, -0.055, -0.22], tracerEvery: 1,
   },
   pistol: {
     name: 'P9 SIDEARM', auto: false, rpm: 420, dmg: 36, headMult: 2.0, pellets: 1,
@@ -41,7 +41,7 @@ export const WEAPONS = {
     hip: 0.028, ads: 0.008, move: 0.02, bloom: 0.005, bloomMax: 0.035,
     recoilV: 0.0075, recoilH: 0.005, kick: 0.8, adsFov: 58, adsTime: 0.15,
     range: 120, falloff: [12, 35, 0.55], sound: 'smg',
-    hipPos: [0.115, -0.125, -0.26], adsPos: [0, -0.078, -0.33], tracerEvery: 3,
+    hipPos: [0.12, -0.135, -0.3], adsPos: [0, -0.078, -0.33], tracerEvery: 3,
   },
   dmr: {
     name: 'MR-10 MARKSMAN', auto: false, rpm: 240, dmg: 75, headMult: 2.4, pellets: 1,
@@ -67,7 +67,7 @@ export const WEAPONS = {
     hip: 0.05, ads: 0.007, move: 0.05, bloom: 0.004, bloomMax: 0.04,
     recoilV: 0.012, recoilH: 0.007, kick: 1.3, adsFov: 54, adsTime: 0.36, moveMult: 0.9, belt: true,
     range: 240, falloff: [35, 80, 0.75], sound: 'lmg',
-    hipPos: [0.12, -0.15, -0.25], adsPos: [0, -0.108, -0.34], tracerEvery: 2,
+    hipPos: [0.125, -0.16, -0.3], adsPos: [0, -0.108, -0.34], tracerEvery: 2,
   },
 };
 export const WEAPON_ORDER = ['rifle', 'shotgun', 'pistol'];

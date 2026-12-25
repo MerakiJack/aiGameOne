@@ -3,7 +3,6 @@ import { V3, clamp, pick, rand, rnd } from './util.js';
 import { Sound } from './audio.js';
 import { Models } from './models.js';
 import { GRENADE_NAMES, GRENADE_TYPES } from './weapons.js';
-import { Models } from './models.js';
 // Things thrown and dropped in the world: grenades (frag, smoke, flash, fire), ammo and gun pickups.
 
 export const GRENADE_FUSE = { frag: 2.6, smoke: 1.5, flash: 1.7, fire: 9 };

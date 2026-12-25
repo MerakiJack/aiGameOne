@@ -1,7 +1,7 @@
 'use strict';
 // Offline support: serve from the network when possible (so updates show up
 // right away) and fall back to the cached copy when offline.
-const CACHE = 'iron-vanguard-v23';
+const CACHE = 'iron-vanguard-v24';
 // every file the game needs to start offline (tests/static.test.mjs checks this list against index.html and js/main.js)
 const FILES = [
   './', 'index.html', 'style.css', 'manifest.webmanifest',
