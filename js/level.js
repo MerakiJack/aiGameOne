@@ -1,8 +1,9 @@
 import './destruct.js';   // load order: see main.js
 import { TAU, V3, bevelBoxGeo, boxGeo, canvasTexture, pick, rand, rnd, smooth } from './util.js';
 import { Tex } from './textures.js';
-import { Destruct } from './destruct.js';
-import { buildProps, mergeSceneRange, mergeStatic } from './props.js';
+import { Destruct, vmat } from './destruct.js';
+import { Models } from './models.js';
+import { buildProps, mergeSceneRange } from './props.js';
 import { IS_TOUCH } from './touch.js';
 // Builds the map: a walled desert compound with buildings, containers, vehicles and cover.
 
@@ -112,6 +113,17 @@ export function makeKit(scene, colliders) {
     const c = { min: new V3(x0, y0, z0), max: new V3(x1, y1, z1), surf };
     colliders.push(c); return c;
   }
+  // A Blender-made prop (js/models.js) standing at a spot: one mesh per material, merged with the rest of the map later.
+  // mats: { model material: level material }; each is drawn with its vertex-coloured twin (see vmat).
+  function model(asset, part, x, y, z, ry, mats, tex = 1, sx = 1, sy = 1, sz = 1) {
+    for (const name of Models.mats(asset, part)) {
+      if (!mats[name]) continue;
+      const mat = vmat(mats[name]); mat.userData.grime = true;
+      const mesh = new THREE.Mesh(Models.geo(asset, part, name, tex), mat);
+      mesh.position.set(x, y, z); mesh.rotation.y = ry; mesh.scale.set(sx, sy, sz);
+      mesh.castShadow = true; mesh.receiveShadow = true; scene.add(mesh);
+    }
+  }
   // an outside staircase along a wall: solid steps, each low enough to walk up
   function stairs(st) {
     const rise = st.top / st.n, tread = st.run / st.n, cm = (st.c0 + st.c1) / 2, cw = Math.abs(st.c1 - st.c0);
@@ -127,15 +139,10 @@ export function makeKit(scene, colliders) {
     for (const s of [-0.24, 0.24]) addBox(l.x + ax * s + l.nx * 0.07, l.y0, l.z + az * s + l.nz * 0.07, 0.05, H, 0.05, M.darkMetal, nd);
     for (let y = l.y0 + 0.3; y < l.y1 + 0.2; y += 0.32) addBox(l.x + l.nx * 0.07, y, l.z + l.nz * 0.07, l.nx ? 0.035 : 0.5, 0.035, l.nx ? 0.5 : 0.035, M.darkMetal, nd);
   }
-  function cylinder(x, y, z, r, h, mat, seg = 20) {
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, seg), mat);
-    m.position.set(x, y + h / 2, z); m.castShadow = true; m.receiveShadow = true; scene.add(m); return m;
-  }
   // refinery storage tank: a drum with a rim, solid as an eight-sided block
   function tank(t) {
-    cylinder(t.x, 0, t.z, t.r, t.h, M.steel, 28);
-    cylinder(t.x, t.h, t.z, t.r * 0.98, 0.25, M.darkMetal, 28);
-    cylinder(t.x, 0, t.z, t.r + 0.06, 0.5, M.concrete, 28);
+    // modelled 3 m in radius and 6.5 m tall, stretched to this tank
+    model('oiltank', 'body', t.x, 0, t.z, t.x * 0.7 + t.z, { steel: M.steel, darkMetal: M.darkMetal, concrete: M.concrete }, 3, t.r / 3, t.h / 6.5, t.r / 3);
     const k = t.r * 0.72;
     addCollider(t.x - t.r, 0, t.z - k * 0.58, t.x + t.r, t.h + 0.25, t.z + k * 0.58, 'metal');
     addCollider(t.x - k * 0.58, 0, t.z - t.r, t.x + k * 0.58, t.h + 0.25, t.z + t.r, 'metal');
@@ -153,17 +160,13 @@ export function makeKit(scene, colliders) {
     else addCollider(p.x - 0.75, 3.35, p.z - p.len / 2, p.x + 0.75, 4.1, p.z + p.len / 2, 'metal');
   }
   function flareStack(f) {
-    addBox(f.x, 0, f.z, 1.6, 0.5, 1.6, M.concrete);
-    cylinder(f.x, 0.5, f.z, 0.32, 15.5, M.steel, 12);
-    cylinder(f.x, 15.6, f.z, 0.5, 0.5, M.darkMetal, 12);
+    model('flare', 'body', f.x, 0, f.z, 0, { steel: M.steel, darkMetal: M.darkMetal, concrete: M.concrete }, 3);
+    addCollider(f.x - 0.8, 0, f.z - 0.8, f.x + 0.8, 0.5, f.z + 0.8);
     addCollider(f.x - 0.35, 0, f.z - 0.35, f.x + 0.35, 16, f.z + 0.35, 'metal');
   }
   // Haddad's well: a stone ring with a winch frame over it
   function well(w) {
-    cylinder(w.x, 0, w.z, 1.0, 0.75, M.stone, 16);
-    cylinder(w.x, 0.7, w.z, 0.72, 0.07, M.darkMetal, 16);
-    for (const s of [-1, 1]) addBox(w.x + s * 0.95, 0, w.z, 0.14, 2.1, 0.14, M.wood, { collide: false });
-    addBox(w.x, 2.05, w.z, 2.2, 0.14, 0.14, M.wood, { collide: false });
+    model('well', 'body', w.x, 0, w.z, 0, { stone: M.stone, wood: M.wood, darkMetal: M.darkMetal }, 2);
     addCollider(w.x - 1, 0, w.z - 1, w.x + 1, 0.78, w.z + 1, 'concrete');
   }
 
@@ -221,22 +224,13 @@ export function makeKit(scene, colliders) {
 
   function roofClutter(cx, cz, w, d, h, kind) {
     const top = h + 0.3, x0 = cx - w / 2, z0 = cz - d / 2;
-    // water tank on legs
-    const tx = x0 + w - 1.6, tz = z0 + 1.6;
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) addBox(tx + sx * 0.42, top, tz + sz * 0.42, 0.09, 0.55, 0.09, M.darkMetal, { collide: false, sharp: true });
-    const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.58, 1.1, 14), M.tank);
-    tank.position.set(tx, top + 0.55 + 0.55, tz); tank.castShadow = true; tank.receiveShadow = true; scene.add(tank);
-    // AC unit with a fan grille
-    const ax = x0 + 1.7 + (kind % 2) * 2, az = z0 + d - 1.5;
-    addBox(ax, top, az, 0.95, 0.6, 0.65, M.whiteMetal, { collide: false });
-    const fan = new THREE.Mesh(new THREE.CircleGeometry(0.24, 14), M.darkMetal); fan.rotation.x = -Math.PI / 2; fan.position.set(ax, top + 0.605, az); scene.add(fan);
-    // satellite dish on a short pole
-    if (kind % 3 !== 2) {
-      const dx = x0 + w / 2 + (kind % 2 ? 2 : -2), dz = z0 + d / 2;
-      addBox(dx, top, dz, 0.07, 0.8, 0.07, M.darkMetal, { collide: false, sharp: true });
-      const dish = new THREE.Mesh(new THREE.SphereGeometry(0.5, 14, 6, 0, TAU, 0, 0.75), M.whiteMetal);
-      dish.material.side = THREE.DoubleSide; dish.position.set(dx, top + 0.95, dz); dish.rotation.x = 2.2; dish.rotation.z = kind * 0.7; dish.castShadow = true; scene.add(dish);
-    }
+    // water tank on a stand
+    const rk = { tank: M.tank, darkMetal: M.darkMetal, whiteMetal: M.whiteMetal };
+    model('roofkit', 'tank', x0 + w - 1.6, top, z0 + 1.6, kind * 1.3, rk);
+    // air-conditioning unit
+    model('roofkit', 'ac', x0 + 1.7 + (kind % 2) * 2, top, z0 + d - 1.5, (kind % 4) * Math.PI / 2, rk);
+    // satellite dish on a short mast
+    if (kind % 3 !== 2) model('roofkit', 'dish', x0 + w / 2 + (kind % 2 ? 2 : -2), top, z0 + d / 2, kind * 0.7, rk);
   }
 
   function building(cx, cz, w, d, h, spec, mat, deco = {}) {
@@ -257,69 +251,35 @@ export function makeKit(scene, colliders) {
     addBox(cx, 0, cz, w - t, 0.03, d - t, M.floor, { collide: false, cast: false });
   }
 
-  function crate(x, z, s = 1.2, y = 0) { return addBox(x, y, z, s, s, s, M.wood, { tex: s }); }
-  function container(x, z, alongX, mat, y = 0) {
-    const L = 6, W = 2.44, H = 2.6;
-    if (alongX) addBox(x, y, z, L, H, W, mat, { tex: 2.6 });
-    else addBox(x, y, z, W, H, L, mat, { tex: 2.6 });
+  function crate(x, z, s = 1.2, y = 0) {
+    model('crate', 'body', x, y, z, 0, { crate: M.wood }, 1.2, s / 1.2, s / 1.2, s / 1.2);
+    return addCollider(x - s / 2, y, z - s / 2, x + s / 2, y + s, z + s / 2, 'wood');
   }
+  // a 20 ft shipping container; which end the doors face follows from where it stands
+  function container(x, z, alongX, mat, y = 0) {
+    const L = 6, W = 2.44, H = 2.6, w = alongX ? L : W, d = alongX ? W : L;
+    model('container', 'body', x, y, z, (alongX ? 0 : Math.PI / 2) + (Math.round(x * 3 + z + y) & 1 ? Math.PI : 0), { container: mat }, 2.6);
+    addCollider(x - w / 2, y, z - d / 2, x + w / 2, y + H, z + d / 2, mat.userData.surf || 'metal');
+  }
+  // a sandbag wall: modelled 3 m long, stretched to fit
   function sandbags(x, z, alongX, len = 3) {
-    if (alongX) addBox(x, 0, z, len, 0.95, 0.8, M.sandbag, { tex: 1.2 });
-    else addBox(x, 0, z, 0.8, 0.95, len, M.sandbag, { tex: 1.2 });
+    const w = alongX ? len : 0.8, d = alongX ? 0.8 : len;
+    model('sandbags', 'body', x, 0, z, alongX ? 0 : Math.PI / 2, { sandbag: M.sandbag }, 1.2, len / 3);
+    addCollider(x - w / 2, 0, z - d / 2, x + w / 2, 0.95, z + d / 2, 'sand');
   }
   function barrier(x, z, alongX) {
-    // jersey barrier: wide base + narrow top
-    if (alongX) {
-      addBox(x, 0, z, 3, 0.35, 0.7, M.concrete, { collide: false });
-      addBox(x, 0.35, z, 3, 0.75, 0.35, M.concrete, { collide: false });
-      addCollider(x - 1.5, 0, z - 0.35, x + 1.5, 1.1, z + 0.35);
-    } else {
-      addBox(x, 0, z, 0.7, 0.35, 3, M.concrete, { collide: false });
-      addBox(x, 0.35, z, 0.35, 0.75, 3, M.concrete, { collide: false });
-      addCollider(x - 0.35, 0, z - 1.5, x + 0.35, 1.1, z + 1.5);
-    }
+    model('barrier', 'body', x, 0, z, alongX ? 0 : Math.PI / 2, { concrete: M.concrete }, 3);
+    if (alongX) addCollider(x - 1.5, 0, z - 0.35, x + 1.5, 1.1, z + 0.35);
+    else addCollider(x - 0.35, 0, z - 1.5, x + 0.35, 1.1, z + 1.5);
   }
-  // A car built from its side silhouette (hood, windshield, roof, trunk), extruded across its width.
-  const carGeos = (() => {
-    const L = 4.3, W = 1.86;
-    const body = new THREE.Shape();
-    body.moveTo(-L / 2, 0.32); body.lineTo(L / 2, 0.32); body.lineTo(L / 2, 0.78); body.lineTo(L / 2 - 0.95, 0.9);
-    body.lineTo(L / 2 - 1.55, 1.42); body.lineTo(-L / 2 + 0.95, 1.42); body.lineTo(-L / 2 + 0.42, 0.95); body.lineTo(-L / 2, 0.88); body.closePath();
-    const bodyGeo = new THREE.ExtrudeGeometry(body, { depth: W - 0.12, bevelEnabled: true, bevelThickness: 0.06, bevelSize: 0.05, bevelSegments: 2, curveSegments: 1 });
-    bodyGeo.translate(0, 0, -(W - 0.12) / 2);
-    const glass = new THREE.Shape();
-    glass.moveTo(L / 2 - 1.0, 0.93); glass.lineTo(L / 2 - 1.52, 1.36); glass.lineTo(-L / 2 + 0.98, 1.36); glass.lineTo(-L / 2 + 0.5, 0.97); glass.closePath();
-    const glassGeo = new THREE.ExtrudeGeometry(glass, { depth: W + 0.02, bevelEnabled: false });
-    glassGeo.translate(0, 0, -(W + 0.02) / 2);
-    return { bodyGeo, glassGeo, L, W };
-  })();
+  // a sedan left where it stopped (the rusty ones face the other way)
   function car(x, z, alongX, rusty) {
-    const mat = rusty ? M.carRust : M.carBody;
-    const { L, W } = carGeos;
-    const w = alongX ? L : W, d = alongX ? W : L;
-    const grp = new THREE.Group(); grp.position.set(x, 0, z); grp.rotation.y = alongX ? (rusty ? Math.PI : 0) : Math.PI / 2;
-    const add = (geo, m, px = 0, py = 0, pz = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(px, py, pz); o.castShadow = true; o.receiveShadow = true; grp.add(o); return o; };
-    add(carGeos.bodyGeo, mat);
-    add(carGeos.glassGeo, M.glass);
-    add(bevelBoxGeo(0.14, 0.2, W + 0.04, 1, 0.04), M.darkMetal, L / 2 + 0.02, 0.42, 0);   // bumpers
-    add(bevelBoxGeo(0.14, 0.2, W + 0.04, 1, 0.04), M.darkMetal, -L / 2 - 0.02, 0.42, 0);
-    for (const s of [-1, 1]) {
-      add(new THREE.BoxGeometry(0.04, 0.12, 0.3), M.lamp, L / 2 + 0.04, 0.68, s * 0.62);
-      add(new THREE.BoxGeometry(0.04, 0.12, 0.25), M.tail, -L / 2 - 0.04, 0.74, s * 0.66);
-    }
-    mergeStatic(grp);
-    scene.add(grp);
+    const L = 4.3, W = 1.86, w = alongX ? L : W, d = alongX ? W : L;
+    model('car', 'body', x, 0, z, alongX ? (rusty ? Math.PI : 0) : Math.PI / 2,
+      { paint: rusty ? M.carRust : M.carBody, glass: M.glass, darkMetal: M.darkMetal, lamp: M.lamp, tail: M.tail, tire: M.tire });
     const cw = alongX ? 2.2 : 1.7, cd = alongX ? 1.7 : 2.2;
     addCollider(x - w / 2, 0, z - d / 2, x + w / 2, 1.05, z + d / 2);
     addCollider(x - cw / 2, 1.05, z - cd / 2, x + cw / 2, 1.65, z + cd / 2);
-    const wheelGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.25, 14);
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-      const wh = new THREE.Mesh(wheelGeo, M.tire);
-      if (alongX) { wh.rotation.x = Math.PI / 2; wh.position.set(x + sx * 1.35, 0.36, z + sz * 0.85); }
-      else { wh.rotation.z = Math.PI / 2; wh.position.set(x + sx * 0.85, 0.36, z + sz * 1.35); }
-      wh.castShadow = true;
-      scene.add(wh);
-    }
   }
 
 

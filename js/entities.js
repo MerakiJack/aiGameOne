@@ -3,6 +3,7 @@ import { V3, clamp, pick, rand, rnd } from './util.js';
 import { Sound } from './audio.js';
 import { Models } from './models.js';
 import { GRENADE_NAMES, GRENADE_TYPES } from './weapons.js';
+import { Models } from './models.js';
 // Things thrown and dropped in the world: grenades (frag, smoke, flash, fire), ammo and gun pickups.
 
 export const GRENADE_FUSE = { frag: 2.6, smoke: 1.5, flash: 1.7, fire: 9 };
@@ -11,23 +12,15 @@ export const GRENADE_CAP = { frag: 4, smoke: 2, flash: 2 };
 export class Grenade {
   constructor(game, pos, vel, byPlayer, fuse, kind = 'frag') {
     this.g = game; this.pos = pos.clone(); this.vel = vel.clone(); this.byPlayer = byPlayer; this.fuse = fuse; this.done = false; this.kind = kind;
-    const M = Grenade.mats || (Grenade.mats = {
-      frag: new THREE.MeshStandardMaterial({ color: 0x3d4a2c, roughness: 0.6 }),
-      smoke: new THREE.MeshStandardMaterial({ color: 0x8a8f94, roughness: 0.5 }),
-      flash: new THREE.MeshStandardMaterial({ color: 0xd8d8d2, roughness: 0.35, metalness: 0.5 }),
-      fire: new THREE.MeshStandardMaterial({ color: 0x5a3a1c, roughness: 0.4, emissive: 0x802000 }),
-      cap: new THREE.MeshStandardMaterial({ color: 0x777777, metalness: 0.7, roughness: 0.4 }),
-    });
-    const G = Grenade.geos || (Grenade.geos = { ball: new THREE.SphereGeometry(0.065, 10, 8), can: new THREE.CylinderGeometry(0.045, 0.045, 0.15, 10), cap: new THREE.CylinderGeometry(0.025, 0.025, 0.04, 8) });
+    // the models (frag, smoke can, flashbang, fire bottle) are painted in their own colours
+    const M = Grenade.mats || (Grenade.mats = { body: Models.flat(0xffffff, 0.5, 0.25), fire: Object.assign(Models.flat(0xffffff, 0.35, 0), { emissive: new THREE.Color(0x802000), emissiveIntensity: 0.6 }) });
     // meshes are pooled per kind: a firefight throws a lot of these
     const pool = Grenade.pool[kind] || (Grenade.pool[kind] = []);
     let m = pool.pop();
     if (!m) {
       m = new THREE.Group();
-      const body = new THREE.Mesh(kind === 'frag' ? G.ball : G.can, M[kind]);
-      if (kind === 'frag') body.scale.set(1, 1.25, 1);
+      const body = new THREE.Mesh(Models.geo('grenades', Models.parts('grenades').includes(kind) ? kind : 'frag', 'flat'), kind === 'fire' ? M.fire : M.body);
       body.castShadow = true; m.add(body);
-      const cap = new THREE.Mesh(G.cap, M.cap); cap.position.y = 0.09; m.add(cap);
     }
     this.mesh = m; m.position.copy(this.pos); m.visible = true;
     this.spin = new V3(rand(-12, 12), rand(-12, 12), rand(-12, 12));
@@ -94,10 +87,9 @@ export class Pickup {
     let m = Pickup.pool.pop();
     if (!m) {
       m = new THREE.Group();
-      const b = new THREE.Mesh(Pickup.geo || (Pickup.geo = new THREE.BoxGeometry(0.42, 0.24, 0.26)), Pickup.mat || (Pickup.mat = new THREE.MeshStandardMaterial({ color: 0x55633a, roughness: 0.7, emissive: 0x1a2208 })));
+      // an ammunition can, faintly lit so it shows in the shade
+      const b = new THREE.Mesh(Models.geo('ammobox', 'body', 'flat'), Pickup.mat || (Pickup.mat = Object.assign(Models.flat(0xffffff, 0.6, 0.2), { emissive: new THREE.Color(0x1a2208) })));
       b.castShadow = true; m.add(b);
-      const l = new THREE.Mesh(Pickup.geo2 || (Pickup.geo2 = new THREE.BoxGeometry(0.43, 0.05, 0.27)), Pickup.mat2 || (Pickup.mat2 = new THREE.MeshStandardMaterial({ color: 0xd9b440, emissive: 0x6a5010 })));
-      l.position.y = 0.06; m.add(l);
     }
     m.position.copy(this.pos); m.visible = true;
     this.mesh = m; game.scene.add(m);
