@@ -1,7 +1,8 @@
-import './anime.js';   // load order: see main.js
+import './post.js';   // load order: see main.js
 import { Bus, TAU, V3, canvasTexture, clamp, damp, lerp, rand, rnd, roundBoxGeo, smooth } from './util.js';
 import { Sound } from './audio.js';
 import { Tex } from './textures.js';
+import { Models } from './models.js';
 import { levelAssets } from './level.js';
 import { mergeStatic } from './props.js';
 import { Perks } from './progress.js';
@@ -135,6 +136,7 @@ export function buildViewModels() {
     brass: S(T.grain, 0xc8a050, 0.45, 0.9),
   };
   mat.dot.color.multiplyScalar(3);   // bright enough to bloom a little
+  for (const k of ['metal', 'poly', 'tan', 'sleeve', 'glove', 'wood', 'brass']) mat[k].vertexColors = true;   // the models carry baked shading
   // parts thick enough to show an edge get softened corners; slivers stay plain boxes
   const box = (w, h, d) => Math.min(w, h, d) >= 0.009 ? roundBoxGeo(w, h, d, Math.min(0.006, Math.min(w, h, d) * 0.28), 0.16) : new THREE.BoxGeometry(w, h, d);
   const cyl = (r, l, seg = 12) => { const g = new THREE.CylinderGeometry(r, r, l, Math.max(seg, r > 0.015 ? 20 : 12)); g.rotateX(Math.PI / 2); return g; };
@@ -422,6 +424,22 @@ export function buildViewModels() {
     };
     models.pistol = { group: g, muzzle, slide, mag: magG, magBase: magG.position.clone(), att };
   }
+
+  // The guns and the arms holding them are Blender models (tools/blender/guns.py). Parts that move
+  // (magazine, bolt, pump, slide, feed cover) come as groups at their pivots; att_* parts are the
+  // workshop attachments, shown or hidden by Arsenal.configure.
+  const viewModel = (key) => {
+    const parents = key === 'shotgun' ? { att_grip: 'pump' } : key === 'pistol' ? {} : { att_ext: 'mag' };
+    const b = Models.build(key, mat, { parents, tex: 0.16, cast: false }), out = { group: b.group, att: {} };
+    for (const [n, g] of Object.entries(b.parts)) {
+      if (n === 'body') continue;
+      if (n.startsWith('att_')) out.att[n.slice(4)] = g;
+      else { out[n] = g; out[n + 'Base'] = g.position.clone(); }
+    }
+    out.muzzle = new THREE.Object3D(); out.muzzle.position.copy(Models.point(key, 'muzzle')); b.group.add(out.muzzle);
+    return out;
+  };
+  for (const k of ALL_WEAPONS) if (Models.has(k)) models[k] = viewModel(k);
 
   // muzzle flash
   const flashTex = canvasTexture(64, (c, s) => {

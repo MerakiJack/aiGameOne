@@ -10,7 +10,6 @@ import { Perks } from './progress.js';
 import { allyTargetFor } from './missions.js';
 import { Weather } from './events.js';
 import { Coop } from './coop.js';
-import { Anime } from './anime.js';
 // Hostile soldier AI
 
 export const EnemyMats = (() => {
@@ -115,8 +114,6 @@ export class Enemy {
       handguard: new THREE.CylinderGeometry(0.03, 0.03, 0.26, 8).rotateX(Math.PI / 2),
       barrel: new THREE.CylinderGeometry(0.011, 0.011, 0.18, 6).rotateX(Math.PI / 2),
     });
-    // the anime art style builds a different figure on the same skeleton, in the same kit colours
-    if (Anime.on) { Anime.build(this, { M, U, PA, VE, HE, BA, TM, T, seed: this.lookSeed(), gun: (torso) => this.buildGun(torso, M) }); return; }
     const add = (parent, geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => {
       const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = true; parent.add(m); return m;
     };
@@ -195,7 +192,7 @@ export class Enemy {
     this.g.scene.add(root);
   }
 
-  // the rifle, in the hands: shared by both art styles
+  // the rifle, in the hands
   buildGun(torso, M) {
     const G = Enemy.geo;
     const bx = (w, h, d) => roundBoxGeo(w, h, d, Math.min(0.02, Math.min(w, h, d) * 0.3), 0.3);
@@ -216,8 +213,6 @@ export class Enemy {
     lamp.position.set(0.04, -0.03, -0.42); lamp.visible = !!this.g.nightRaid && this.g.mode === 'raid'; gun.add(lamp);
     return { gun, muzzle };
   }
-  // which face and hair this one gets in the anime style: null is anyone's guess, a number is always the same person
-  lookSeed() { return null; }
 
   headY() { return lerp(1.68, 1.18, this.crouch); }
 
