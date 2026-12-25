@@ -4,6 +4,7 @@ import { Enemy, EnemyMats } from './enemies.js';
 import { FACTIONS, NPCS, bagAdd, bagCount } from './world.js';
 import { bagLimit } from './upgrades.js';
 import { Coop } from './coop.js';
+import { Models } from './models.js';
 // Survivors (talkable NPCs that can turn hostile), loot containers and extraction zones.
 
 export class Survivor extends Enemy {
@@ -141,23 +142,22 @@ export class LootCrate {
     this.g = game; this.pos = new V3(x, opts.y || 0, z); this.loot = Object.assign({}, loot);
     this.owner = opts.owner || null; this.kind = opts.kind || 'crate'; this.locked = !!opts.locked;
     this.opened = false; this.marked = !!opts.marked; this.label = opts.label || 'SUPPLY CRATE';
+    // The containers are Blender models painted in their own colours (js/models.js), so the materials only set the
+    // finish. A faction's own crate is the plain crate in brown; an opened lid goes dull.
+    const flat = (rough, metal, color = 0xffffff) => Models.flat(color, rough, metal);
     const mats = LootCrate.mats || (LootCrate.mats = {
-      crate: new THREE.MeshStandardMaterial({ color: 0x4f5a3a, roughness: 0.7, metalness: 0.15 }),
-      owned: new THREE.MeshStandardMaterial({ color: 0x6a4a2a, roughness: 0.8 }),
-      cache: new THREE.MeshStandardMaterial({ color: 0x3a3226, roughness: 0.9 }),
-      bag: new THREE.MeshStandardMaterial({ color: 0x2f3a2a, roughness: 1 }),
-      strongbox: new THREE.MeshStandardMaterial({ color: 0x39424a, roughness: 0.45, metalness: 0.7 }),
-      drop: new THREE.MeshStandardMaterial({ color: 0x8a5a1e, roughness: 0.7 }),
-      stripe: new THREE.MeshStandardMaterial({ color: 0xd9b440, emissive: 0x4a3608, roughness: 0.6 }),
-      dim: new THREE.MeshStandardMaterial({ color: 0x555555, roughness: 0.9 }),
+      crate: flat(0.7, 0.15), owned: flat(0.8, 0), cache: flat(0.9, 0), bag: flat(1, 0), strongbox: flat(0.45, 0.6), drop: flat(0.7, 0),
+      stripe: Object.assign(flat(0.6, 0.1), { emissive: new THREE.Color(0x1c1606) }),
+      dim: flat(0.9, 0, 0x6a6a6a),
     });
+    mats.owned.color.setRGB(1.7, 1.0, 0.72);
     const grp = new THREE.Group();
-    const big = this.kind === 'cache' || this.kind === 'drop';
-    const w = this.kind === 'bag' ? 0.6 : big ? 1.1 : 0.9, h = this.kind === 'bag' ? 0.32 : big ? 0.7 : 0.5, dd = this.kind === 'bag' ? 0.35 : 0.6;
-    const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, dd), this.owner ? mats.owned : mats[this.kind] || mats.crate);
-    body.position.y = h / 2; body.castShadow = true; body.receiveShadow = true; grp.add(body);
-    const lid = new THREE.Mesh(new THREE.BoxGeometry(w + 0.04, 0.06, dd + 0.04), mats.stripe);
-    lid.position.y = h + 0.03; grp.add(lid);
+    const asset = { cache: 'lootcache', bag: 'lootbag', strongbox: 'lootbox', drop: 'lootdrop' }[this.kind] || 'lootcrate';
+    const body = new THREE.Mesh(Models.geo(asset, 'body', 'flat'), this.owner ? mats.owned : mats[this.kind] || mats.crate);
+    body.castShadow = true; body.receiveShadow = true; grp.add(body);
+    // (the lid's pivot is set so that the lift-and-tip of an opened crate leaves its back edge where it was)
+    const lid = new THREE.Mesh(Models.geo(asset, 'lid', 'flat'), mats.stripe);
+    lid.position.fromArray(Models.pivot(asset, 'lid')); lid.castShadow = true; grp.add(lid);
     this.lid = lid; this.mats = mats;
     grp.position.copy(this.pos);
     grp.rotation.y = opts.yaw || 0;

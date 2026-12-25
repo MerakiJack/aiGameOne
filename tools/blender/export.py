@@ -13,6 +13,8 @@ from kit import ASSETS, apply, b2g, g2b
 # what each material name looks like in the preview renders: (r, g, b, metallic, roughness).
 # The game binds its own materials to these names; this table only serves Blender.
 PREVIEW = {
+    'flat': (1.0, 1.0, 1.0, 0.0, 0.7), 'hardware': (1.0, 1.0, 1.0, 0.3, 0.6), 'rubble': (0.6, 0.55, 0.47, 0.0, 0.95), 'stone': (0.5, 0.45, 0.38, 0.0, 0.95),
+    'tank': (0.1, 0.25, 0.45, 0.2, 0.6), 'whiteMetal': (0.7, 0.7, 0.68, 0.2, 0.6),
     'metal': (0.10, 0.105, 0.11, 0.85, 0.42), 'poly': (0.035, 0.036, 0.04, 0.0, 0.6), 'tan': (0.42, 0.33, 0.2, 0.0, 0.7),
     'wood': (0.3, 0.16, 0.07, 0.0, 0.55), 'brass': (0.75, 0.55, 0.2, 1.0, 0.35), 'sleeve': (0.2, 0.22, 0.13, 0.0, 0.95),
     'glove': (0.05, 0.045, 0.04, 0.0, 0.8), 'lens': (0.02, 0.05, 0.09, 0.9, 0.05), 'dot': (1.0, 0.1, 0.05, 0.0, 0.5),
