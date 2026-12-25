@@ -97,12 +97,12 @@ export const Foes = {
   },
 
   apply(e, arch) {
-    const M = this.mats(), B = this.box.bind(this);
+    const M = this.mats();
     e.arch = arch; e.dropGun = ARCH_GUN[arch] || null;
     if (arch === 'rusher') {
       this.recolor(e, M.rusher, M.rusherPants);
       this.bareHead(e); this.wear(e.head, 'bandana', { bandana: M.bandana });   // no helmet: a bandana over the balaclava
-      B(e.gun, 0.05, 0.05, 0.42, EnemyMats().gun, 0, 0.02, -0.38);          // a fat barrel: it's a shotgun
+      e.setGun('shotgun');
       e.hp = e.maxHp = Math.round(e.maxHp * 0.85);
       e.pushes = 4.5; e.pushSpeed = 1.12; e.runSpeed *= 1.1; e.closeGun = true; e.gunSound = 'shotgun';
       e.shotGap = [0.8, 1.05]; e.burstLen = [1, 2]; e.burstRest = 0.5; e.damage *= 2.1; e.nadeCd = 999;
@@ -115,6 +115,7 @@ export const Foes = {
         e.helmet.clear(); this.wear(e.helmet, 'helmet', { helmet: M.plate, plate: M.plate, visor: EnemyMats().t2.visor }, 'kit_t2');
       }
       this.strip(e, 'pack'); this.wear(e.torso, 'heavy', { plate: M.plate, pack: M.heavy });
+      e.setGun('lmg');
       e.hp = e.maxHp = Math.round(e.maxHp * 2.6 + 90);
       e.armor = 0.55; e.speed *= 0.62; e.runSpeed *= 0.62; e.plants = true; e.noRetreat = true; e.staggerResist = 0.25;
       e.gunSound = 'lmg'; e.shotGap = [0.09, 0.11]; e.burstLen = [10, 18]; e.burstRest = 1.5; e.damage *= 0.85; e.accuracy *= 0.85;
@@ -145,10 +146,8 @@ export const Foes = {
       this.recolor(e, M.sniper, M.sniper);
       this.bareHead(e); this.strip(e, 'pack');
       this.wear(e.head, 'hood', { hood: M.hood }); this.wear(e.torso, 'cape', { hood: M.hood });   // a ragged hood and ghillie cape
-      B(e.gun, 0.03, 0.03, 0.5, EnemyMats().gun, 0, 0.012, -0.72);           // long barrel
-      B(e.gun, 0.045, 0.045, 0.24, EnemyMats().gun, 0, 0.075, -0.1);         // scope
-      e.muzzle.position.z = -0.98;
-      const glint = new THREE.Sprite(M.glint); glint.position.set(0, 0.08, -0.24); glint.scale.setScalar(0.01); e.gun.add(glint); e.glint = glint;
+      const rifle = e.setGun('sniper');
+      const glint = new THREE.Sprite(M.glint); glint.position.set(0, rifle.position.y + 0.088, rifle.position.z - 0.22); glint.scale.setScalar(0.01); e.gun.add(glint); e.glint = glint;
       const laser = new THREE.Mesh(Foes.laserGeo || (Foes.laserGeo = new THREE.CylinderGeometry(0.008, 0.008, 1, 5).rotateX(Math.PI / 2).translate(0, 0, 0.5)), M.laser);
       laser.visible = false; e.g.scene.add(laser); e.laser = laser;
       e.hp = e.maxHp = Math.round(e.maxHp * 0.8);

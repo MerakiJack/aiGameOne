@@ -1,5 +1,5 @@
 import './weapons.js';   // load order: see main.js
-import { Bus, TAU, V3, angleDiff, canvasTexture, clamp, damp, dampAngle, lerp, rand, randi, rayBox, rnd, roundBoxGeo } from './util.js';
+import { Bus, TAU, V3, angleDiff, canvasTexture, clamp, damp, dampAngle, lerp, rand, randi, rayBox, rnd } from './util.js';
 import { Sound } from './audio.js';
 import { Tex } from './textures.js';
 import { Models } from './models.js';
@@ -134,8 +134,6 @@ export class Enemy {
       Models.add(torso, 'kit_t1', 'torso', { vest: mats.vest });
       Models.add(helmet, 'kit_t1', 'helmet', { strap: M.boot, lensGlow: TM.lens });
     } else if (T === 2) Models.add(torso, 'kit_t2', 'torso', { plate: TM.plate, antenna: M.gear });   // hard plates, pauldrons, radio whip
-    // buildGun still reaches for these two shared geometries (they go when the rifle becomes a world model)
-    if (!Enemy.geo) Enemy.geo = { handguard: new THREE.CylinderGeometry(0.03, 0.03, 0.26, 8).rotateX(Math.PI / 2), barrel: new THREE.CylinderGeometry(0.011, 0.011, 0.18, 6).rotateX(Math.PI / 2) };
     const { gun, muzzle } = this.buildGun(torso, M);
 
     if (T === 2) body.scale.setScalar(1.07);
@@ -145,26 +143,26 @@ export class Enemy {
     this.g.scene.add(root);
   }
 
-  // the rifle, in the hands
-  buildGun(torso, M) {
-    const G = Enemy.geo;
-    const bx = (w, h, d) => roundBoxGeo(w, h, d, Math.min(0.02, Math.min(w, h, d) * 0.3), 0.3);
-    const add = (parent, geo, mat, x, y, z, rx = 0) => {
-      const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, 0, 0); m.castShadow = true; parent.add(m); return m;
-    };
+  // the gun, in the hands: a Blender world model (tools/blender/guns.py), set so its pistol grip
+  // sits in the right fist. Specialists swap theirs with setGun.
+  buildGun(torso) {
     const gun = new THREE.Group(); gun.position.set(0.14, 0.38, -0.3); torso.add(gun);
-    add(gun, bx(0.055, 0.09, 0.3), M.gun, 0, 0, -0.02);               // receiver
-    add(gun, G.handguard, M.gun, 0, 0.005, -0.3);
-    add(gun, G.barrel, M.gun, 0, 0.01, -0.5);
-    add(gun, bx(0.045, 0.14, 0.06), M.gun, 0, -0.1, -0.08, 0.25);       // magazine
-    add(gun, bx(0.035, 0.09, 0.04), M.gun, 0, -0.07, 0.07, -0.3);       // grip
-    add(gun, bx(0.045, 0.07, 0.2), M.gun, 0, -0.015, 0.22);             // stock
-    add(gun, bx(0.035, 0.04, 0.08), M.gun, 0, 0.065, -0.03);            // optic
-    const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.01, -0.64); gun.add(muzzle);
+    const muzzle = new THREE.Object3D(); gun.add(muzzle);
     // weapon light, only lit on night raids
     const lamp = new THREE.Mesh(Enemy.lampGeo || (Enemy.lampGeo = new THREE.SphereGeometry(0.035, 8, 6)), Enemy.lampMat || (Enemy.lampMat = new THREE.MeshBasicMaterial({ color: 0xfff1c8 })));
-    lamp.position.set(0.04, -0.03, -0.42); lamp.visible = !!this.g.nightRaid && this.g.mode === 'raid'; gun.add(lamp);
+    lamp.visible = !!this.g.nightRaid && this.g.mode === 'raid'; gun.add(lamp);
+    this.gun = gun; this.muzzle = muzzle; this.gunLamp = lamp;
+    this.setGun('rifle');
     return { gun, muzzle };
+  }
+  setGun(key) {
+    const gun = this.gun;
+    if (this.gunModel) gun.remove(this.gunModel);
+    const m = this.gunModel = Models.worldGun(key), grip = m.userData.grip, mz = m.userData.muzzle;
+    m.position.set(0, -0.08 - grip.y, 0.078 - grip.z); gun.add(m);
+    this.muzzle.position.copy(mz).add(m.position);
+    this.gunLamp.position.set(0.035, this.muzzle.position.y - 0.03, this.muzzle.position.z + 0.2);
+    return m;
   }
 
   headY() { return lerp(1.68, 1.18, this.crouch); }
