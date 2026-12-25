@@ -1,10 +1,9 @@
 import './post.js';   // load order: see main.js
-import { Bus, TAU, V3, canvasTexture, clamp, damp, lerp, rand, rnd, roundBoxGeo, smooth } from './util.js';
+import { Bus, TAU, V3, canvasTexture, clamp, damp, lerp, rand, rnd, smooth } from './util.js';
 import { Sound } from './audio.js';
 import { Tex } from './textures.js';
 import { Models } from './models.js';
 import { levelAssets } from './level.js';
-import { mergeStatic } from './props.js';
 import { Perks } from './progress.js';
 import { Upg } from './upgrades.js';
 import { Pad } from './gamepad.js';
@@ -17,7 +16,7 @@ export const WEAPONS = {
     hip: 0.032, ads: 0.0035, move: 0.035, bloom: 0.006, bloomMax: 0.03,
     recoilV: 0.0105, recoilH: 0.0045, kick: 1, adsFov: 50, adsTime: 0.2,
     range: 220, falloff: [30, 70, 0.7], sound: 'rifle',
-    hipPos: [0.17, -0.175, -0.36], adsPos: [0, -0.09, -0.27], tracerEvery: 3,
+    hipPos: [0.115, -0.135, -0.25], adsPos: [0, -0.09, -0.34], tracerEvery: 3,
   },
   shotgun: {
     name: 'M12 BREACHER', auto: false, rpm: 75, dmg: 17, headMult: 1.5, pellets: 9,
@@ -25,7 +24,7 @@ export const WEAPONS = {
     hip: 0.075, ads: 0.055, move: 0.02, bloom: 0, bloomMax: 0,
     recoilV: 0.05, recoilH: 0.012, kick: 2.2, adsFov: 62, adsTime: 0.22,
     range: 60, falloff: [9, 28, 0.25], sound: 'shotgun',
-    hipPos: [0.17, -0.17, -0.36], adsPos: [0, -0.055, -0.28], tracerEvery: 1,
+    hipPos: [0.115, -0.135, -0.27], adsPos: [0, -0.055, -0.22], tracerEvery: 1,
   },
   pistol: {
     name: 'P9 SIDEARM', auto: false, rpm: 420, dmg: 36, headMult: 2.0, pellets: 1,
@@ -33,7 +32,7 @@ export const WEAPONS = {
     hip: 0.025, ads: 0.006, move: 0.02, bloom: 0.012, bloomMax: 0.03,
     recoilV: 0.02, recoilH: 0.006, kick: 1.3, adsFov: 62, adsTime: 0.14,
     range: 120, falloff: [15, 40, 0.6], sound: 'pistol',
-    hipPos: [0.15, -0.15, -0.36], adsPos: [0, -0.059, -0.32], tracerEvery: 2,
+    hipPos: [0.1, -0.12, -0.34], adsPos: [0, -0.059, -0.32], tracerEvery: 2,
   },
   // unlocked in the safehouse workshop (Extraction): alternative main guns
   smg: {
@@ -42,7 +41,7 @@ export const WEAPONS = {
     hip: 0.028, ads: 0.008, move: 0.02, bloom: 0.005, bloomMax: 0.035,
     recoilV: 0.0075, recoilH: 0.005, kick: 0.8, adsFov: 58, adsTime: 0.15,
     range: 120, falloff: [12, 35, 0.55], sound: 'smg',
-    hipPos: [0.16, -0.165, -0.34], adsPos: [0, -0.078, -0.26], tracerEvery: 3,
+    hipPos: [0.115, -0.125, -0.26], adsPos: [0, -0.078, -0.33], tracerEvery: 3,
   },
   dmr: {
     name: 'MR-10 MARKSMAN', auto: false, rpm: 240, dmg: 75, headMult: 2.4, pellets: 1,
@@ -50,7 +49,7 @@ export const WEAPONS = {
     hip: 0.05, ads: 0.0008, move: 0.05, bloom: 0.02, bloomMax: 0.04,
     recoilV: 0.03, recoilH: 0.006, kick: 1.6, adsFov: 26, adsTime: 0.28, adsSens: 0.33, scope: true,
     range: 300, falloff: [60, 150, 0.85], sound: 'dmr',
-    hipPos: [0.17, -0.175, -0.36], adsPos: [0, -0.093, -0.3], tracerEvery: 1,
+    hipPos: [0.12, -0.14, -0.31], adsPos: [0, -0.093, -0.3], tracerEvery: 1,
   },
   // bolt-action: one round, then work the bolt. Drops anything short of a warlord with a headshot.
   sniper: {
@@ -59,7 +58,7 @@ export const WEAPONS = {
     hip: 0.07, ads: 0.0004, move: 0.06, bloom: 0.03, bloomMax: 0.05,
     recoilV: 0.055, recoilH: 0.008, kick: 2.4, adsFov: 15, adsTime: 0.34, adsSens: 0.22, scope: true, bolt: true,
     range: 400, falloff: [90, 220, 0.9], sound: 'sniper', noise: 60,
-    hipPos: [0.17, -0.175, -0.36], adsPos: [0, -0.088, -0.3], tracerEvery: 1,
+    hipPos: [0.12, -0.15, -0.31], adsPos: [0, -0.088, -0.3], tracerEvery: 1,
   },
   // belt-fed: a hundred rounds, slow to bring up, slower to reload, and it slows you down
   lmg: {
@@ -68,7 +67,7 @@ export const WEAPONS = {
     hip: 0.05, ads: 0.007, move: 0.05, bloom: 0.004, bloomMax: 0.04,
     recoilV: 0.012, recoilH: 0.007, kick: 1.3, adsFov: 54, adsTime: 0.36, moveMult: 0.9, belt: true,
     range: 240, falloff: [35, 80, 0.75], sound: 'lmg',
-    hipPos: [0.17, -0.19, -0.36], adsPos: [0, -0.108, -0.27], tracerEvery: 2,
+    hipPos: [0.12, -0.15, -0.25], adsPos: [0, -0.108, -0.34], tracerEvery: 2,
   },
 };
 export const WEAPON_ORDER = ['rifle', 'shotgun', 'pistol'];
@@ -137,299 +136,12 @@ export function buildViewModels() {
   };
   mat.dot.color.multiplyScalar(3);   // bright enough to bloom a little
   for (const k of ['metal', 'poly', 'tan', 'sleeve', 'glove', 'wood', 'brass']) mat[k].vertexColors = true;   // the models carry baked shading
-  // parts thick enough to show an edge get softened corners; slivers stay plain boxes
-  const box = (w, h, d) => Math.min(w, h, d) >= 0.009 ? roundBoxGeo(w, h, d, Math.min(0.006, Math.min(w, h, d) * 0.28), 0.16) : new THREE.BoxGeometry(w, h, d);
-  const cyl = (r, l, seg = 12) => { const g = new THREE.CylinderGeometry(r, r, l, Math.max(seg, r > 0.015 ? 20 : 12)); g.rotateX(Math.PI / 2); return g; };
-  function part(parent, geo, m, x, y, z, rx = 0, ry = 0, rz = 0) {
-    const mesh = new THREE.Mesh(geo, m);
-    mesh.position.set(x, y, z); mesh.rotation.set(rx, ry, rz);
-    parent.add(mesh); return mesh;
-  }
-  // forearm from elbow to wrist: a tapered sleeve with a cuff at the wrist
-  const UP = new V3(0, 1, 0);
-  function limb(g, from, to, thick, m) {
-    const a = new V3(...from), b = new V3(...to);
-    const len = a.distanceTo(b), q = new THREE.Quaternion().setFromUnitVectors(UP, b.clone().sub(a).normalize());
-    const sleeve = new THREE.CylinderGeometry(thick * 0.5, thick * 0.66, len, 14, 3);
-    const p = sleeve.attributes.position;       // a few soft folds along the sleeve
-    for (let i = 0; i < p.count; i++) { const k = 1 + 0.045 * Math.sin(p.getY(i) / len * 19 + Math.atan2(p.getZ(i), p.getX(i)) * 2); p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); }
-    sleeve.computeVertexNormals();
-    const mesh = new THREE.Mesh(sleeve, m);
-    mesh.position.copy(a).add(b).multiplyScalar(0.5); mesh.quaternion.copy(q);
-    g.add(mesh);
-    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(thick * 0.54, thick * 0.54, 0.03, 14), mat.glove);
-    cuff.position.copy(b).addScaledVector(b.clone().sub(a).normalize(), -0.012); cuff.quaternion.copy(q);
-    g.add(cuff);
-    return mesh;
-  }
-  const hand = (w, h, d) => roundBoxGeo(w, h, d, Math.min(w, h, d) * 0.42, 0.1);
-  function arms(g, rightHand, leftHand) {
-    part(g, hand(0.058, 0.078, 0.092), mat.glove, rightHand[0], rightHand[1], rightHand[2], -0.3);
-    limb(g, [rightHand[0] + 0.2, rightHand[1] - 0.24, rightHand[2] + 0.34], [rightHand[0] + 0.01, rightHand[1] - 0.02, rightHand[2] + 0.04], 0.085, mat.sleeve);
-    part(g, hand(0.068, 0.062, 0.112), mat.glove, leftHand[0], leftHand[1], leftHand[2], 0, 0, 0.3);
-    limb(g, [leftHand[0] - 0.2, leftHand[1] - 0.26, leftHand[2] + 0.3], [leftHand[0] - 0.01, leftHand[1] - 0.03, leftHand[2] + 0.02], 0.085, mat.sleeve);
-  }
   const models = {};
-  // attachment helpers: each attachment is its own group so it can be shown or hidden
-  const grp = (parent, build) => { const q = new THREE.Group(); build(q); parent.add(q); return q; };
-  // open-frame red dot on a rail whose top is at railTop; the dot sits railTop + 0.033 high
-  const optic = (g, rt, z) => grp(g, (q) => {
-    part(q, box(0.045, 0.02, 0.09), mat.poly, 0, rt + 0.011, z);
-    part(q, box(0.006, 0.05, 0.06), mat.poly, -0.021, rt + 0.041, z);
-    part(q, box(0.006, 0.05, 0.06), mat.poly, 0.021, rt + 0.041, z);
-    part(q, box(0.048, 0.008, 0.06), mat.poly, 0, rt + 0.069, z);
-    part(q, cyl(0.009, 0.015, 8), mat.poly, 0.03, rt + 0.039, z);           // brightness knob
-    part(q, new THREE.PlaneGeometry(0.036, 0.045), mat.lens, 0, rt + 0.041, z - 0.02);
-    part(q, new THREE.SphereGeometry(0.0014, 8, 6), mat.dot, 0, rt + 0.033, z - 0.025);
-  });
-  // flip-up iron sights: rear aperture ears and a front post whose tip is at sightY
-  const irons = (g, rt, zRear, zFront, sightY) => grp(g, (q) => {
-    part(q, box(0.032, 0.014, 0.03), mat.poly, 0, rt + 0.007, zRear);
-    for (const sx of [-1, 1]) part(q, box(0.007, sightY - rt + 0.006, 0.016), mat.poly, sx * 0.012, (rt + sightY + 0.006) / 2, zRear);
-    part(q, box(0.022, 0.016, 0.024), mat.poly, 0, rt + 0.008, zFront);
-    for (const sx of [-1, 1]) part(q, box(0.004, sightY - rt + 0.004, 0.012), mat.poly, sx * 0.011, (rt + sightY + 0.004) / 2, zFront); // post guards
-    part(q, box(0.0035, sightY - rt, 0.004), mat.poly, 0, (rt + sightY) / 2, zFront);
-  });
-
-  // ---- Rifle ----
-  {
-    const g = new THREE.Group();
-    const oct = (r, l) => { const c = new THREE.CylinderGeometry(r, r, l, 8); c.rotateX(Math.PI / 2); c.rotateZ(Math.PI / 8); return c; };
-    // receiver: upper + lower, with ejection port and charging handle
-    part(g, box(0.058, 0.05, 0.4), mat.metal, 0, 0.018, -0.06);
-    part(g, box(0.054, 0.045, 0.24), mat.metal, 0, -0.03, -0.02);
-    part(g, box(0.004, 0.026, 0.06), mat.poly, 0.03, 0.02, -0.02);           // ejection port
-    part(g, cyl(0.008, 0.02, 8), mat.metal, 0.034, 0.02, 0.03);              // forward assist
-    part(g, box(0.03, 0.012, 0.03), mat.poly, 0, 0.044, 0.15);              // charging handle
-    part(g, box(0.07, 0.01, 0.03), mat.poly, 0, 0.044, 0.165);
-    // top rail along receiver and handguard
-    part(g, box(0.034, 0.012, 0.62), mat.poly, 0, 0.051, -0.2);
-    for (let i = 0; i < 12; i++) part(g, box(0.038, 0.004, 0.01), mat.poly, 0, 0.059, -0.2 - i * 0.026); // rail ribs (handguard only)
-    // handguard (octagonal, tan) with side rail sections
-    part(g, oct(0.042, 0.3), mat.tan, 0, 0, -0.39);
-    for (const sx of [-1, 1]) for (let i = 0; i < 4; i++) part(g, box(0.006, 0.02, 0.04), mat.poly, sx * 0.042, 0, -0.29 - i * 0.065);
-    // barrel, gas block, muzzle brake
-    part(g, cyl(0.012, 0.24), mat.metal, 0, 0.005, -0.65);
-    part(g, box(0.03, 0.03, 0.025), mat.metal, 0, 0.012, -0.56);
-    const brake = part(g, cyl(0.019, 0.07, 10), mat.poly, 0, 0.005, -0.78);
-    for (let i = 0; i < 3; i++) part(g, box(0.042, 0.006, 0.008), mat.metal, 0, 0.005, -0.76 - i * 0.018);
-    brake.castShadow = false;
-    // curved magazine (two segments) in its own group for the reload animation
-    const magG = new THREE.Group(); magG.position.set(0, -0.06, -0.12); g.add(magG);
-    part(magG, box(0.04, 0.1, 0.072), mat.poly, 0, -0.04, -0.005, 0.12);
-    part(magG, box(0.04, 0.1, 0.072), mat.poly, 0, -0.13, -0.028, 0.32);
-    part(magG, box(0.044, 0.016, 0.078), mat.poly, 0, -0.185, -0.045, 0.32);
-    // trigger guard, angled grip, stock with buttpad, sling
-    part(g, box(0.012, 0.008, 0.07), mat.poly, 0, -0.065, 0.025);
-    part(g, box(0.038, 0.11, 0.05), mat.poly, 0, -0.095, 0.085, -0.38);
-    part(g, box(0.04, 0.02, 0.05), mat.poly, 0, -0.145, 0.105, -0.38);
-    part(g, cyl(0.016, 0.16, 10), mat.metal, 0, -0.01, 0.2);               // buffer tube
-    part(g, box(0.05, 0.075, 0.17), mat.tan, 0, -0.025, 0.3);
-    part(g, box(0.052, 0.04, 0.12), mat.tan, 0, 0.015, 0.31);               // cheek riser
-    part(g, box(0.056, 0.105, 0.025), mat.poly, 0, -0.03, 0.395);           // buttpad
-    part(g, box(0.008, 0.018, 0.5), mat.sleeve, -0.034, -0.05, -0.05);      // sling
-    arms(g, [0.0, -0.11, 0.07], [0.0, -0.055, -0.4]);
-    mergeStatic(g);
-    const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.005, -0.82); g.add(muzzle);
-    const att = {
-      optic: optic(g, 0.057, -0.05), iron: irons(g, 0.057, 0.06, -0.49, 0.09),
-      ext: grp(magG, (q) => { part(q, box(0.04, 0.09, 0.072), mat.poly, 0, -0.215, -0.06, 0.45); part(q, box(0.044, 0.016, 0.078), mat.poly, 0, -0.26, -0.082, 0.45); }),
-      comp: grp(g, (q) => { part(q, cyl(0.025, 0.085, 10), mat.metal, 0, 0.005, -0.79); for (let i = 0; i < 3; i++) part(q, box(0.054, 0.008, 0.01), mat.poly, 0, 0.005, -0.765 - i * 0.022); }),
-      grip: grp(g, (q) => part(q, box(0.03, 0.085, 0.035), mat.poly, 0, -0.075, -0.32)),
-      sup: grp(g, (q) => { part(q, cyl(0.024, 0.2, 14), mat.poly, 0, 0.005, -0.9); part(q, cyl(0.026, 0.02, 14), mat.metal, 0, 0.005, -0.81); }),
-    };
-    models.rifle = { group: g, muzzle, mag: magG, magBase: magG.position.clone(), att };
-  }
-
-  // ---- SMG ----
-  {
-    const g = new THREE.Group();
-    part(g, box(0.05, 0.07, 0.32), mat.metal, 0, 0, -0.08);                 // receiver
-    part(g, box(0.03, 0.01, 0.26), mat.poly, 0, 0.04, -0.08);               // top rail (top at 0.045)
-    part(g, cyl(0.022, 0.16, 10), mat.poly, 0, 0.005, -0.3);                // barrel shroud
-    part(g, cyl(0.01, 0.1, 8), mat.metal, 0, 0.005, -0.42);                 // barrel
-    part(g, box(0.012, 0.02, 0.04), mat.poly, 0.03, 0.012, -0.02);          // charging handle
-    const magG = new THREE.Group(); magG.position.set(0, -0.06, -0.12); g.add(magG);
-    part(magG, box(0.035, 0.15, 0.05), mat.poly, 0, -0.06, 0, 0.06);
-    part(g, box(0.012, 0.008, 0.06), mat.poly, 0, -0.045, 0.02);            // trigger guard
-    part(g, box(0.036, 0.1, 0.048), mat.poly, 0, -0.08, 0.07, -0.3);        // grip
-    for (const y of [-0.005, -0.045]) part(g, box(0.008, 0.008, 0.24), mat.metal, 0, y, 0.2); // folding wire stock
-    part(g, box(0.04, 0.07, 0.02), mat.poly, 0, -0.025, 0.32);
-    part(g, box(0.008, 0.018, 0.36), mat.sleeve, -0.03, -0.04, -0.02);       // sling
-    arms(g, [0.0, -0.11, 0.08], [0.0, -0.045, -0.3]);
-    mergeStatic(g);
-    const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.005, -0.48); g.add(muzzle);
-    const att = {
-      optic: optic(g, 0.045, -0.08), iron: irons(g, 0.045, 0.03, -0.18, 0.078),
-      ext: grp(magG, (q) => part(q, box(0.037, 0.08, 0.052), mat.poly, 0, -0.17, 0.008, 0.06)),
-      comp: grp(g, (q) => { part(q, cyl(0.019, 0.07, 10), mat.metal, 0, 0.005, -0.46); part(q, box(0.044, 0.007, 0.01), mat.poly, 0, 0.005, -0.45); }),
-      grip: grp(g, (q) => part(q, box(0.028, 0.08, 0.032), mat.poly, 0, -0.06, -0.24)),
-      sup: grp(g, (q) => part(q, cyl(0.023, 0.17, 14), mat.poly, 0, 0.005, -0.55)),
-    };
-    models.smg = { group: g, muzzle, mag: magG, magBase: magG.position.clone(), att };
-  }
-
-  // ---- Marksman rifle ----
-  {
-    const g = new THREE.Group();
-    part(g, box(0.06, 0.07, 0.36), mat.metal, 0, 0, -0.05);                 // receiver
-    part(g, box(0.034, 0.012, 0.3), mat.poly, 0, 0.042, -0.08);             // rail (top 0.048)
-    part(g, box(0.062, 0.064, 0.3), mat.tan, 0, 0.002, -0.38);              // handguard
-    part(g, cyl(0.013, 0.42), mat.metal, 0, 0.008, -0.72);                  // barrel
-    part(g, cyl(0.02, 0.06, 10), mat.poly, 0, 0.008, -0.93);                // muzzle brake
-    const magG = new THREE.Group(); magG.position.set(0, -0.06, -0.1); g.add(magG);
-    part(magG, box(0.045, 0.09, 0.07), mat.poly, 0, -0.04, 0);
-    part(g, box(0.012, 0.008, 0.07), mat.poly, 0, -0.045, 0.06);
-    part(g, box(0.038, 0.11, 0.05), mat.poly, 0, -0.09, 0.1, -0.35);        // grip
-    part(g, box(0.055, 0.1, 0.28), mat.tan, 0, -0.025, 0.3);                // stock
-    part(g, box(0.056, 0.04, 0.14), mat.tan, 0, 0.035, 0.29);               // cheek rest
-    part(g, box(0.058, 0.115, 0.025), mat.poly, 0, -0.025, 0.45);           // buttpad
-    // scope: rings, tube, bells
-    for (const z of [0.0, -0.16]) part(g, box(0.03, 0.04, 0.02), mat.poly, 0, 0.068, z);
-    part(g, cyl(0.019, 0.26, 14), mat.metal, 0, 0.093, -0.08);
-    part(g, cyl(0.027, 0.07, 14), mat.metal, 0, 0.093, -0.24);
-    part(g, cyl(0.024, 0.06, 14), mat.metal, 0, 0.093, 0.07);
-    part(g, cyl(0.01, 0.025, 8), mat.poly, 0, 0.12, -0.08);                 // turret
-    part(g, cyl(0.01, 0.025, 8), mat.poly, 0.026, 0.093, -0.08, 0, 0, Math.PI / 2);
-    part(g, new THREE.CircleGeometry(0.024, 16), mat.lens, 0, 0.093, -0.276);
-    arms(g, [0.0, -0.115, 0.1], [0.0, -0.05, -0.4]);
-    mergeStatic(g);
-    const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.008, -0.97); g.add(muzzle);
-    const att = {
-      ext: grp(magG, (q) => part(q, box(0.045, 0.06, 0.07), mat.poly, 0, -0.11, 0)),
-      comp: grp(g, (q) => { part(q, cyl(0.026, 0.08, 10), mat.metal, 0, 0.008, -0.94); for (let i = 0; i < 2; i++) part(q, box(0.06, 0.008, 0.012), mat.poly, 0, 0.008, -0.925 - i * 0.03); }),
-      grip: grp(g, (q) => part(q, box(0.03, 0.08, 0.035), mat.poly, 0, -0.065, -0.33)),
-      sup: grp(g, (q) => part(q, cyl(0.026, 0.2, 14), mat.poly, 0, 0.008, -1.04)),
-    };
-    models.dmr = { group: g, muzzle, mag: magG, magBase: magG.position.clone(), att };
-  }
-
-  // ---- Bolt-action sniper ----
-  {
-    const g = new THREE.Group();
-    part(g, box(0.05, 0.055, 0.34), mat.metal, 0, 0.005, -0.06);              // action
-    part(g, box(0.06, 0.07, 0.62), mat.tan, 0, -0.03, -0.12);                 // chassis and fore-end
-    part(g, cyl(0.014, 0.62), mat.metal, 0, 0.01, -0.62);                     // heavy barrel
-    part(g, cyl(0.021, 0.07, 10), mat.poly, 0, 0.01, -0.95);                  // brake
-    const boltG = new THREE.Group(); boltG.position.set(0.03, 0.012, 0.06); g.add(boltG);
-    part(boltG, box(0.05, 0.012, 0.012), mat.metal, 0.02, -0.008, 0);
-    part(boltG, new THREE.SphereGeometry(0.013, 8, 6), mat.poly, 0.048, -0.018, 0);
-    const magG = new THREE.Group(); magG.position.set(0, -0.065, -0.08); g.add(magG);
-    part(magG, box(0.04, 0.06, 0.09), mat.poly, 0, -0.02, 0);
-    part(g, box(0.036, 0.1, 0.05), mat.tan, 0, -0.1, 0.11, -0.4);             // grip
-    part(g, box(0.055, 0.11, 0.3), mat.tan, 0, -0.035, 0.31);                 // stock
-    part(g, box(0.056, 0.04, 0.16), mat.poly, 0, 0.03, 0.3);                  // cheek piece
-    part(g, box(0.058, 0.12, 0.025), mat.poly, 0, -0.035, 0.47);
-    for (const sx of [-1, 1]) part(g, box(0.008, 0.008, 0.2), mat.metal, sx * 0.022, -0.072, -0.34);   // folded bipod
-    for (const z of [0.02, -0.17]) part(g, box(0.032, 0.045, 0.022), mat.poly, 0, 0.055, z);          // scope rings
-    part(g, cyl(0.021, 0.32, 14), mat.metal, 0, 0.088, -0.08);
-    part(g, cyl(0.032, 0.09, 14), mat.metal, 0, 0.088, -0.28);
-    part(g, cyl(0.026, 0.07, 14), mat.metal, 0, 0.088, 0.1);
-    part(g, cyl(0.011, 0.028, 8), mat.poly, 0, 0.118, -0.08);
-    part(g, new THREE.CircleGeometry(0.029, 16), mat.lens, 0, 0.088, -0.326);
-    arms(g, [0.0, -0.12, 0.11], [0.0, -0.07, -0.36]);
-    mergeStatic(g);
-    const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.01, -0.99); g.add(muzzle);
-    const att = {
-      ext: grp(magG, (q) => part(q, box(0.04, 0.05, 0.09), mat.poly, 0, -0.075, 0)),
-      comp: grp(g, (q) => { part(q, cyl(0.027, 0.08, 10), mat.metal, 0, 0.01, -0.96); for (let i = 0; i < 2; i++) part(q, box(0.062, 0.008, 0.012), mat.poly, 0, 0.01, -0.945 - i * 0.03); }),
-      grip: grp(g, (q) => part(q, box(0.03, 0.08, 0.035), mat.poly, 0, -0.1, -0.3)),
-      sup: grp(g, (q) => part(q, cyl(0.028, 0.22, 14), mat.poly, 0, 0.01, -1.07)),
-    };
-    models.sniper = { group: g, muzzle, mag: magG, magBase: magG.position.clone(), bolt: boltG, boltBase: boltG.position.clone(), att };
-  }
-
-  // ---- LMG ----
-  {
-    const g = new THREE.Group();
-    part(g, box(0.07, 0.085, 0.46), mat.metal, 0, 0, -0.06);                  // receiver
-    const cover = new THREE.Group(); cover.position.set(0, 0.045, 0.12); g.add(cover);   // feed cover, hinged at the back
-    part(cover, box(0.072, 0.02, 0.26), mat.metal, 0, 0.008, -0.13);
-    part(cover, box(0.034, 0.012, 0.2), mat.poly, 0, 0.024, -0.13);
-    part(g, box(0.066, 0.06, 0.3), mat.tan, 0, -0.012, -0.42);                // handguard
-    part(g, cyl(0.016, 0.5), mat.metal, 0, 0.012, -0.68);                     // barrel
-    part(g, cyl(0.012, 0.3), mat.metal, 0, -0.025, -0.6);                     // gas tube
-    part(g, cyl(0.024, 0.07, 10), mat.poly, 0, 0.012, -0.95);                 // flash hider
-    part(g, box(0.012, 0.012, 0.18), mat.metal, 0.034, 0.07, -0.42);           // carry handle
-    for (const z of [-0.34, -0.5]) part(g, box(0.012, 0.04, 0.012), mat.metal, 0.034, 0.05, z);
-    const magG = new THREE.Group(); magG.position.set(-0.075, -0.07, -0.1); g.add(magG);   // belt box on the left side
-    part(magG, box(0.09, 0.13, 0.15), mat.sleeve, 0, 0, 0);
-    part(magG, box(0.092, 0.02, 0.152), mat.poly, 0, 0.065, 0);
-    for (let i = 0; i < 4; i++) part(magG, box(0.014, 0.012, 0.04), mat.brass, 0.045 + i * 0.012, 0.085 + i * 0.006, 0);   // belt into the feed tray
-    part(g, box(0.012, 0.008, 0.07), mat.poly, 0, -0.055, 0.05);
-    part(g, box(0.04, 0.11, 0.05), mat.poly, 0, -0.1, 0.1, -0.3);
-    part(g, box(0.058, 0.1, 0.3), mat.tan, 0, -0.015, 0.33);                  // stock
-    part(g, box(0.06, 0.12, 0.025), mat.poly, 0, -0.015, 0.49);
-    for (const sx of [-1, 1]) part(g, box(0.008, 0.008, 0.24), mat.metal, sx * 0.028, -0.06, -0.52);   // folded bipod
-    arms(g, [0.0, -0.12, 0.1], [0.0, -0.075, -0.42]);
-    mergeStatic(g);
-    const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.012, -0.99); g.add(muzzle);
-    const att = {
-      optic: optic(g, 0.075, -0.02), iron: irons(g, 0.075, 0.04, -0.86, 0.108),
-      ext: grp(magG, (q) => part(q, box(0.094, 0.05, 0.154), mat.sleeve, 0, -0.085, 0)),
-      comp: grp(g, (q) => { part(q, cyl(0.03, 0.08, 10), mat.metal, 0, 0.012, -0.96); part(q, box(0.066, 0.008, 0.012), mat.poly, 0, 0.012, -0.95); }),
-      grip: grp(g, (q) => part(q, box(0.03, 0.085, 0.035), mat.poly, 0, -0.085, -0.36)),
-    };
-    models.lmg = { group: g, muzzle, mag: magG, magBase: magG.position.clone(), cover, att };
-  }
-
-  // ---- Shotgun ----
-  {
-    const g = new THREE.Group();
-    part(g, box(0.065, 0.09, 0.3), mat.metal, 0, 0, -0.02);
-    part(g, cyl(0.016, 0.5), mat.metal, 0, 0.02, -0.42);
-    part(g, cyl(0.014, 0.42), mat.metal, 0, -0.022, -0.36);
-    const pump = new THREE.Group(); pump.position.set(0, -0.022, -0.4); g.add(pump);
-    part(pump, box(0.068, 0.06, 0.18), mat.wood, 0, -0.005, 0);
-    for (let i = 0; i < 4; i++) part(pump, box(0.07, 0.006, 0.01), mat.poly, 0, -0.005, -0.06 + i * 0.04);
-    part(g, box(0.04, 0.11, 0.05), mat.wood, 0, -0.085, 0.12, -0.4);
-    part(g, box(0.055, 0.09, 0.28), mat.wood, 0, -0.035, 0.28, 0.08);
-    part(g, box(0.01, 0.012, 0.01), mat.brass, 0, 0.04, -0.66);
-    part(g, box(0.03, 0.012, 0.012), mat.metal, 0, 0.052, 0.05);
-    part(g, box(0.01, 0.008, 0.008), mat.dot, 0, 0.055, -0.665);
-    arms(g, [0.0, -0.115, 0.1], [0.0, -0.055, -0.4]);
-    const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.02, -0.7); g.add(muzzle);
-    const att = {
-      ext: grp(g, (q) => { part(q, cyl(0.014, 0.12), mat.metal, 0, -0.022, -0.63); part(q, cyl(0.017, 0.02), mat.poly, 0, -0.022, -0.69); }),
-      choke: grp(g, (q) => part(q, cyl(0.021, 0.05, 10), mat.poly, 0, 0.02, -0.66)),
-      grip: grp(pump, (q) => part(q, box(0.03, 0.08, 0.035), mat.poly, 0, -0.07, 0.01)),
-    };
-    models.shotgun = { group: g, muzzle, pump, pumpBase: pump.position.clone(), att };
-  }
-
-  // ---- Pistol ----
-  {
-    const g = new THREE.Group();
-    const slide = new THREE.Group(); g.add(slide);
-    part(slide, box(0.034, 0.035, 0.19), mat.metal, 0, 0.032, -0.03);
-    part(slide, box(0.006, 0.01, 0.006), mat.poly, 0, 0.054, -0.115);
-    part(slide, box(0.006, 0.01, 0.006), mat.poly, -0.009, 0.054, 0.055);
-    part(slide, box(0.006, 0.01, 0.006), mat.poly, 0.009, 0.054, 0.055);
-    part(slide, box(0.003, 0.003, 0.003), mat.dot, 0, 0.0595, -0.115);
-    part(g, box(0.032, 0.026, 0.17), mat.poly, 0, 0.002, -0.025);
-    part(g, box(0.032, 0.115, 0.05), mat.poly, 0, -0.055, 0.04, -0.22);
-    part(g, box(0.02, 0.006, 0.05), mat.poly, 0, -0.015, -0.005);
-    // two-hand grip
-    part(g, hand(0.055, 0.07, 0.08), mat.glove, 0.01, -0.06, 0.045, -0.22);
-    part(g, hand(0.05, 0.065, 0.07), mat.glove, -0.025, -0.07, 0.03, -0.22, 0, 0.3);
-    limb(g, [0.17, -0.3, 0.36], [0.01, -0.07, 0.07], 0.08, mat.sleeve);
-    limb(g, [-0.2, -0.3, 0.34], [-0.03, -0.08, 0.06], 0.08, mat.sleeve);
-    const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.032, -0.14); g.add(muzzle);
-    // the magazine sits inside the grip and only shows when it drops out on a reload
-    const magG = new THREE.Group(); magG.position.set(0, -0.055, 0.04); g.add(magG);
-    part(magG, box(0.024, 0.1, 0.038), mat.metal, 0, 0, 0, -0.22);
-    const att = {
-      ext: grp(g, (q) => part(q, box(0.034, 0.04, 0.052), mat.poly, 0, -0.125, 0.06, -0.22)),
-      sup: grp(g, (q) => part(q, cyl(0.017, 0.13, 12), mat.poly, 0, 0.032, -0.2)),
-    };
-    models.pistol = { group: g, muzzle, slide, mag: magG, magBase: magG.position.clone(), att };
-  }
-
   // The guns and the arms holding them are Blender models (tools/blender/guns.py). Parts that move
   // (magazine, bolt, pump, slide, feed cover) come as groups at their pivots; att_* parts are the
   // workshop attachments, shown or hidden by Arsenal.configure.
   const viewModel = (key) => {
-    const parents = key === 'shotgun' ? { att_grip: 'pump' } : key === 'pistol' ? {} : { att_ext: 'mag' };
+    const parents = { att_ext: 'mag', att_grip: 'pump' };   // where the gun has those parts
     const b = Models.build(key, mat, { parents, tex: 0.16, cast: false }), out = { group: b.group, att: {} };
     for (const [n, g] of Object.entries(b.parts)) {
       if (n === 'body') continue;
@@ -439,7 +151,7 @@ export function buildViewModels() {
     out.muzzle = new THREE.Object3D(); out.muzzle.position.copy(Models.point(key, 'muzzle')); b.group.add(out.muzzle);
     return out;
   };
-  for (const k of ALL_WEAPONS) if (Models.has(k)) models[k] = viewModel(k);
+  for (const k of ALL_WEAPONS) models[k] = viewModel(k);
 
   // muzzle flash
   const flashTex = canvasTexture(64, (c, s) => {

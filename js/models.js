@@ -50,6 +50,7 @@ function decode(m, texScale) {
 const cache = new Map();
 const _v = [0, 0, 0];
 
+let gunMats = null;
 export const Models = {
   has(asset) { return !!MODEL_INDEX[asset]; },
   info(asset) { const a = MODEL_INDEX[asset]; if (!a) throw new Error('no model called ' + asset); return a; },
@@ -135,6 +136,15 @@ export const Models = {
   // a material that shows the models' baked colours (for the few places that have none of their own)
   flat(color = 0xffffff, roughness = 0.8, metalness = 0) {
     const m = new THREE.MeshStandardMaterial({ color, roughness, metalness, vertexColors: true }); m.userData.keep = true; return m;
+  },
+  // A gun as it looks in the world (in a raider's hands, or lying where it fell): a group whose
+  // origin is the viewmodel's, barrel down -z. `tint` recolours the furniture.
+  worldGun(key, opts = {}) {
+    const M = gunMats || (gunMats = { metal: this.flat(0x2e3033, 0.6, 0.75), poly: this.flat(0x1d1e20, 0.9), tan: this.flat(0x8d7652, 0.95), wood: this.flat(0x7a4e2c, 0.75), glove: this.flat(0x2c2925, 0.9) });
+    const asset = this.has('w_' + key) ? 'w_' + key : 'w_rifle', group = new THREE.Group();
+    this.add(group, asset, 'body', { ...M, default: M.poly, ...(opts.mats || {}) }, { tex: 0.2, cast: opts.cast !== false });
+    group.userData.muzzle = this.point(asset, 'muzzle'); group.userData.grip = this.point(asset, 'grip'); group.userData.fore = this.point(asset, 'fore');
+    return group;
   },
   // how much there is of it (the tests and the loading screen ask)
   stats() { let tris = 0, meshes = 0; for (const a of Object.values(MODEL_INDEX)) for (const m of a.meshes) { tris += m.ni / 3; meshes++; } return { models: Object.keys(MODEL_INDEX).length, meshes, tris, bytes: Math.round(MODEL_DATA.length * 0.75) }; },

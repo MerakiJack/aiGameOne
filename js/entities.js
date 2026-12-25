@@ -1,6 +1,7 @@
 import './player.js';   // load order: see main.js
 import { V3, clamp, pick, rand, rnd } from './util.js';
 import { Sound } from './audio.js';
+import { Models } from './models.js';
 import { GRENADE_NAMES, GRENADE_TYPES } from './weapons.js';
 // Things thrown and dropped in the world: grenades (frag, smoke, flash, fire), ammo and gun pickups.
 
@@ -129,15 +130,10 @@ Pickup.pool = [];
 export class GunPickup {
   constructor(game, pos, key) {
     this.g = game; this.pos = pos.clone(); this.pos.y = pos.y > 0.5 ? pos.y : 0; this.key = key; this.t = 0; this.done = false;
-    const mat = GunPickup.mat || (GunPickup.mat = new THREE.MeshStandardMaterial({ color: 0x2c2e31, roughness: 0.5, metalness: 0.7, emissive: 0x151208 }));
-    const m = new THREE.Group(), len = key === 'sniper' ? 1.15 : key === 'lmg' ? 1.05 : 0.85;
-    const add = (w, h, d, x, y, z) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); b.position.set(x, y, z); b.castShadow = true; m.add(b); };
-    add(0.06, 0.09, len * 0.45, 0, 0, 0); add(0.03, 0.03, len * 0.5, 0, 0.01, -len * 0.45); add(0.05, 0.1, len * 0.25, 0, -0.02, len * 0.33); add(0.04, 0.14, 0.07, 0, -0.1, -0.05);
-    if (key === 'sniper') add(0.045, 0.045, 0.3, 0, 0.08, -0.05);
-    if (key === 'lmg') add(0.1, 0.12, 0.14, -0.07, -0.07, -0.08);
+    const m = Models.worldGun(key); m.position.set(0, 0, 0.08);
     const ring = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.5, 24), GunPickup.ringMat || (GunPickup.ringMat = new THREE.MeshBasicMaterial({ color: 0xffd34a, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false })));
     ring.rotation.x = -Math.PI / 2; ring.position.y = -0.3;
-    this.inner = new THREE.Group(); this.inner.add(...m.children.slice()); this.inner.rotation.z = 0.25;
+    this.inner = new THREE.Group(); this.inner.add(m); this.inner.rotation.z = 0.25;
     this.mesh = new THREE.Group(); this.mesh.add(this.inner); this.mesh.add(ring);
     this.mesh.position.set(this.pos.x, this.pos.y + 0.35, this.pos.z);
     game.scene.add(this.mesh);
@@ -154,5 +150,5 @@ export class GunPickup {
     Sound.mech(1500, 0.5, 0.1); g.hud.ammoDirty = true;
     this.kill();
   }
-  kill() { if (this.done) return; this.done = true; this.g.scene.remove(this.mesh); this.mesh.traverse(o => { if (o.geometry && o.geometry.type === 'BoxGeometry') o.geometry.dispose(); }); }
+  kill() { if (this.done) return; this.done = true; this.g.scene.remove(this.mesh); }
 }

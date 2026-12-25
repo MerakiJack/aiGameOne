@@ -26,7 +26,7 @@ FINGERS = [  # x at the knuckle, length, radius  (index .. little)
 GRIP = dict(curl=[(40, 55, 25), (80, 88, 35), (84, 90, 35), (88, 92, 35)],
             thumb=[(0.03, 0.022, -0.006), (0.05, 0.05, -0.024), (0.046, 0.082, -0.046), (0.036, 0.108, -0.052)])
 CUP = dict(curl=[(62, 58, 30), (66, 62, 30), (68, 64, 30), (70, 66, 30)],
-           thumb=[(0.03, 0.022, -0.004), (0.054, 0.034, -0.02), (0.068, 0.042, -0.046), (0.074, 0.048, -0.07)])
+           thumb=[(0.03, 0.022, -0.004), (0.054, 0.034, -0.018), (0.066, 0.042, -0.038), (0.07, 0.05, -0.056)])
 FLAT = dict(curl=[(8, 10, 6), (10, 12, 8), (10, 12, 8), (12, 14, 8)],
             thumb=[(0.03, 0.022, -0.004), (0.058, 0.045, -0.004), (0.074, 0.075, -0.006), (0.082, 0.1, -0.008)])
 
@@ -118,8 +118,12 @@ def sleeve(elbow, wrist, r0=0.05, r1=0.033, seed=0.0, tris=520):
 
 
 def arm(thumb_dir, finger_dir, palm_at, elbow, pose=GRIP, right=True, seed=0.0, spread=0.0):
+    A = Asset.current
+    n = len(A.objects)
     h, wrist, _ = hand(thumb_dir, finger_dir, palm_at, pose, right, spread=spread)
     sleeve(elbow, wrist, seed=seed)
+    for ob in A.objects[n:]:
+        ob['arm'] = True      # world models leave the arms out
     return h
 
 
@@ -161,9 +165,11 @@ def red_dot(z, top):
         sphere(0.0012, (0, cy, z - 0.02), segs=8, rings=6)
 
 
-def iron_sights(z_rear, z_front, top, sight_y):
+def iron_sights(z_rear, z_front, top, sight_y, top_front=None):
     """Flip-up sights: a rear aperture and a winged front post whose tip is at y = sight_y."""
     h = sight_y - top
+    tf = top if top_front is None else top_front    # the front base may sit lower, on a barrel
+    hf = sight_y - tf
     with mat('poly', tint=1.1):
         # rear: base, hinge, and a plate with the aperture cut through it
         box((0.026, 0.0075, 0.03), (0, top + 0.0037, z_rear), bevel=0.0015)
@@ -174,13 +180,13 @@ def iron_sights(z_rear, z_front, top, sight_y):
         cut(plate, hole)
         cyl(0.0045, 0.007, (0.0145, top + 0.021, z_rear + 0.004), axis='x', segs=10)      # windage knob
         # front: base, two protective wings and the post
-        box((0.022, 0.0075, 0.026), (0, top + 0.0037, z_front), bevel=0.0015)
-        cyl(0.0042, 0.026, (0, top + 0.0085, z_front - 0.008), axis='x', segs=8)
+        box((0.022, 0.0075, 0.026), (0, tf + 0.0037, z_front), bevel=0.0015)
+        cyl(0.0042, 0.026, (0, tf + 0.0085, z_front - 0.008), axis='x', segs=8)
         for sx in (-1, 1):
-            profile([(-0.008, 0.0), (-0.0085, h * 0.6), (-0.004, h + 0.006), (0.003, h + 0.006), (0.0075, h * 0.6), (0.008, 0.0)], 0.0028,
-                    (sx * 0.0085, top + 0.006, z_front), plane='zy', bevel=0.0006)
-        cyl(0.0011, h - 0.004, (0, top + 0.004 + (h - 0.004) / 2, z_front), axis='y', segs=6)
-        cyl(0.0032, 0.004, (0, top + 0.008, z_front), axis='y', segs=8)
+            profile([(-0.008, 0.0), (-0.0085, hf * 0.6), (-0.004, hf + 0.006), (0.003, hf + 0.006), (0.0075, hf * 0.6), (0.008, 0.0)], 0.0028,
+                    (sx * 0.0085, tf + 0.006, z_front), plane='zy', bevel=0.0006)
+        cyl(0.0011, hf - 0.004, (0, tf + 0.004 + (hf - 0.004) / 2, z_front), axis='y', segs=6)
+        cyl(0.0032, 0.004, (0, tf + 0.008, z_front), axis='y', segs=8)
 
 
 def suppressor(z_mouth, y, r=0.02, length=0.17, material='poly'):
