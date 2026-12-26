@@ -1,7 +1,22 @@
 import './textures.js';   // load order: see main.js
-import { Bus, TAU, V3, bevelBoxGeo, rand, rnd } from './util.js';
+import { Bus, TAU, V3, rand, rnd } from './util.js';
 import { Sound } from './audio.js';
 import { Coop } from './coop.js';
+import { Models } from './models.js';
+
+// The Blender-made props (js/models.js) carry their shading in vertex colours, so each is drawn with a twin of the
+// level's material that has vertex colours switched on. (The level's own boxes have no colours, and a material that
+// expects them would draw those black, hence the twin.) Textures are shared; one twin per material, kept for good.
+const twins = new WeakMap();
+export function vmat(m) {
+  let v = twins.get(m);
+  if (!v) { v = m.clone(); v.vertexColors = true; v.userData.keep = true; twins.set(m, v); }
+  return v;
+}
+// a model's geometry centred on its own middle height (instances here are placed by their centres)
+function centred(asset, tex, sx, sy, h) {
+  const g = Models.merged(asset, null, tex).clone(); g.translate(0, -h / 2, 0); g.scale(sx, sy, sx); g.userData = {}; return g;
+}
 // Things in a map that can be destroyed or opened: wooden crates (cover that splinters), red fuel
 // drums (shoot one and it explodes, setting off its neighbours), and the locked storeroom door.
 // They are instanced meshes built after the static world, so removing one is cheap.
@@ -19,7 +34,7 @@ export const Destruct = {
     // ---- wooden crates ----
     const cr = plan.crates || [];
     if (cr.length) {
-      const mesh = new THREE.InstancedMesh(bevelBoxGeo(1.2, 1.2, 1.2, 1.2), M.wood, cr.length);
+      const mesh = new THREE.InstancedMesh(centred('crate', 1.2, 1, 1, 1.2), vmat(M.wood), cr.length);
       mesh.castShadow = true; mesh.receiveShadow = true;
       cr.forEach((c, i) => {
         const yaw = (rnd() - 0.5) * 0.12;
@@ -33,11 +48,11 @@ export const Destruct = {
     // ---- fuel drums ----
     const fb = plan.fuelBarrels || [];
     if (fb.length) {
-      const geo = new THREE.CylinderGeometry(0.3, 0.3, 0.92, 14);
-      const mesh = new THREE.InstancedMesh(geo, M.fuelRed, fb.length);
+      const geo = centred('drum', 1, 0.3 / 0.29, 0.92 / 0.88, 0.88);
+      const mesh = new THREE.InstancedMesh(geo, vmat(M.fuelRed), fb.length);
       mesh.castShadow = true; mesh.receiveShadow = true;
       // a yellow hazard band so they read as "this one explodes"
-      const band = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.305, 0.305, 0.16, 14), Destruct.bandMat || (Destruct.bandMat = new THREE.MeshStandardMaterial({ color: 0xe8c22a, roughness: 0.6, emissive: 0x3a2c00 })), fb.length);
+      const band = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.306, 0.306, 0.15, 12, 1, true), Destruct.bandMat || (Destruct.bandMat = new THREE.MeshStandardMaterial({ color: 0xe8c22a, roughness: 0.6, emissive: 0x3a2c00 })), fb.length);
       Destruct.bandMat.userData.keep = true;
       fb.forEach(([x, z], i) => {
         m4.makeRotationY(rnd() * TAU).setPosition(x, 0.46, z); mesh.setMatrixAt(i, m4);

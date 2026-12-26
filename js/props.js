@@ -1,6 +1,8 @@
 import './level.js';   // load order: see main.js
 import { TAU, V3, rand, randi, rnd } from './util.js';
 import { levelAssets, terrainHeight } from './level.js';
+import { vmat } from './destruct.js';
+import { Models } from './models.js';
 // Set dressing: palm trees, power poles with sagging wires, oil barrels, tire stacks and rubble piles.
 // Each kind is merged into one mesh, so the whole set costs a handful of draw calls.
 
@@ -82,21 +84,23 @@ export function propMats(M) {
   if (PropMats) return PropMats;
   const { T, std } = levelAssets();
   const P = {
-    trunk: std({ map: T.bark }),
+    trunk: std({ map: T.bark, vertexColors: true }),
     // fronds are real geometry (no alpha cutout: discarding pixels is slow on phone GPUs)
     frond: new THREE.MeshStandardMaterial({ color: 0x5d7a34, side: THREE.DoubleSide, roughness: 0.8, vertexColors: true }),
     nut: new THREE.MeshStandardMaterial({ color: 0x4a3420, roughness: 0.8 }),
-    pole: std({ map: T.timber, color: 0x6a5642 }),
+    pole: std({ map: T.timber, color: 0x6a5642, vertexColors: true }),
+    hardware: Models.flat(0xffffff, 0.6, 0.35),
     wire: new THREE.MeshStandardMaterial({ color: 0x1e1e1e, roughness: 0.6 }),
-    barrels: [0x2f4f6f, 0x7a4a2a, 0x4d5a32, 0x8a2f22].map(c => std({ map: T.paint, color: c, metalness: 0.3 })),
+    barrels: [0x2f4f6f, 0x7a4a2a, 0x4d5a32, 0x8a2f22].map(c => std({ map: T.paint, color: c, metalness: 0.3, vertexColors: true })),
     drift: std({ map: T.sand }),
-    burn: std({ map: T.paint, color: 0x3a2618, side: THREE.DoubleSide }),
+    burn: std({ map: T.paint, color: 0x4a3424, vertexColors: true }),
     ember: new THREE.MeshBasicMaterial({ color: 0xff8a2a }),
     rubbleA: M.plasterB.clone(), rubbleB: M.concrete.clone(),
   };
   P.trunk.userData.sway = 'trunk'; P.frond.userData.sway = 'frond';
   P.drift.userData.antiTile = true;
   P.rubbleA.color.set(0xd8c7a6); P.rubbleA.userData = {}; P.rubbleB.userData = {};
+  P.rubbleA.vertexColors = P.rubbleB.vertexColors = true; P.nut.vertexColors = true;
   for (const v of Object.values(P)) for (const m of Array.isArray(v) ? v : [v]) { m.userData.keep = true; if (m.map) m.map.userData.keep = true; }
   return (PropMats = P);
 }
@@ -125,56 +129,42 @@ export function buildProps(scene, colliders, addCollider, M, plan) {
 
   // ---------------------------------------------------------------- palms
 
-  // One frond: a drooping rib with a row of leaflet triangles down each side.
-  function frondGeo(L) {
-    const rib = (t) => new V3(0, L * (0.35 * t - 0.8 * t * t), L * t * 0.95);
-    const pos = [], col = [];
-    const N = 11;
-    for (let i = 0; i < N; i++) {
-      const t0 = 0.08 + 0.9 * i / N, t1 = 0.08 + 0.9 * (i + 0.8) / N;
-      const a = rib(t0), b = rib(t1);
-      const w = 0.55 * Math.sin(Math.PI * Math.min(1, t0 + 0.1)) + 0.08;
-      const shade = rand(0.85, 1.1);
-      for (const side of [-1, 1]) {
-        const tip = rib(Math.min(1, t0 + 0.08)).add(new V3(side * w, -0.12 - w * 0.25, 0));
-        pos.push(a.x, a.y, a.z, b.x, b.y, b.z, tip.x, tip.y, tip.z);
-        for (let k = 0; k < 3; k++) col.push(shade * (k === 2 ? 1.1 : 0.9), shade * (k === 2 ? 1.05 : 0.95), shade);
-      }
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    g.computeVertexNormals();
-    return g;
-  }
+  // The palm is modelled straight and 7 m tall (tools/blender/environment.py): here its trunk is stretched to this
+  // tree's height and bent over along its lean, and one of three crowns is set on top, tipped the same way.
+  const PALM_H = 7, CROWNS = ['crownA', 'crownB', 'crownC'];
+  const trunkSrc = Models.geo('palm', 'body', 'trunk', 0.9);
   const trunks = [], fronds = [], nuts = [];
   for (const [px, pz] of plan.palms) {
     if (!clear(px, pz, 1.2)) continue;
     const H = rand(6, 8.5), lean = rand(0.6, 2.2), la = rand(0, TAU);
     const gy = terrainHeight(px, pz) - 0.1;
     const top = (t) => new V3(px + Math.cos(la) * lean * t * t, gy + H * t, pz + Math.sin(la) * lean * t * t);
-    const segs = 6;
-    for (let k = 0; k < segs; k++) {
-      const a = top(k / segs), b = top((k + 1) / segs);
-      const len = a.distanceTo(b);
-      const geo = new THREE.CylinderGeometry(0.2 - 0.06 * (k + 1) / segs, 0.22 - 0.06 * k / segs, len, 8, 1, true);
-      const dir = b.clone().sub(a).normalize();
-      const q = new THREE.Quaternion().setFromUnitVectors(new V3(0, 1, 0), dir);
-      const mid = a.clone().add(b).multiplyScalar(0.5);
-      trunks.push({ geo, m: new THREE.Matrix4().compose(mid, q, new V3(1, 1, 1)) });
+    const geo = trunkSrc.clone(), tp = geo.attributes.position, yaw0 = la * 3;
+    for (let i = 0; i < tp.count; i++) {
+      // turn the trunk about its own axis (so no two show the same side), then stretch and bend it
+      const x0 = tp.getX(i), z0 = tp.getZ(i), y = tp.getY(i), t = Math.max(0, y / PALM_H);
+      const x = x0 * Math.cos(yaw0) - z0 * Math.sin(yaw0), z = x0 * Math.sin(yaw0) + z0 * Math.cos(yaw0);
+      tp.setXYZ(i, px + x + Math.cos(la) * lean * t * t, gy + (y > PALM_H ? H + (y - PALM_H) : y * H / PALM_H), pz + z + Math.sin(la) * lean * t * t);
     }
+    geo.computeVertexNormals();
+    trunks.push({ geo });
     const crown = top(1);
     const nF = randi(9, 12);
-    for (let f = 0; f < nF; f++) {
-      const ang = (f / nF) * TAU + rand(-0.2, 0.2);
-      fronds.push({ geo: frondGeo(rand(2.6, 3.6)), m: mat4(crown.x, crown.y, crown.z, rand(-0.35, 0.15), ang, rand(-0.15, 0.15)) });
-    }
-    for (let c = 0; c < 3; c++) nuts.push({ geo: new THREE.SphereGeometry(0.11, 5, 3), m: mat4(crown.x + rand(-0.2, 0.2), crown.y - 0.2, crown.z + rand(-0.2, 0.2)) });
+    // (the old palms drew fifteen random numbers a frond and six for the nuts; the town's seed still expects them)
+    let turn = 0;
+    for (let f = 0; f < nF; f++) for (let k = 0; k < 15; k++) turn += rnd();
+    for (let c = 0; c < 6; c++) rnd();
+    const which = CROWNS[nF % 3], tilt = Math.atan2(2 * lean, H) * 0.6;
+    // lean the crown the way the trunk leans: tip about the horizontal axis square to the lean
+    const q = new THREE.Quaternion().setFromAxisAngle(new V3(Math.sin(la), 0, -Math.cos(la)), tilt).multiply(new THREE.Quaternion().setFromAxisAngle(new V3(0, 1, 0), turn));
+    const cm = new THREE.Matrix4().compose(crown, q, new V3(1, 1, 1).multiplyScalar(0.92 + (H - 6) * 0.07));
+    fronds.push({ geo: Models.geo('palm', which, 'frond'), m: cm });
+    nuts.push({ geo: Models.geo('palm', which, 'nut'), m: cm });
     if (Math.abs(px) < 50 && Math.abs(pz) < 50) addCollider(px - 0.25, 0, pz - 0.25, px + 0.25, 2.5, pz + 0.25);
   }
 
   // ---------------------------------------------------------------- power poles and wires
-  const poleParts = [], wireParts = [];
+  const poleParts = [], wireParts = [], hardware = [];
   const lines = [plan.powerLine];
   const ARM = 7.6;
   for (const line of lines) {
@@ -184,10 +174,11 @@ export function buildProps(scene, colliders, addCollider, M, plan) {
       placed.push([x, z]);
       const gy = terrainHeight(x, z);
       placed[placed.length - 1].push(gy);
-      poleParts.push({ geo: new THREE.CylinderGeometry(0.1, 0.14, 8.4, 8), m: mat4(x, gy + 4.2, z) });
-      const alongX = plan.lineAlongX;
-      poleParts.push({ geo: new THREE.BoxGeometry(alongX ? 0.12 : 1.8, 0.12, alongX ? 1.8 : 0.12), m: mat4(x, gy + ARM, z) });
-      for (const s of [-0.75, 0.75]) poleParts.push({ geo: new THREE.CylinderGeometry(0.04, 0.05, 0.16, 6), m: mat4(x + (alongX ? 0 : s), gy + ARM + 0.12, z + (alongX ? s : 0)) });
+      // the model's crossarm runs along x: turn it square to the line. Every third pole carries a transformer.
+      const alongX = plan.lineAlongX, pm = mat4(x, gy, z, 0, alongX ? Math.PI / 2 : 0, 0).multiply(new THREE.Matrix4().makeTranslation(0, 0, -0.1));
+      poleParts.push({ geo: Models.geo('pole', 'body', 'pole', 1.5), m: pm });
+      hardware.push({ geo: Models.geo('pole', 'body', 'hardware'), m: pm });
+      if (placed.length % 3 === 2) hardware.push({ geo: Models.geo('pole', 'transformer', 'hardware'), m: pm.clone().multiply(new THREE.Matrix4().makeTranslation(0, 6.1, 0)) });
       if (Math.abs(x) < 50 && Math.abs(z) < 50) addCollider(x - 0.18, 0, z - 0.18, x + 0.18, 8.4, z + 0.18);
     }
     for (let i = 0; i + 1 < placed.length; i++) {
@@ -206,7 +197,7 @@ export function buildProps(scene, colliders, addCollider, M, plan) {
   }
 
   // ---------------------------------------------------------------- barrels and tires
-  const barrelMats = PM.barrels;
+  const barrelMats = PM.barrels, drumGeo = Models.geo('drum', 'body', 'paint', 1), tyreGeo = Models.geo('tyre', 'body', 'tire', 0.5);
   const barrelParts = barrelMats.map(() => []);
   for (const [gx, gz] of plan.barrelGroups) {
     const n = randi(2, 4);
@@ -215,15 +206,10 @@ export function buildProps(scene, colliders, addCollider, M, plan) {
       if (!clear(x, z, 0.4)) continue;
       const tipped = i === n - 1 && rnd() < 0.4;
       const mi = randi(0, barrelMats.length - 1);
-      const geo = new THREE.CylinderGeometry(0.29, 0.29, 0.88, 10);
-      const ribs = new THREE.TorusGeometry(0.29, 0.018, 3, 10); ribs.rotateX(Math.PI / 2);
       const ry = rand(0, TAU);
-      const m = tipped ? mat4(x, 0.29, z, Math.PI / 2, ry, 0) : mat4(x, 0.44, z, 0, ry, 0);
-      barrelParts[mi].push({ geo, m });
-      for (const ry2 of [-0.2, 0.2]) {
-        const r = ribs.clone(); r.translate(0, ry2, 0);
-        barrelParts[mi].push({ geo: r, m });
-      }
+      // (the drum model stands on y = 0; a tipped one lies on its side, turned about its own middle)
+      const m = tipped ? mat4(x, 0.29, z, Math.PI / 2, ry, 0).multiply(new THREE.Matrix4().makeTranslation(0, -0.44, 0)) : mat4(x, 0, z, 0, ry, 0);
+      barrelParts[mi].push({ geo: drumGeo, m });
       if (tipped) addCollider(x - 0.45, 0, z - 0.45, x + 0.45, 0.58, z + 0.45);
       else addCollider(x - 0.29, 0, z - 0.29, x + 0.29, 0.88, z + 0.29);
     }
@@ -233,8 +219,9 @@ export function buildProps(scene, colliders, addCollider, M, plan) {
     if (!clear(x, z, 0.6)) continue;
     const n = randi(2, 4);
     for (let i = 0; i < n; i++) {
-      const t = new THREE.TorusGeometry(0.3, 0.13, 6, 12);
-      tireParts.push({ geo: t, m: mat4(x + rand(-0.05, 0.05), 0.13 + i * 0.25, z + rand(-0.05, 0.05), Math.PI / 2, 0, rand(0, TAU)) });
+      // (the tyre model lies flat already; the old torus stood on edge and was laid over, hence the order of the draws)
+      const tx = x + rand(-0.05, 0.05), tz = z + rand(-0.05, 0.05);
+      tireParts.push({ geo: tyreGeo, m: mat4(tx, 0.13 + i * 0.25, tz, 0, rand(0, TAU), 0) });
     }
     addCollider(x - 0.45, 0, z - 0.45, x + 0.45, 0.13 + n * 0.25, z + 0.45);
   }
@@ -280,9 +267,9 @@ export function buildProps(scene, colliders, addCollider, M, plan) {
   // ---------------------------------------------------------------- burning barrels (flames/smoke in Graphics)
   const fires = [];
   for (const [x, z] of plan.fires) {
-    const b = new THREE.Mesh(new THREE.CylinderGeometry(0.29, 0.27, 0.88, 12, 1, true), PM.burn);
-    b.position.set(x, 0.44, z); b.castShadow = true; b.receiveShadow = true; scene.add(b);
-    const coals = new THREE.Mesh(new THREE.CircleGeometry(0.27, 12), PM.ember); coals.rotation.x = -Math.PI / 2; coals.position.set(x, 0.78, z); scene.add(coals);
+    const b = new THREE.Mesh(Models.geo('firedrum', 'body', 'paint', 1), PM.burn);
+    b.position.set(x, 0, z); b.rotation.y = x * 1.7 + z; b.castShadow = true; b.receiveShadow = true; scene.add(b);
+    const coals = new THREE.Mesh(new THREE.CircleGeometry(0.26, 12), PM.ember); coals.rotation.x = -Math.PI / 2; coals.position.set(x, 0.78, z); scene.add(coals);
     addCollider(x - 0.29, 0, z - 0.29, x + 0.29, 0.88, z + 0.29);
     fires.push(new V3(x, 0.8, z));
   }
@@ -296,8 +283,10 @@ export function buildProps(scene, colliders, addCollider, M, plan) {
     for (let i = 0; i < n; i++) {
       const a = rand(0, TAU), r = rand(0, 1.2) * (1 - i / n * 0.5);
       const sz = rand(0.18, 0.55);
-      const geo = rnd() < 0.6 ? new THREE.BoxGeometry(sz, sz * rand(0.4, 0.8), sz * rand(0.6, 1.2)) : new THREE.DodecahedronGeometry(sz * 0.5, 0);
-      (rnd() < 0.6 ? rubA : rubB).push({ geo, m: mat4(x + Math.cos(a) * r, sz * 0.2 + (1.2 - r) * 0.12, z + Math.sin(a) * r, rand(-0.6, 0.6), rand(0, TAU), rand(-0.6, 0.6)) });
+      // broken masonry from the model's six pieces, scaled to the size (and squashed as much) as the old blocks were
+      const slab = rnd() < 0.6, sy = slab ? rand(0.4, 0.8) : 1, sd = slab ? rand(0.6, 1.2) : 1;
+      const geo = Models.geo('rubble', 'c' + (slab ? [1, 2, 3, 4][i % 4] : [0, 5][i % 2]), 'rubble', 0.8), k = sz / 0.4;
+      (rnd() < 0.6 ? rubA : rubB).push({ geo, m: mat4(x + Math.cos(a) * r, sz * 0.2 + (1.2 - r) * 0.12, z + Math.sin(a) * r, rand(-0.6, 0.6), rand(0, TAU), rand(-0.6, 0.6), k, k * (0.6 + sy * 0.5), k * sd) });
     }
   }
 
@@ -313,9 +302,10 @@ export function buildProps(scene, colliders, addCollider, M, plan) {
   addMerged(fronds, PM.frond);
   addMerged(nuts, PM.nut);
   addMerged(poleParts, PM.pole);
+  addMerged(hardware, PM.hardware);
   addMerged(wireParts, PM.wire, false);
   barrelParts.forEach((p, i) => addMerged(p, barrelMats[i]));
-  addMerged(tireParts, M.tire);
+  addMerged(tireParts, vmat(M.tire));
   addMerged(rubA, rubbleA);
   if (drifts.length) {
     const dg = mergeGeos(drifts), dp = dg.attributes.position, duv = dg.attributes.uv;

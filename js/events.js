@@ -9,6 +9,7 @@ import { LootCrate, Survivor } from './survivors.js';
 import { esc, richLoot, tierFor } from './raid.js';
 import { Town, nameTag } from './missions.js';
 import { Tutorial } from './tutorial.js';
+import { Models } from './models.js';
 // Things that happen to a raid whether you like it or not:
 //   Weather     a sandstorm can roll in part-way through: you can't see, and neither can they
 //   RaidEvents  one random event in most raids: a supply drop, raiders hitting a faction's door,
@@ -100,9 +101,9 @@ export const RaidEvents = {
       const at = this.spot(raid, 22, 60);
       ev.pos = at; ev.fallY = 46;
       const m = new THREE.Group();
-      const box = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.8, 0.8), new THREE.MeshStandardMaterial({ color: 0x8a5a1e, roughness: 0.7 })); box.castShadow = true; m.add(box);
-      const chute = new THREE.Mesh(new THREE.SphereGeometry(1.9, 12, 6, 0, TAU, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xd8d2bc, roughness: 1, side: THREE.DoubleSide })); chute.position.y = 2.6; chute.scale.y = 0.6; m.add(chute);
-      for (const a of [0, 1.57, 3.14, 4.71]) { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 2.9, 3), chute.material); l.position.set(Math.cos(a) * 0.9, 1.5, Math.sin(a) * 0.9); l.rotation.set(Math.sin(a) * 0.32, 0, -Math.cos(a) * 0.32); m.add(l); }
+      // the crate under its canopy (a Blender model, js/models.js); the canopy's panels are painted, the cloth shows both sides
+      const DM = RaidEvents.dropMats || (RaidEvents.dropMats = { flat: Models.flat(0xffffff, 0.75, 0), cloth: Object.assign(Models.flat(0xffffff, 1, 0), { side: THREE.DoubleSide }) });
+      Models.add(m, 'airdrop', 'body', DM); Models.add(m, 'airdrop', 'chute', DM);
       m.position.set(at.x, ev.fallY, at.z); g.scene.add(m); ev.mesh = m;
       ev.smoke = g.effects.addSmokeColumn(new V3(at.x, 0, at.z), [1, 0.5, 0.1]);
       Sound.jet();

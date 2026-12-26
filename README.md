@@ -7,7 +7,7 @@ A modern-military first-person shooter that runs in the browser: an extraction s
 - **Daily raid:** the same town and the same kit for everyone, once a day, with a score and a leaderboard.
 - **Co-op:** a second player can join your raid or your Survival run, browser to browser.
 
-Built with [three.js](https://threejs.org) (vendored in `vendor/`). There's no build step and no asset files: every texture and sound is generated in code. The server side is three small optional serverless functions (AI dialogue, leaderboard, co-op room codes); the game runs without them.
+Built with [three.js](https://threejs.org) (vendored in `vendor/`). There's no build step: every texture and sound is generated in code, and the 3D models (guns, people, props) are made in Blender and packed into one script, `js/modeldata.js`. The server side is three small optional serverless functions (AI dialogue, leaderboard, co-op room codes); the game runs without them.
 
 ## Play
 
@@ -346,18 +346,8 @@ A banner warns you when each tier first moves in. After that, a growing share of
 - **Game:** difficulty (Recruit, Veteran, Hardcore: damage taken, raider accuracy, health regeneration, loot and XP), aim toggle, hold-to-crouch.
 - **Controls:** rebind every key and controller button; sensitivity; invert Y.
 - **Audio:** separate master, music, effects and voice volumes.
-- **Video:** field of view, a graphics preset (Auto, Low, Medium, High) and an art style (Realistic, or Anime MMO: see below).
+- **Video:** field of view and a graphics preset (Auto, Low, Medium, High).
 - **Accessibility:** colourblind-safe HUD colours, subtitle size, reduced camera shake, reduced flashes.
-
-### Art style: Anime MMO
-
-**Settings → Video → Art style** switches the look of the whole game (`js/anime.js`). It changes nothing about the fight: skeletons, hitboxes, weapons and AI are the same.
-
-- **Characters:** every raider, specialist, warlord, survivor, guard and co-op partner is built as an anime heroine instead: painted eyes that blink, bright hair (long, twin tails, ponytail, bob or buns, some with cat ears) that swings as she runs, a beret, sailor collar, skirt and thigh-high socks. Tiers and factions still read at a glance, because the kit keeps its colours: enforcers wear grey with goggles, elites black with glowing horns, a faction's people its shirt and ribbon. A named survivor has the same face every raid. Dogs stay dogs.
-- **Picture:** cel shading on characters, ink outlines drawn from the depth buffer, a brighter and more saturated grade, no film grain. The outlines and grade are post-processing, so this style keeps post-processing on even at Low graphics.
-- **Damage numbers** float off every bullet hit; headshots are larger and gold.
-
-Characters are styled when they're built, so anyone already on the map keeps their look until the next deployment. Names, dialogue and voices are unchanged.
 
 ### Three districts
 
@@ -607,6 +597,29 @@ The game is tested in a real headless Chromium. Most suites run the simulation w
 
 `node tests/run.mjs world` runs one suite; `ONLY="sandstorm" node tests/run.mjs world` runs the tests whose names match. Handy URL switches: `?seed=1234` (a fixed town), `?fastboot`, `?norender`, `?clean` (no HUD). In the browser console, `IV` holds every module's exports (`IV.World.s`, `IV.Perks`, …) and `game` is the running game. CI (`.github/workflows/ci.yml`) runs lint, the tests and the package build on every pull request.
 
+## Models
+
+The guns (with the arms that hold them), the people and the props are modelled in Blender. They are built by script, so every shape is in the repository as readable Python instead of only as a binary file:
+
+| File | What it holds |
+|---|---|
+| `tools/blender/kit.py` | The modelling kit: primitives, lofts, lathes, booleans, bevels, remeshing |
+| `tools/blender/parts.py` | Shared pieces: the gloved hands and sleeves, rails, sights, scopes, muzzle devices |
+| `tools/blender/guns.py` | The seven guns and their lighter world versions |
+| `tools/blender/characters.py` | Raiders, their gear, survivors, the dog |
+| `tools/blender/environment.py` | Crates, barrels, vehicles, barriers, loot and other props |
+| `tools/blender/export.py` | Bakes ambient occlusion into vertex colours, packs the meshes, renders previews |
+| `tools/blender/iron-vanguard.blend` | Everything above, built: open it in Blender to look at or edit the models |
+
+To rebuild after a change, with Blender's Python module installed (`pip install bpy`):
+
+```sh
+python tools/blender/build.py                              # rebuilds js/modeldata.js and the .blend
+python tools/blender/build.py --only rifle --render out/   # work on one model and render previews of it
+```
+
+A model is a set of rigid parts, each with a pivot (a magazine, a bolt, a thigh), and each part's meshes are grouped by material name. The game supplies the materials, so a raider's uniform can change colour with their faction, and it animates the parts itself. Shading that doesn't change (the dark in a crevice, wear on an edge) is baked into vertex colours. Texture coordinates are not stored: `js/models.js` projects the game's own surface textures onto the models.
+
 ## Launch kit
 
 - **Landing page:** `landing/index.html`, served at `/landing/`. Its screenshots are captured from the game by `npm run shots`.
@@ -620,6 +633,8 @@ index.html        page, HUD markup, menus
 style.css         HUD and menu styling
 js/main.js        entry point: loads the modules below in order, exposes them as window.IV
 js/util.js        math helpers, seeded randomness, the event bus, ray/box intersection
+js/modeldata.js   the Blender models, packed (generated by tools/blender/build.py; do not edit)
+js/models.js      unpacks the models: geometry by part and material, pivots, attachment points
 js/settings.js    settings, key and controller bindings, difficulty levels, the settings screen
 js/audio.js       synthesized sound (Web Audio): guns, footsteps, ambience, adaptive music, HRTF, occlusion, reverb
 js/mapgen.js      procedural district generator (seeded): streets, buildings, factions, cover, loot spots
@@ -630,7 +645,6 @@ js/props.js       palm trees, power lines, barrels, tires, rubble piles
 js/effects.js     particles, decals, tracers, explosions
 js/graphics.js    sky lighting, time of day, contact shadows, scattered detail, weathering and anti-tiling shaders, dust, resolution scaling
 js/post.js        HDR render target, ambient occlusion, bloom, tone mapping and film grade
-js/anime.js       the Anime MMO art style: heroine character models, cel materials, damage numbers
 js/weapons.js     weapon stats, first-person viewmodels, firing/reload logic, casings
 js/enemies.js     soldier model and AI: patrols, stealth states, combat, physics deaths
 js/foes.js        specialists (sniper, rusher, heavy, shield), attack dogs, the three warlords
@@ -671,6 +685,7 @@ api/signal.js     Vercel function: co-op room codes
 api/_personas.js  survivor personalities (server-only)
 api/_store.js     Redis (REST) store with an in-memory fallback, rate limiting
 tests/            test suites, the harness, and stand-ins for the Messages API and Redis
+tools/blender/     the models' source: Python scripts that build every model in Blender, and the .blend they produce
 tools/package.mjs builds the single-file itch.io package
 tools/trailer.mjs captures the trailer and the landing page's screenshots
 landing/          the landing page

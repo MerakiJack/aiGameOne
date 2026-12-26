@@ -1,15 +1,17 @@
-// Entry point. The game is 46 modules that grew up as ordered scripts, and some of them
+// Entry point. The game is 47 modules that grew up as ordered scripts, and some of them
 // still do work as they load (registering event hooks, extending a class from an earlier file).
 // So the order is kept exactly: each module's first import is the one before it in this list,
 // which makes them run top to bottom whatever else they import from one another.
-//   util → settings → audio → mapgen → textures → destruct → level → props →
-//   effects → graphics → post → anime → weapons → enemies → foes → squad → world →
+//   util → modeldata → models → settings → audio → mapgen → textures → destruct → level → props →
+//   effects → graphics → post → weapons → enemies → foes → squad → world →
 //   progress → upgrades → survivors → raid → missions → tutorial → endgame → voice →
 //   classic → dialogue → people → events → factions → screens → chatter → operator → frontline → nemesis → loot → coop →
 //   touch → gamepad → aimassist → stats → input → player → entities → hud →
 //   game
 import './game.js';
 import * as util from './util.js';
+import * as modeldata from './modeldata.js';
+import * as models from './models.js';
 import * as settings from './settings.js';
 import * as audio from './audio.js';
 import * as mapgen from './mapgen.js';
@@ -20,7 +22,6 @@ import * as props from './props.js';
 import * as effects from './effects.js';
 import * as graphics from './graphics.js';
 import * as post from './post.js';
-import * as anime from './anime.js';
 import * as weapons from './weapons.js';
 import * as enemies from './enemies.js';
 import * as foes from './foes.js';
@@ -57,5 +58,5 @@ import * as hud from './hud.js';
 import * as game from './game.js';
 
 // Everything the tests and the console need, by name: IV.World, IV.Perks, ...
-const modules = [util, settings, audio, mapgen, textures, destruct, level, props, effects, graphics, post, anime, weapons, enemies, foes, squad, world, progress, upgrades, survivors, raid, missions, tutorial, endgame, voice, classic, dialogue, people, events, factions, screens, chatter, operator, frontline, nemesis, loot, coop, touch, gamepad, aimassist, stats, input, player, entities, hud, game];
+const modules = [util, modeldata, models, settings, audio, mapgen, textures, destruct, level, props, effects, graphics, post, weapons, enemies, foes, squad, world, progress, upgrades, survivors, raid, missions, tutorial, endgame, voice, classic, dialogue, people, events, factions, screens, chatter, operator, frontline, nemesis, loot, coop, touch, gamepad, aimassist, stats, input, player, entities, hud, game];
 window.IV = new Proxy({}, { get: (_, k) => { for (const m of modules) if (k in m) return m[k]; return undefined; }, has: () => true });

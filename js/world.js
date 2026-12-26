@@ -72,7 +72,7 @@ export const NPCS = {
     crateLoot: { scrap: 4, fuel: 1, watch: 1 },
   },
   ines: {
-    name: 'Ines', title: 'Medic', faction: 'settlers', civilian: true,
+    name: 'Ines', title: 'Medic', faction: 'settlers', civilian: true, longHair: true,
     color: 0x5b6e7c, cap: 0xb8b0a0,
     crateLoot: { medkit: 2, antibiotics: 1, food: 1 },
   },

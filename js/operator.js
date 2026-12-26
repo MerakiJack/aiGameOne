@@ -10,6 +10,7 @@ import { Raid, renderHub, richLoot, tierFor } from './raid.js';
 import { Tutorial } from './tutorial.js';
 import { RaidEvents } from './events.js';
 import { Debrief, Screens } from './screens.js';
+import { Models } from './models.js';
 // The operator: a second skill tree that sits beside the XP perks, plus the field economy around it.
 //   Skills      one point for every extraction, spent in five branches of four
 //   MIA         die and the operator's skills go missing with your dog tags. Walk back in, pick the
@@ -192,9 +193,9 @@ export const Op = {
   // ---------------------------------------------------------------- the things in town
   mats() {
     return this._mats || (this._mats = {
-      body: new THREE.MeshStandardMaterial({ color: 0x2c3a2e, roughness: 0.5, metalness: 0.6 }),
+      body: Models.flat(0xffffff, 0.55, 0.35),
       screen: new THREE.MeshStandardMaterial({ color: 0x103018, emissive: 0x3cff6a, emissiveIntensity: 1.6 }),
-      phone: new THREE.MeshStandardMaterial({ color: 0x1c1c1c, roughness: 0.6, metalness: 0.3 }),
+      phone: Models.flat(0xffffff, 0.6, 0.25),
       blink: new THREE.MeshStandardMaterial({ color: 0x301a00, emissive: 0xffa21f, emissiveIntensity: 2 }),
       used: new THREE.MeshStandardMaterial({ color: 0x333333, roughness: 0.9 }),
       ring: new THREE.MeshBasicMaterial({ color: 0xffb030, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false }),
@@ -203,17 +204,17 @@ export const Op = {
   box(grp, w, h, d, mat, x, y, z) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); m.castShadow = true; grp.add(m); return m; },
   place(g, obj) { obj.mesh.position.copy(obj.pos); g.scene.add(obj.mesh); return obj; },
   station(g, p) {
+    // a ruggedised field terminal (Blender model, js/models.js); the screen is the lit part
     const M = this.mats(), grp = new THREE.Group();
-    this.box(grp, 0.9, 1.7, 0.55, M.body, 0, 0.85, 0);
-    this.box(grp, 0.7, 0.5, 0.04, M.screen, 0, 1.25, 0.3);
-    this.box(grp, 1.0, 0.12, 0.65, M.body, 0, 1.76, 0);
+    Models.add(grp, 'opstation', 'body', { flat: M.body, screen: M.screen });
     return this.place(g, { kind: 'station', pos: new V3(p.x, 0, p.z), mesh: grp });
   },
   phone(g, p) {
+    // a field telephone on a post; the beacon on top is its own mesh so it can blink
     const M = this.mats(), grp = new THREE.Group();
-    this.box(grp, 0.08, 1.1, 0.08, M.phone, 0, 0.55, 0);
-    this.box(grp, 0.32, 0.42, 0.18, M.phone, 0, 1.2, 0);
-    const light = this.box(grp, 0.12, 0.08, 0.2, M.blink, 0, 1.45, 0);
+    Models.add(grp, 'opphone', 'body', { flat: M.phone });
+    const light = new THREE.Mesh(Models.geo('opphone', 'light', 'flat'), M.blink);
+    light.position.fromArray(Models.pivot('opphone', 'light')); grp.add(light);
     return this.place(g, { kind: 'phone', pos: new V3(p.x, 0, p.z), mesh: grp, light, used: false });
   },
   ring(g, p, r) {

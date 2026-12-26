@@ -1,13 +1,13 @@
 import './enemies.js';   // load order: see main.js
 import { Bus, V3, clamp, damp, dampAngle, pick, radialTexture, rand, rayBox, rnd, roundBoxGeo } from './util.js';
 import { Sound } from './audio.js';
+import { Models } from './models.js';
 import { Enemy, EnemyMats } from './enemies.js';
 import { Squad } from './squad.js';
 import { World } from './world.js';
 import { nameTag } from './missions.js';
 import { Coop } from './coop.js';
 import { GRENADE_FUSE } from './entities.js';
-import { Anime } from './anime.js';
 // Specialists, attack dogs and the district warlords.
 //
 //   SNIPER   holds a rooftop. A glint and a red laser warn you while he lines up; break line of
@@ -39,8 +39,10 @@ export const Foes = {
       boss: S(0x5a1410), bossPlate: S(0x8a6a1e, 0.4, 0.7),
       glint: new THREE.SpriteMaterial({ map: radialTexture('rgba(255,255,255,1)', 'rgba(255,240,200,0)'), color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false }),
       laser: new THREE.MeshBasicMaterial({ color: 0xff2a1a, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending }),
-      dog: S(0x4a3a2a), dogDark: S(0x241c14), collar: S(0x8c1d14),
+      dog: S(0x5c452c, 0.95), dogDark: S(0x241c14), collar: S(0x8c1d14), fur: S(0x4a3b2a, 1),
     };
+    // all of these dress Blender models: the baked shading is in the vertex colours
+    for (const k of Object.values(this._m)) if (k.isMeshStandardMaterial) k.vertexColors = true;
     this._m.glint.color.multiplyScalar(4); this._m.laser.color.multiplyScalar(2.5);
     return this._m;
   },
@@ -57,6 +59,12 @@ export const Foes = {
       else if (pants && M.pants.includes(o.material)) o.material = pants;
     });
   },
+
+  // a piece of specialist kit (a part of the kit_spec model) on one of the rig's nodes
+  wear(parent, part, mats, asset = 'kit_spec') { return Models.add(parent, asset, part, mats); },
+  // take something off the basic raider (the pack, under a cape)
+  strip(e, slot) { e.mesh.traverse(o => { if (o.isMesh && o.userData.slot === slot) o.visible = false; }); },
+  bareHead(e) { e.helmet.visible = false; e.noHelmet = true; },
 
   // level of detail: a raider 50 m off and minding his own business doesn't cast a shadow
   setLod(e, far) { e.lodFar = far; e.mesh.traverse(o => { if (o.isMesh) o.castShadow = !far; }); },
@@ -89,33 +97,32 @@ export const Foes = {
   },
 
   apply(e, arch) {
-    const M = this.mats(), B = this.box.bind(this);
+    const M = this.mats();
     e.arch = arch; e.dropGun = ARCH_GUN[arch] || null;
     if (arch === 'rusher') {
       this.recolor(e, M.rusher, M.rusherPants);
-      if (!Anime.gear(e, 'bow', M.bandana)) B(e.head, 0.27, 0.06, 0.29, M.bandana, 0, 0.3, 0);
-      B(e.gun, 0.05, 0.05, 0.42, EnemyMats().gun, 0, 0.02, -0.38);          // a fat barrel: it's a shotgun
+      this.bareHead(e); this.wear(e.head, 'bandana', { bandana: M.bandana });   // no helmet: a bandana over the balaclava
+      e.setGun('shotgun');
       e.hp = e.maxHp = Math.round(e.maxHp * 0.85);
       e.pushes = 4.5; e.pushSpeed = 1.12; e.runSpeed *= 1.1; e.closeGun = true; e.gunSound = 'shotgun';
       e.shotGap = [0.8, 1.05]; e.burstLen = [1, 2]; e.burstRest = 0.5; e.damage *= 2.1; e.nadeCd = 999;
     } else if (arch === 'heavy') {
       this.recolor(e, M.heavy, M.heavy);
       e.body.scale.setScalar(1.17);
-      if (!Anime.gear(e, 'plates', M.plate)) {
-        B(e.torso, 0.5, 0.42, 0.09, M.plate, 0, 0.34, -0.21); B(e.torso, 0.46, 0.4, 0.07, M.plate, 0, 0.36, 0.28);
-        for (const sx of [-1, 1]) { B(e.torso, 0.2, 0.09, 0.24, M.plate, sx * 0.28, 0.57, 0, 0, 0, sx * -0.3); B(e.torso, 0.14, 0.24, 0.1, M.plate, sx * 0.13, -0.05, -0.12); }
+      // plates front and back, pauldrons, tassets, a closed helmet and an ammunition pack
+      if (e.tier !== 2) {
+        this.wear(e.torso, 'torso', { plate: M.plate, antenna: null }, 'kit_t2');
+        e.helmet.clear(); this.wear(e.helmet, 'helmet', { helmet: M.plate, plate: M.plate, visor: EnemyMats().t2.visor }, 'kit_t2');
       }
-      if (!Anime.gear(e, 'headset', M.plate, EnemyMats().t2.visor)) { B(e.head, 0.3, 0.2, 0.3, M.plate, 0, 0.22, 0.01); B(e.head, 0.22, 0.07, 0.04, EnemyMats().t2.visor, 0, 0.2, -0.15); }
-      B(e.gun, 0.11, 0.13, 0.15, M.plate, -0.07, -0.08, -0.1);               // belt box
+      this.strip(e, 'pack'); this.wear(e.torso, 'heavy', { plate: M.plate, pack: M.heavy });
+      e.setGun('lmg');
       e.hp = e.maxHp = Math.round(e.maxHp * 2.6 + 90);
       e.armor = 0.55; e.speed *= 0.62; e.runSpeed *= 0.62; e.plants = true; e.noRetreat = true; e.staggerResist = 0.25;
       e.gunSound = 'lmg'; e.shotGap = [0.09, 0.11]; e.burstLen = [10, 18]; e.burstRest = 1.5; e.damage *= 0.85; e.accuracy *= 0.85;
     } else if (arch === 'shield') {
       this.recolor(e, EnemyMats().t1.uniform, EnemyMats().t1.pants);
       const sh = new THREE.Group(); sh.position.set(-0.04, 0.2, -0.5); e.torso.add(sh);
-      B(sh, 0.66, 1.12, 0.045, M.shield, 0, 0, 0);
-      const win = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.12), M.shieldWin); win.position.set(0, 0.36, -0.026); win.rotation.y = Math.PI; sh.add(win);
-      B(sh, 0.5, 0.08, 0.05, M.plate, 0, -0.1, 0.02);
+      this.wear(sh, 'shield', { shield: M.shield, plate: M.plate, glass: M.shieldWin });   // curved, with a viewport and a gun port
       e.shieldMesh = sh; e.shieldHp = 520; e.shieldDownT = 0;
       e.hp = e.maxHp = Math.round(e.maxHp * 1.5);
       e.pushes = 3.5; e.pushSpeed = 0.52; e.noRetreat = true; e.staggerResist = 0.4; e.nadeCd = 999;
@@ -137,12 +144,10 @@ export const Foes = {
       e.think = function (dt) { if (this.shieldDownT > 0 && this.shieldDownT < 100) this.shieldDownT -= dt; if (this.shieldMesh.visible) this.shieldMesh.rotation.x = damp(this.shieldMesh.rotation.x, this.shieldDownT > 0 || this.blindT > 0 ? 1.1 : 0, 10, dt); if (this.bossThink) this.bossThink(dt); return false; };
     } else if (arch === 'sniper') {
       this.recolor(e, M.sniper, M.sniper);
-      if (!Anime.gear(e, 'hood', M.hood)) B(e.head, 0.34, 0.26, 0.36, M.hood, 0, 0.2, 0.03);
-      B(e.torso, 0.56, 0.5, 0.2, M.hood, 0, 0.36, 0.2);
-      B(e.gun, 0.03, 0.03, 0.5, EnemyMats().gun, 0, 0.012, -0.72);           // long barrel
-      B(e.gun, 0.045, 0.045, 0.24, EnemyMats().gun, 0, 0.075, -0.1);         // scope
-      e.muzzle.position.z = -0.98;
-      const glint = new THREE.Sprite(M.glint); glint.position.set(0, 0.08, -0.24); glint.scale.setScalar(0.01); e.gun.add(glint); e.glint = glint;
+      this.bareHead(e); this.strip(e, 'pack');
+      this.wear(e.head, 'hood', { hood: M.hood }); this.wear(e.torso, 'cape', { hood: M.hood });   // a ragged hood and ghillie cape
+      const rifle = e.setGun('sniper');
+      const glint = new THREE.Sprite(M.glint); glint.position.set(0, rifle.position.y + 0.088, rifle.position.z - 0.22); glint.scale.setScalar(0.01); e.gun.add(glint); e.glint = glint;
       const laser = new THREE.Mesh(Foes.laserGeo || (Foes.laserGeo = new THREE.CylinderGeometry(0.008, 0.008, 1, 5).rotateX(Math.PI / 2).translate(0, 0, 0.5)), M.laser);
       laser.visible = false; e.g.scene.add(laser); e.laser = laser;
       e.hp = e.maxHp = Math.round(e.maxHp * 0.8);
@@ -200,8 +205,10 @@ export const Foes = {
     const e = new Enemy(g, at.x, at.z, diff, 2);
     if (B.arch) this.apply(e, B.arch);
     this.recolor(e, M.boss, null);
-    if (!Anime.gear(e, 'mantle', M.bossPlate)) this.box(e.torso, 0.5, 0.1, 0.34, M.bossPlate, 0, 0.6, 0);
-    if (!Anime.gear(e, 'crown', M.bossPlate)) this.box(e.head, 0.06, 0.2, 0.06, M.bossPlate, 0, 0.42, 0);
+    // a fur-collared cloak with gilded pauldrons, and a crest on the helmet
+    this.strip(e, 'pack');
+    this.wear(e.torso, 'mantle', { fur: M.fur, cloak: M.boss, trim: M.bossPlate });
+    this.wear(e.helmet, 'crest', { trim: M.bossPlate });
     e.body.scale.setScalar(1.24);
     e.boss = true; e.bossId = id; e.bossName = B.name; e.arch = B.arch || 'boss'; e.dropGun = B.arch === 'heavy' ? 'lmg' : id === 'moroz' ? 'dmr' : null;
     const scale = survival ? 0.55 + g.wave * 0.035 : g.diffMods().dmg > 1 ? 1.2 : 1;
@@ -257,22 +264,11 @@ export class Dog extends Enemy {
     this.damage = 11 + Math.min(diff, 8) * 0.6; this.patrol = false; this.state = this.neutral ? 'idle' : 'hunt'; this.sus = this.neutral ? 0 : 1;
   }
   buildModel() {
-    const M = Foes.mats(), B = Foes.box.bind(Foes);
-    const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
-    const torso = new THREE.Group(); torso.position.set(0, 0.52, 0); body.add(torso);
-    B(torso, 0.26, 0.28, 0.72, M.dog, 0, 0, 0); B(torso, 0.24, 0.24, 0.2, M.dogDark, 0, 0.02, -0.3);
-    B(torso, 0.27, 0.06, 0.1, M.collar, 0, 0.06, -0.4);
-    const head = new THREE.Group(); head.position.set(0, 0.12, -0.46); torso.add(head);
-    B(head, 0.2, 0.2, 0.22, M.dog, 0, 0.04, -0.05); B(head, 0.11, 0.1, 0.18, M.dogDark, 0, -0.01, -0.22);
-    for (const sx of [-1, 1]) B(head, 0.05, 0.1, 0.04, M.dogDark, sx * 0.075, 0.17, 0, 0, 0, sx * 0.25);
-    const tail = B(torso, 0.05, 0.05, 0.3, M.dog, 0, 0.12, 0.48, 0.7);
-    const legs = [];
-    for (const z of [-0.26, 0.26]) {
-      const hip = new THREE.Group(); hip.position.set(0, 0.42, z); body.add(hip);
-      const knee = new THREE.Group(); knee.position.set(0, -0.2, 0); hip.add(knee);
-      for (const sx of [-1, 1]) { B(hip, 0.08, 0.24, 0.1, M.dog, sx * 0.1, -0.1, 0); B(knee, 0.065, 0.24, 0.07, M.dogDark, sx * 0.1, -0.1, 0); }
-      legs.push({ hip, knee });
-    }
+    // the Blender shepherd: torso > head, tail; the fore and hind leg pairs swing at the hip and knee
+    const M = Foes.mats(), root = new THREE.Group();
+    const D = Models.build('dog', { dog: M.dog, dogDark: M.dogDark, collar: M.collar }, { parents: { head: 'torso', tail: 'torso', lower_f: 'upper_f', lower_b: 'upper_b' } });
+    const body = D.group, P = D.parts, torso = P.torso, head = P.head, tail = P.tail; root.add(body);
+    const legs = [{ hip: P.upper_f, knee: P.lower_f }, { hip: P.upper_b, knee: P.lower_b }];
     const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0, -0.3); head.add(muzzle);
     this.mesh = root; this.body = body; this.legs = legs; this.torso = torso; this.head = head; this.muzzle = muzzle; this.tail = tail; this.helmet = null; this.gun = head;
     root.position.copy(this.pos);
